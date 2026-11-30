@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="gs25_location_quality" model="stock.location">
+        <field name="name">GS25 - Hàng đạt chất lượng</field>
+        <field name="usage">internal</field>
+        <field name="location_id" ref="stock.stock_location_stock"/>
+    </record>
+
+    <record id="gs25_location_quarantine" model="stock.location">
+        <field name="name">GS25 - Hàng cách ly</field>
+        <field name="usage">internal</field>
+        <field name="location_id" ref="stock.stock_location_stock"/>
+    </record>
+</odoo>

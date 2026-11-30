@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_gs25_receiving_picking_form"
+            model="ir.ui.view">
+
+        <field name="name">
+            gs25.receiving.picking.form
+        </field>
+
+        <field name="model">stock.picking</field>
+
+        <field name="inherit_id"
+               ref="stock.view_picking_form"/>
+
+        <field name="arch" type="xml">
+
+            <xpath expr="//notebook" position="inside">
+
+                <page string="GS25 - Nhập kho"
+                      name="gs25_receiving">
+
+                    <group string="Thông tin kiểm đếm">
+
+                        <field name="gs25_receiving_checked"
+                               readonly="state in ('done', 'cancel')"/>
+
+                        <field name="gs25_receiving_location_id"
+                               readonly="state in ('done', 'cancel')"/>
+
+                        <field name="location_dest_id"
+                               readonly="state in ('done', 'cancel')"/>
+
+                        <field name="gs25_receiving_note"
+                               readonly="state in ('done', 'cancel')"/>
+
+                    </group>
+
+                </page>
+
+            </xpath>
+
+        </field>
+    </record>
+</odoo>
