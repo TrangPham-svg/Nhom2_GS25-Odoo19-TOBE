@@ -11,7 +11,10 @@
     'category': 'Inventory',
     'version': '19.0.1.0.0',
     'depends': ['stock', 'purchase'],
-    'data': [],
+    'data': [
+    'data/stock_locations.xml',
+    'views/receiving_picking_views.xml',
+    ],
     'demo': [],
     'installable': True,
     'application': True,

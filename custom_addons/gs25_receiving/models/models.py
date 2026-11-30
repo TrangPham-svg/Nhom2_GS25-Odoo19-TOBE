@@ -1,17 +1,24 @@
-# from odoo import models, fields, api
+
+from odoo import models, fields
 
 
-# class gs25_receiving(models.Model):
-#     _name = 'gs25_receiving.gs25_receiving'
-#     _description = 'gs25_receiving.gs25_receiving'
+class GS25ReceivingPicking(models.Model):
+    _inherit = 'stock.picking'
 
-#     name = fields.Char()
-#     value = fields.Integer()
-#     value2 = fields.Float(compute="_value_pc", store=True)
-#     description = fields.Text()
-#
-#     @api.depends('value')
-#     def _value_pc(self):
-#         for record in self:
-#             record.value2 = float(record.value) / 100
+    gs25_receiving_note = fields.Text(
+        string='Ghi chú nhập kho',
+        help='Ghi chú bổ sung khi tiếp nhận hàng tại GS25.'
+    )
 
+    gs25_receiving_checked = fields.Boolean(
+        string='Đã kiểm đếm',
+        default=False,
+        copy=False
+    )
+
+    gs25_receiving_location_id = fields.Many2one(
+        'stock.location',
+        string='Vị trí lưu trữ dự kiến',
+        domain="[('usage', '=', 'internal')]",
+        help='Vị trí dự kiến lưu trữ hàng sau khi nhập kho.'
+    )
