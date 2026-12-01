@@ -58,6 +58,19 @@
             </search>
         </field>
     </record>
+    <!-- B08: Bao cao tong hop sai lech so luong -->
+    <record id="view_gs25_receiving_discrepancy_pivot"
+            model="ir.ui.view">
+        <field name="name">gs25.receiving.discrepancy.pivot</field>
+        <field name="model">gs25.receiving.discrepancy</field>
+        <field name="arch" type="xml">
+            <pivot string="Báo cáo sai lệch số lượng">
+                <field name="product_id" type="row"/>
+                <field name="state" type="col"/>
+                <field name="difference_qty" type="measure"/>
+            </pivot>
+        </field>
+    </record>
     <!-- B05: Chi tiết hồ sơ sai lệch -->
     <record id="view_gs25_receiving_discrepancy_form"
             model="ir.ui.view">
@@ -128,6 +141,15 @@
         <field name="res_model">gs25.receiving.discrepancy</field>
         <field name="view_mode">list,form</field>
     </record>
+    <!-- B08: Hanh dong mo bao cao sai lech -->
+    <record id="action_gs25_receiving_discrepancy_report"
+            model="ir.actions.act_window">
+        <field name="name">Báo cáo sai lệch số lượng GS25</field>
+        <field name="res_model">gs25.receiving.discrepancy</field>
+        <field name="view_mode">pivot,list,form</field>
+        <field name="search_view_id"
+               ref="view_gs25_receiving_discrepancy_search"/>
+    </record>
 
     <!-- B05: Menu trong ứng dụng Kho -->
     <menuitem id="menu_gs25_receiving_discrepancy"
@@ -135,6 +157,13 @@
               parent="stock.menu_stock_root"
               action="action_gs25_receiving_discrepancy"
               sequence="80"
+              groups="stock.group_stock_user"/>
+    <!-- B08: Menu bao cao sai lech -->
+    <menuitem id="menu_gs25_receiving_discrepancy_report"
+              name="Báo cáo sai lệch GS25"
+              parent="stock.menu_stock_root"
+              action="action_gs25_receiving_discrepancy_report"
+              sequence="82"
               groups="stock.group_stock_user"/>
 
 </odoo>
