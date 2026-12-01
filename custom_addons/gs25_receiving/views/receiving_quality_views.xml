@@ -66,9 +66,11 @@
                 <sheet>
                     <group>
                         <group string="Thông tin nhập kho">
-                            <field name="picking_id"/>
+                            <field name="picking_id"
+                                   readonly="quality_transfer_picking_id or quarantine_transfer_picking_id"/>
                             <field name="move_id"
-                                   domain="[('picking_id', '=', picking_id)]"/>
+                                   domain="[('picking_id', '=', picking_id)]"
+                                   readonly="quality_transfer_picking_id or quarantine_transfer_picking_id"/>
                             <field name="product_id" readonly="1"/>
                             <field name="received_qty" readonly="1"/>
                         </group>
@@ -80,11 +82,14 @@
                     </group>
 
                     <group string="Phân loại chất lượng">
-                        <field name="quality_status"/>
+                        <field name="quality_status"
+                               readonly="quality_transfer_picking_id or quarantine_transfer_picking_id"/>
                         <field name="rejected_qty"
-                               invisible="quality_status != 'failed'"/>
+                               invisible="quality_status != 'failed'"
+                               readonly="quality_transfer_picking_id or quarantine_transfer_picking_id"/>
                         <field name="rejection_reason"
-                               invisible="quality_status != 'failed'"/>
+                               invisible="quality_status != 'failed'"
+                               readonly="quality_transfer_picking_id or quarantine_transfer_picking_id"/>
                     </group>
 
                     <group string="Ghi chú">

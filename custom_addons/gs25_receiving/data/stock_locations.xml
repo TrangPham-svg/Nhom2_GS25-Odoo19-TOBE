@@ -15,7 +15,6 @@
     <record id="gs25_location_shelf" model="stock.location">
         <field name="name">GS25 - Kệ bán hàng</field>
         <field name="usage">internal</field>
-        <field name="location_id"
-               ref="gs25_receiving.gs25_location_quality"/>
+        <field name="location_id" ref="stock.stock_location_stock"/>
     </record>
 </odoo>

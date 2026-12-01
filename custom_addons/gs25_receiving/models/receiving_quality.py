@@ -1,7 +1,7 @@
 
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
-
+from odoo.tools import float_compare
 
 class GS25ReceivingQuality(models.Model):
     _name = 'gs25.receiving.quality'
@@ -370,6 +370,28 @@ class GS25ReceivingQuality(models.Model):
                         raise ValidationError(
                             'Nội dung phản hồi không được để trống.'
                         )
+        quality_fields = {
+            'picking_id',
+            'move_id',
+            'quality_status',
+            'rejected_qty',
+            'rejection_reason',
+            'packaging_status',
+            'lot_code',
+            'expiration_date',
+        }
+
+        if quality_fields.intersection(vals):
+            for record in self:
+                if (
+                    record.quality_transfer_picking_id
+                    or record.quarantine_transfer_picking_id
+                    or record.shelf_transfer_picking_id
+                ):
+                    raise ValidationError(
+                        'Đã tạo phiếu phân loại tồn kho. '
+                        'Không thể thay đổi thông tin kiểm tra chất lượng.'
+                    )
 
         return super().write(vals)
     def action_create_quality_transfers(self):
@@ -495,11 +517,6 @@ class GS25ReceivingQuality(models.Model):
                 'Hàng không đạt phải được quản lý phê duyệt xử lý.'
             )
 
-        if self.accepted_qty <= 0:
-            raise ValidationError(
-                'Không có hàng đạt chất lượng để bổ sung lên kệ.'
-            )
-
         if self.shelf_transfer_picking_id:
             raise ValidationError(
                 'Đã tạo phiếu bổ sung hàng lên kệ.'
@@ -509,7 +526,7 @@ class GS25ReceivingQuality(models.Model):
 
         if not quality_transfer or quality_transfer.state != 'done':
             raise ValidationError(
-                'Phải hoàn tất phiếu chuyển hàng đạt của B16 trước.'
+                'Phải hoàn tất phiếu chuyển hàng đạt B16 trước.'
             )
 
         source = self.env.ref(
@@ -518,6 +535,58 @@ class GS25ReceivingQuality(models.Model):
         destination = self.env.ref(
             'gs25_receiving.gs25_location_shelf'
         )
+
+        if quality_transfer.location_dest_id != source:
+            raise ValidationError(
+                'Phiếu B16 không chuyển hàng vào đúng khu hàng đạt.'
+            )
+
+        product_moves = quality_transfer.move_ids.filtered(
+            lambda move:
+                move.product_id == self.product_id
+                and move.state == 'done'
+                and move.location_dest_id == source
+        )
+
+        quantity = sum(
+            product_moves.mapped('quantity')
+        )
+
+        rounding = self.move_id.product_uom.rounding
+
+        if float_compare(
+            quantity,
+            0.0,
+            precision_rounding=rounding,
+        ) <= 0:
+            raise ValidationError(
+                'Phiếu B16 chưa ghi nhận số lượng hàng đạt thực tế.'
+            )
+
+        if float_compare(
+            quantity,
+            self.accepted_qty,
+            precision_rounding=rounding,
+        ) > 0:
+            raise ValidationError(
+                'Số lượng hoàn tất B16 vượt số lượng hàng đạt.'
+            )
+
+        available_qty = self.env['stock.quant']._get_available_quantity(
+            self.product_id,
+            source,
+            strict=True,
+        )
+
+        if float_compare(
+            available_qty,
+            quantity,
+            precision_rounding=rounding,
+        ) < 0:
+            raise ValidationError(
+                'Tồn kho khả dụng tại khu hàng đạt '
+                'không đủ để bổ sung lên kệ.'
+            )
 
         warehouse = self.picking_id.picking_type_id.warehouse_id
         internal_type = warehouse.int_type_id
@@ -538,7 +607,7 @@ class GS25ReceivingQuality(models.Model):
             'name': self.product_id.display_name,
             'picking_id': transfer.id,
             'product_id': self.product_id.id,
-            'product_uom_qty': self.accepted_qty,
+            'product_uom_qty': quantity,
             'product_uom': self.move_id.product_uom.id,
             'location_id': source.id,
             'location_dest_id': destination.id,
