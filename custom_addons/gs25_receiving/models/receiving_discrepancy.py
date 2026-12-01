@@ -6,7 +6,6 @@ class GS25ReceivingDiscrepancy(models.Model):
     _name = 'gs25.receiving.discrepancy'
     _description = 'GS25 Receiving Quantity Discrepancy'
     _order = 'create_date desc'
-  
     _unique_move = models.Constraint(
         'UNIQUE(move_id)',
         'Mỗi dòng hàng nhập kho chỉ được có một hồ sơ sai lệch.',
@@ -53,6 +52,15 @@ class GS25ReceivingDiscrepancy(models.Model):
 
     reason = fields.Text(
         string='Lý do sai lệch',
+    )
+
+    evidence_attachment_ids = fields.Many2many(
+        'ir.attachment',
+        'gs25_discrepancy_attachment_rel',
+        'discrepancy_id',
+        'attachment_id',
+        string='Bằng chứng kiểm đếm',
+        help='Video, hình ảnh hoặc tài liệu chứng minh sai lệch.',
     )
 
     state = fields.Selection(
