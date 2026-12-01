@@ -160,6 +160,8 @@ class GS25ReceivingQuality(models.Model):
         'received_qty',
         'quality_status',
         'rejection_reason',
+        'packaging_status',
+        'expiration_date',
     )
     def _check_rejected_qty(self):
         for record in self:
@@ -170,24 +172,46 @@ class GS25ReceivingQuality(models.Model):
 
             if record.rejected_qty > record.received_qty:
                 raise ValidationError(
-                    'Số lượng không đạt không được lớn hơn số lượng thực nhận.'
+                    'Số lượng không đạt không được lớn hơn '
+                    'số lượng thực nhận.'
                 )
 
             if record.quality_status == 'failed':
                 if record.rejected_qty <= 0:
                     raise ValidationError(
-                        'Hàng không đạt phải có số lượng không đạt lớn hơn 0.'
+                        'Hàng không đạt phải có số lượng '
+                        'không đạt lớn hơn 0.'
                     )
 
-                if not record.rejection_reason:
+                if (
+                    not record.rejection_reason
+                    or not record.rejection_reason.strip()
+                ):
                     raise ValidationError(
                         'Vui lòng nhập lý do hàng không đạt.'
                     )
 
-            if record.quality_status == 'passed' and record.rejected_qty:
-                raise ValidationError(
-                    'Hàng đạt không được có số lượng không đạt.'
-                )
+            if record.quality_status == 'passed':
+                if record.rejected_qty:
+                    raise ValidationError(
+                        'Hàng đạt không được có số lượng không đạt.'
+                    )
+
+                if record.packaging_status == 'damaged':
+                    raise ValidationError(
+                        'Bao bì hư hỏng không thể đánh dấu Đạt. '
+                        'Vui lòng kiểm tra và phân loại hàng.'
+                    )
+
+                if (
+                    record.expiration_date
+                    and record.expiration_date
+                    < fields.Date.context_today(record)
+                ):
+                    raise ValidationError(
+                        'Hàng đã hết hạn sử dụng '
+                        'không thể đánh dấu Đạt.'
+                    )
 
     @api.constrains('picking_id', 'move_id')
     def _check_picking_move(self):

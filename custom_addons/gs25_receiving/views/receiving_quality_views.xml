@@ -75,9 +75,12 @@
                             <field name="received_qty" readonly="1"/>
                         </group>
                         <group string="Kiểm tra bao bì và hạn sử dụng">
-                            <field name="packaging_status"/>
-                            <field name="lot_code"/>
-                            <field name="expiration_date"/>
+                            <field name="packaging_status"
+                                   readonly="quality_transfer_picking_id or quarantine_transfer_picking_id"/>
+                            <field name="lot_code"
+                                   readonly="quality_transfer_picking_id or quarantine_transfer_picking_id"/>
+                            <field name="expiration_date"
+                                   readonly="quality_transfer_picking_id or quarantine_transfer_picking_id"/>
                         </group>
                     </group>
 
