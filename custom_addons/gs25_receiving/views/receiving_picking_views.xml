@@ -19,7 +19,13 @@
                 <page string="GS25 - Nhập kho"
                       name="gs25_receiving"
                       invisible="picking_type_code != 'incoming'">
-
+                    <group>
+                        <button name="action_gs25_create_discrepancies"
+                                type="object"
+                                string="Tạo hồ sơ sai lệch"
+                                class="btn-primary"
+                                invisible="state in ('done', 'cancel')"/>
+                    </group>
                     <group string="Thông tin kiểm đếm">
 
                         <field name="gs25_receiving_checked"

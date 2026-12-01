@@ -12,8 +12,10 @@
     'version': '19.0.1.0.0',
     'depends': ['stock', 'purchase'],
     'data': [
-    'data/stock_locations.xml',
-    'views/receiving_picking_views.xml',
+        'security/ir.model.access.csv',
+        'data/stock_locations.xml',
+        'views/receiving_picking_views.xml',
+        'views/receiving_discrepancy_views.xml',
     ],
     'demo': [],
     'installable': True,

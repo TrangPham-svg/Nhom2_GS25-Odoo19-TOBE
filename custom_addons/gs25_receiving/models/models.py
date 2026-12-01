@@ -1,5 +1,5 @@
 from odoo import models, fields, api
-
+from odoo.exceptions import UserError
 
 class GS25ReceivingPicking(models.Model):
     _inherit = 'stock.picking'
@@ -21,6 +21,47 @@ class GS25ReceivingPicking(models.Model):
         domain="[('usage', '=', 'internal')]",
         help='Vị trí dự kiến lưu trữ hàng sau khi nhập kho.'
     )
+
+    def action_gs25_create_discrepancies(self):
+        """Create or update discrepancy records for incoming receipts."""
+        self.ensure_one()
+        if self.picking_type_code != 'incoming':
+            raise UserError('Chỉ áp dụng cho phiếu nhập kho.')
+        if not self.gs25_receiving_checked:
+            raise UserError(
+                'Vui lòng xác nhận đã kiểm đếm trước khi tạo hồ sơ sai lệch.'
+            )
+
+        Discrepancy = self.env['gs25.receiving.discrepancy']
+
+        for move in self.move_ids:
+            if move.state == 'cancel':
+                continue
+
+            existing = Discrepancy.search([
+                ('move_id', '=', move.id),
+            ], limit=1)
+
+            if move.gs25_quantity_status == 'matched':
+                continue
+
+            if existing:
+                continue
+
+            Discrepancy.create({
+                'picking_id': self.id,
+                'move_id': move.id,
+                'state': 'draft',
+            })
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Hồ sơ sai lệch số lượng',
+            'res_model': 'gs25.receiving.discrepancy',
+            'view_mode': 'list,form',
+            'domain': [('picking_id', '=', self.id)],
+            'context': {'default_picking_id': self.id},
+        }
 
 
 class GS25ReceivingMove(models.Model):
