@@ -24,6 +24,35 @@
         <field name="model">gs25.receiving.quality</field>
         <field name="arch" type="xml">
             <form string="Kiểm tra chất lượng hàng nhập">
+                <header>
+                    <button name="action_submit_handling"
+                            type="object"
+                            string="Gửi quản lý"
+                            class="btn-primary"
+                            invisible="quality_status != 'failed' or handling_state not in ('draft', 'revision')"/>
+
+                   <button name="action_approve_handling"
+                            type="object"
+                            string="Xác nhận xử lý"
+                            class="btn-primary"
+                            groups="stock.group_stock_manager"
+                            invisible="handling_state != 'pending'"/>
+
+                    <button name="action_request_revision"
+                           type="object"
+                            string="Yêu cầu chỉnh sửa"
+                            groups="stock.group_stock_manager"
+                            invisible="handling_state != 'pending'"/>
+
+                    <button name="action_record_warehouse_feedback"
+                            type="object"
+                            string="Ghi nhận phản hồi"
+                            invisible="handling_state != 'approved'"/>
+
+                    <field name="handling_state"
+                           widget="statusbar"
+                           statusbar_visible="draft,pending,approved,revision"/>
+                </header>
                 <sheet>
                     <group>
                         <group string="Thông tin nhập kho">
@@ -51,7 +80,29 @@
                     <group string="Ghi chú">
                         <field name="note"/>
                     </group>
+
+                    <group string="B13 - Hồ sơ xử lý hàng không đạt"
+                           invisible="quality_status != 'failed'">
+                        <group>
+                            <field name="handling_method"
+                                   readonly="handling_state == 'approved'"/>
+                            <field name="handling_note"
+                                   readonly="handling_state == 'approved'"/>
+                        </group>
+                        <group>
+                            <field name="rejected_qty" readonly="1"/>
+                            <field name="rejection_reason" readonly="1"/>
+                        </group>
+                    </group>
+
+                    <group string="B15 - Phản hồi kho tổng (mô phỏng)"
+                           invisible="quality_status != 'failed'">
+                        <field name="warehouse_feedback"
+                               readonly="handling_state != 'approved'"/>
+                        <field name="warehouse_feedback_date" readonly="1"/>
+                    </group>
                 </sheet>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -72,7 +123,15 @@
                         domain="[('quality_status', '=', 'passed')]"/>
                 <filter name="failed" string="Hàng không đạt"
                         domain="[('quality_status', '=', 'failed')]"/>
-
+                <filter name="handling_pending"
+                        string="Chờ quản lý xử lý"
+                        domain="[('handling_state', '=', 'pending')]"/>
+                <filter name="handling_approved"
+                        string="Đã xác nhận xử lý"
+                        domain="[('handling_state', '=', 'approved')]"/>
+                <filter name="handling_revision"
+                        string="Yêu cầu chỉnh sửa"
+                        domain="[('handling_state', '=', 'revision')]"/>
                 <group expand="0" string="Nhóm theo">
                     <filter name="group_picking" string="Phiếu nhập"
                             context="{'group_by': 'picking_id'}"/>

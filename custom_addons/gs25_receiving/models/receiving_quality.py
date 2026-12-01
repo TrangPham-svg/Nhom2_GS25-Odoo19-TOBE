@@ -5,6 +5,7 @@ from odoo.exceptions import ValidationError
 
 class GS25ReceivingQuality(models.Model):
     _name = 'gs25.receiving.quality'
+    _inherit = ['mail.thread', 'mail.activity.mixin']
     _description = 'GS25 Receiving Quality Inspection'
     _order = 'create_date desc'
 
@@ -78,6 +79,42 @@ class GS25ReceivingQuality(models.Model):
         string='Ghi chú kiểm tra',
     )
 
+    handling_state = fields.Selection(
+        [
+            ('draft', 'Chưa gửi'),
+            ('pending', 'Chờ quản lý xác nhận'),
+            ('approved', 'Đã xác nhận'),
+            ('revision', 'Yêu cầu chỉnh sửa'),
+        ],
+        string='Trạng thái xử lý',
+        default='draft',
+        required=True,
+        tracking=True,
+    )
+
+    handling_method = fields.Selection(
+        [
+            ('return', 'Trả hàng về kho tổng'),
+            ('dispose', 'Đề xuất tiêu hủy'),
+            ('replace', 'Đề nghị đổi hàng'),
+            ('other', 'Phương án khác'),
+        ],
+        string='Phương án xử lý',
+    )
+
+    handling_note = fields.Text(
+        string='Nội dung đề xuất xử lý',
+    )
+
+    warehouse_feedback = fields.Text(
+        string='Phản hồi kho tổng (mô phỏng)',
+    )
+
+    warehouse_feedback_date = fields.Datetime(
+        string='Ngày ghi nhận phản hồi',
+        readonly=True,
+    )
+
     @api.constrains(
         'rejected_qty',
         'received_qty',
@@ -119,3 +156,111 @@ class GS25ReceivingQuality(models.Model):
                 raise ValidationError(
                     'Dòng hàng không thuộc phiếu nhập kho đã chọn.'
                 )
+    def action_submit_handling(self):
+        activity_type = self.env.ref(
+            'mail.mail_activity_data_todo'
+        )
+        managers = self.env.ref(
+            'stock.group_stock_manager'
+        ).users.filtered(lambda user: user.active)
+
+        for record in self:
+            if record.quality_status != 'failed':
+                raise ValidationError(
+                    'Chỉ gửi xử lý đối với hàng không đạt.'
+                )
+
+            if record.handling_state not in ('draft', 'revision'):
+                raise ValidationError(
+                    'Hồ sơ không ở trạng thái cho phép gửi.'
+                )
+
+            if not record.handling_method or not record.handling_note:
+                raise ValidationError(
+                    'Vui lòng nhập phương án và nội dung xử lý.'
+                )
+
+            if not managers:
+                raise ValidationError(
+                    'Chưa có quản lý kho để nhận thông báo.'
+                )
+
+            record.handling_state = 'pending'
+
+            for manager in managers:
+                existing = record.activity_ids.filtered(
+                    lambda activity:
+                    activity.user_id == manager
+                    and activity.activity_type_id == activity_type
+                    and activity.summary ==
+                    'Xử lý hàng không đạt GS25'
+                )
+
+                if not existing:
+                    record.activity_schedule(
+                        'mail.mail_activity_data_todo',
+                        user_id=manager.id,
+                        summary='Xử lý hàng không đạt GS25',
+                        note='Có hồ sơ hàng không đạt cần xác nhận.',
+                    )
+
+    def _complete_handling_activities(self):
+        activity_type = self.env.ref(
+            'mail.mail_activity_data_todo'
+        )
+
+        for record in self:
+            activities = record.activity_ids.filtered(
+                lambda activity:
+                activity.activity_type_id == activity_type
+                and activity.summary ==
+                'Xử lý hàng không đạt GS25'
+            )
+            if activities:
+                activities.action_feedback(
+                    feedback='Quản lý đã xử lý hồ sơ.'
+                )
+
+    def action_approve_handling(self):
+        if not self.env.user.has_group('stock.group_stock_manager'):
+            raise ValidationError(
+                'Chỉ quản lý kho mới được xác nhận.'
+            )
+
+        for record in self:
+            if record.handling_state != 'pending':
+                raise ValidationError(
+                    'Hồ sơ chưa được gửi xác nhận.'
+                )
+
+            record.handling_state = 'approved'
+            record._complete_handling_activities()
+
+    def action_request_revision(self):
+        if not self.env.user.has_group('stock.group_stock_manager'):
+            raise ValidationError(
+                'Chỉ quản lý kho mới được yêu cầu chỉnh sửa.'
+            )
+
+        for record in self:
+            if record.handling_state != 'pending':
+                raise ValidationError(
+                    'Hồ sơ chưa được gửi xác nhận.'
+                )
+
+            record.handling_state = 'revision'
+            record._complete_handling_activities()
+
+    def action_record_warehouse_feedback(self):
+        for record in self:
+            if record.handling_state != 'approved':
+                raise ValidationError(
+                    'Hồ sơ phải được quản lý xác nhận trước.'
+                )
+
+            if not record.warehouse_feedback:
+                raise ValidationError(
+                    'Vui lòng nhập phản hồi kho tổng.'
+                )
+
+            record.warehouse_feedback_date = fields.Datetime.now()
