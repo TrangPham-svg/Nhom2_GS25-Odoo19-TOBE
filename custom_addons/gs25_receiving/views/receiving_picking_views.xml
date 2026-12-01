@@ -17,7 +17,8 @@
             <xpath expr="//notebook" position="inside">
 
                 <page string="GS25 - Nhập kho"
-                      name="gs25_receiving">
+                      name="gs25_receiving"
+                      invisible="picking_type_code != 'incoming'">
 
                     <group string="Thông tin kiểm đếm">
 
@@ -32,6 +33,14 @@
 
                         <field name="gs25_receiving_note"
                                readonly="state in ('done', 'cancel')"/>
+
+                    </group>
+                    <!-- B02: Danh sách hàng dự kiến nhận -->
+                    <group string="Danh sách hàng dự kiến nhận">
+
+                        <field name="move_ids_without_package"
+                               readonly="1"
+                               nolabel="1"/>
 
                     </group>
 
