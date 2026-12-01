@@ -74,6 +74,25 @@ class GS25ReceivingQuality(models.Model):
         default=0.0,
     )
 
+    accepted_qty = fields.Float(
+        string='Số lượng hàng đạt',
+        compute='_compute_accepted_qty',
+    )
+
+    quality_transfer_picking_id = fields.Many2one(
+        'stock.picking',
+        string='Phiếu chuyển hàng đạt',
+        readonly=True,
+        copy=False,
+    )
+
+    quarantine_transfer_picking_id = fields.Many2one(
+        'stock.picking',
+        string='Phiếu chuyển hàng cách ly',
+        readonly=True,
+        copy=False,
+    )
+
     rejection_reason = fields.Text(
         string='Lý do hàng không đạt',
     )
@@ -124,7 +143,13 @@ class GS25ReceivingQuality(models.Model):
         readonly=True,
         copy=False,
     )
-
+    @api.depends('received_qty', 'rejected_qty')
+    def _compute_accepted_qty(self):
+        for record in self:
+            record.accepted_qty = max(
+                record.received_qty - record.rejected_qty,
+                0.0,
+            )
     @api.constrains(
         'rejected_qty',
         'received_qty',
@@ -312,3 +337,110 @@ class GS25ReceivingQuality(models.Model):
                         )
 
         return super().write(vals)
+    def action_create_quality_transfers(self):
+        self.ensure_one()
+
+        if self.picking_id.picking_type_code != 'incoming':
+            raise ValidationError(
+                'Chỉ áp dụng cho phiếu nhập kho.'
+            )
+
+        if self.picking_id.state != 'done':
+            raise ValidationError(
+                'Phiếu nhập kho phải hoàn tất trước khi phân loại tồn kho.'
+            )
+
+        if self.quality_status == 'pending':
+            raise ValidationError(
+                'Vui lòng hoàn tất kiểm tra chất lượng.'
+            )
+
+        if (
+            self.quality_status == 'failed'
+            and self.handling_state != 'approved'
+        ):
+            raise ValidationError(
+                'Hàng không đạt phải được quản lý phê duyệt.'
+            )
+
+        if (
+            self.quality_transfer_picking_id
+            or self.quarantine_transfer_picking_id
+        ):
+            raise ValidationError(
+                'Đã tạo phiếu phân loại tồn kho cho hồ sơ này.'
+            )
+
+        source = self.picking_id.location_dest_id
+
+        if source.usage != 'internal':
+            raise ValidationError(
+                'Vị trí nhận hàng phải là vị trí kho nội bộ.'
+            )
+
+        warehouse = self.picking_id.picking_type_id.warehouse_id
+        internal_type = warehouse.int_type_id
+
+        if not internal_type:
+            raise ValidationError(
+                'Kho chưa cấu hình loại hoạt động chuyển kho nội bộ.'
+            )
+
+        transfers = []
+
+        destinations = [
+            (
+                self.accepted_qty,
+                'gs25_receiving.gs25_location_quality',
+                'quality_transfer_picking_id',
+                'Hàng đạt',
+            ),
+            (
+                self.rejected_qty,
+                'gs25_receiving.gs25_location_quarantine',
+                'quarantine_transfer_picking_id',
+                'Hàng cách ly',
+            ),
+        ]
+
+        for quantity, xml_id, field_name, label in destinations:
+            if quantity <= 0:
+                continue
+
+            destination = self.env.ref(xml_id)
+
+            if source == destination:
+                raise ValidationError(
+                    'Vị trí nguồn và đích không được trùng nhau.'
+                )
+
+            transfer = self.env['stock.picking'].create({
+                'picking_type_id': internal_type.id,
+                'location_id': source.id,
+                'location_dest_id': destination.id,
+                'origin': '%s - %s' % (
+                    self.picking_id.name,
+                    label,
+                ),
+            })
+
+            self.env['stock.move'].create({
+                'name': self.product_id.display_name,
+                'picking_id': transfer.id,
+                'product_id': self.product_id.id,
+                'product_uom_qty': quantity,
+                'product_uom': self.move_id.product_uom.id,
+                'location_id': source.id,
+                'location_dest_id': destination.id,
+            })
+
+            self[field_name] = transfer.id
+            transfers.append(transfer.id)
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Phiếu phân loại tồn kho GS25',
+            'res_model': 'stock.picking',
+            'view_mode': 'list,form',
+            'domain': [('id', 'in', transfers)],
+        }

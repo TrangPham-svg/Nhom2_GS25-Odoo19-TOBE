@@ -48,11 +48,24 @@
                             type="object"
                             string="Ghi nhận phản hồi"
                             invisible="handling_state != 'approved'"/>
+                    <button name="action_create_quality_transfers"
+                            type="object"
+                            string="Tạo phiếu phân loại tồn kho"
+                            class="btn-primary"
+                            invisible="quality_status == 'pending' or (quality_status == 'failed' and handling_state != 'approved') or quality_transfer_picking_id or quarantine_transfer_picking_id"/>
 
                     <field name="handling_state"
                            widget="statusbar"
                            statusbar_visible="draft,pending,approved,revision"/>
                 </header>
+
+                    <group string="B16 - Phân loại tồn kho">
+                        <field name="accepted_qty" readonly="1"/>
+                        <field name="rejected_qty" readonly="1"/>
+                        <field name="quality_transfer_picking_id" readonly="1"/>
+                        <field name="quarantine_transfer_picking_id" readonly="1"/>
+                    </group>
+
                 <sheet>
                     <group>
                         <group string="Thông tin nhập kho">
