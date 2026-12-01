@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- B05: Danh sách hồ sơ sai lệch -->
+    <record id="view_gs25_receiving_discrepancy_list"
+            model="ir.ui.view">
+        <field name="name">gs25.receiving.discrepancy.list</field>
+        <field name="model">gs25.receiving.discrepancy</field>
+        <field name="arch" type="xml">
+            <list string="Hồ sơ sai lệch số lượng"
+                  create="0">
+                <field name="picking_id"/>
+                <field name="product_id"/>
+                <field name="expected_qty"/>
+                <field name="received_qty"/>
+                <field name="difference_qty"/>
+                <field name="state"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- B08: Tim kiem va thong ke sai lech -->
+    <record id="view_gs25_receiving_discrepancy_search"
+            model="ir.ui.view">
+        <field name="name">gs25.receiving.discrepancy.search</field>
+        <field name="model">gs25.receiving.discrepancy</field>
+        <field name="arch" type="xml">
+            <search string="Báo cáo sai lệch">
+                <field name="picking_id"/>
+                <field name="product_id"/>
+                <field name="state"/>
+
+                <filter name="pending"
+                        string="Chờ xác nhận"
+                        domain="[('state', '=', 'pending')]"/>
+
+                <filter name="approved"
+                        string="Đã xác nhận"
+                        domain="[('state', '=', 'approved')]"/>
+
+                <filter name="shortage"
+                        string="Hàng thiếu"
+                        domain="[('difference_qty', '&lt;', 0)]"/>
+
+                <filter name="excess"
+                        string="Hàng thừa"
+                        domain="[('difference_qty', '&gt;', 0)]"/>
+
+                <group expand="0" string="Nhóm theo">
+                    <filter name="group_product"
+                            string="Sản phẩm"
+                            context="{'group_by': 'product_id'}"/>
+
+                    <filter name="group_state"
+                            string="Trạng thái"
+                            context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <!-- B08: Bao cao tong hop sai lech so luong -->
+    <record id="view_gs25_receiving_discrepancy_pivot"
+            model="ir.ui.view">
+        <field name="name">gs25.receiving.discrepancy.pivot</field>
+        <field name="model">gs25.receiving.discrepancy</field>
+        <field name="arch" type="xml">
+            <pivot string="Báo cáo sai lệch số lượng">
+                <field name="product_id" type="row"/>
+                <field name="state" type="col"/>
+                <field name="difference_qty" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+    <!-- B05: Chi tiết hồ sơ sai lệch -->
+    <record id="view_gs25_receiving_discrepancy_form"
+            model="ir.ui.view">
+        <field name="name">gs25.receiving.discrepancy.form</field>
+        <field name="model">gs25.receiving.discrepancy</field>
+        <field name="arch" type="xml">
+            <form string="Hồ sơ sai lệch số lượng"
+                  create="0">
+                <header>
+                    <button name="action_submit"
+                            type="object"
+                            string="Gửi quản lý"
+                            class="btn-primary"
+                            invisible="state not in ('draft', 'rejected')"/>
+
+                    <button name="action_approve"
+                            type="object"
+                            string="Xác nhận"
+                            class="btn-primary"
+                            groups="stock.group_stock_manager"
+                            invisible="state != 'pending'"/>
+
+                    <button name="action_reject"
+                            type="object"
+                            string="Yêu cầu chỉnh sửa"
+                            groups="stock.group_stock_manager"
+                            invisible="state != 'pending'"/>
+
+                    <field name="state"
+                           widget="statusbar"
+                           statusbar_visible="draft,pending,approved,rejected"/>
+                </header>
+
+                <sheet>
+                    <group>
+                        <group string="Thông tin phiếu nhập">
+                            <field name="picking_id" readonly="1"/>
+                            <field name="move_id" readonly="1"/>
+                            <field name="product_id" readonly="1"/>
+                        </group>
+                        <group string="Kết quả kiểm đếm">
+                            <field name="expected_qty" readonly="1"/>
+                            <field name="received_qty" readonly="1"/>
+                            <field name="difference_qty" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Ghi chú sai lệch">
+                        <field name="reason"
+                               readonly="state not in ('draft', 'rejected')"/>
+                    </group>
+                    <group string="Bằng chứng kiểm đếm">
+                        <field name="evidence_attachment_ids"
+                               widget="many2many_binary"
+                               nolabel="1"
+                               readonly="state not in ('draft', 'rejected')"/>
+                    </group>
+
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <!-- B05: Hành động mở danh sách hồ sơ -->
+    <record id="action_gs25_receiving_discrepancy"
+            model="ir.actions.act_window">
+        <field name="name">Hồ sơ sai lệch số lượng</field>
+        <field name="res_model">gs25.receiving.discrepancy</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <!-- B08: Hanh dong mo bao cao sai lech -->
+    <record id="action_gs25_receiving_discrepancy_report"
+            model="ir.actions.act_window">
+        <field name="name">Báo cáo sai lệch số lượng GS25</field>
+        <field name="res_model">gs25.receiving.discrepancy</field>
+        <field name="view_mode">pivot,list,form</field>
+        <field name="search_view_id"
+               ref="view_gs25_receiving_discrepancy_search"/>
+    </record>
+
+    <!-- B05: Menu trong ứng dụng Kho -->
+    <menuitem id="menu_gs25_receiving_discrepancy"
+              name="Hồ sơ sai lệch GS25"
+              parent="stock.menu_stock_root"
+              action="action_gs25_receiving_discrepancy"
+              sequence="80"
+              groups="stock.group_stock_user"/>
+    <!-- B08: Menu bao cao sai lech -->
+    <menuitem id="menu_gs25_receiving_discrepancy_report"
+              name="Báo cáo sai lệch GS25"
+              parent="stock.menu_stock_root"
+              action="action_gs25_receiving_discrepancy_report"
+              sequence="82"
+              groups="stock.group_stock_user"/>
+
+</odoo>
