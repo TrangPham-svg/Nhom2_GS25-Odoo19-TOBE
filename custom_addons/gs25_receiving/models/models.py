@@ -1,5 +1,4 @@
-
-from odoo import models, fields
+from odoo import models, fields, api
 
 
 class GS25ReceivingPicking(models.Model):
@@ -22,3 +21,38 @@ class GS25ReceivingPicking(models.Model):
         domain="[('usage', '=', 'internal')]",
         help='Vị trí dự kiến lưu trữ hàng sau khi nhập kho.'
     )
+
+
+class GS25ReceivingMove(models.Model):
+    _inherit = 'stock.move'
+
+    gs25_quantity_difference = fields.Float(
+        string='Chênh lệch số lượng',
+        compute='_compute_gs25_quantity_difference',
+        store=True,
+        digits='Product Unit of Measure',
+    )
+
+    gs25_quantity_status = fields.Selection(
+        [
+            ('matched', 'Đủ'),
+            ('shortage', 'Thiếu'),
+            ('excess', 'Thừa'),
+        ],
+        string='Kết quả đối chiếu',
+        compute='_compute_gs25_quantity_difference',
+        store=True,
+    )
+
+    @api.depends('product_uom_qty', 'quantity')
+    def _compute_gs25_quantity_difference(self):
+        for move in self:
+            difference = move.quantity - move.product_uom_qty
+            move.gs25_quantity_difference = difference
+
+            if difference < 0:
+                move.gs25_quantity_status = 'shortage'
+            elif difference > 0:
+                move.gs25_quantity_status = 'excess'
+            else:
+                move.gs25_quantity_status = 'matched'
