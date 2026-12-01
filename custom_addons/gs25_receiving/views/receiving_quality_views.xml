@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- B09-B12: Danh sach kiem tra chat luong -->
+    <record id="view_gs25_receiving_quality_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.quality.list</field>
+        <field name="model">gs25.receiving.quality</field>
+        <field name="arch" type="xml">
+            <list string="Kiểm tra chất lượng hàng nhập">
+                <field name="picking_id"/>
+                <field name="product_id"/>
+                <field name="received_qty"/>
+                <field name="packaging_status"/>
+                <field name="lot_code"/>
+                <field name="expiration_date"/>
+                <field name="quality_status"/>
+                <field name="rejected_qty"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- B09-B12: Chi tiet kiem tra chat luong -->
+    <record id="view_gs25_receiving_quality_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.quality.form</field>
+        <field name="model">gs25.receiving.quality</field>
+        <field name="arch" type="xml">
+            <form string="Kiểm tra chất lượng hàng nhập">
+                <sheet>
+                    <group>
+                        <group string="Thông tin nhập kho">
+                            <field name="picking_id"/>
+                            <field name="move_id"
+                                   domain="[('picking_id', '=', picking_id)]"/>
+                            <field name="product_id" readonly="1"/>
+                            <field name="received_qty" readonly="1"/>
+                        </group>
+                        <group string="Kiểm tra bao bì và hạn sử dụng">
+                            <field name="packaging_status"/>
+                            <field name="lot_code"/>
+                            <field name="expiration_date"/>
+                        </group>
+                    </group>
+
+                    <group string="Phân loại chất lượng">
+                        <field name="quality_status"/>
+                        <field name="rejected_qty"
+                               invisible="quality_status != 'failed'"/>
+                        <field name="rejection_reason"
+                               invisible="quality_status != 'failed'"/>
+                    </group>
+
+                    <group string="Ghi chú">
+                        <field name="note"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- B09-B12: Bo loc -->
+    <record id="view_gs25_receiving_quality_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.quality.search</field>
+        <field name="model">gs25.receiving.quality</field>
+        <field name="arch" type="xml">
+            <search string="Tìm kiếm kiểm tra chất lượng">
+                <field name="picking_id"/>
+                <field name="product_id"/>
+                <field name="lot_code"/>
+
+                <filter name="pending" string="Chưa kiểm tra"
+                        domain="[('quality_status', '=', 'pending')]"/>
+                <filter name="passed" string="Hàng đạt"
+                        domain="[('quality_status', '=', 'passed')]"/>
+                <filter name="failed" string="Hàng không đạt"
+                        domain="[('quality_status', '=', 'failed')]"/>
+
+                <group expand="0" string="Nhóm theo">
+                    <filter name="group_picking" string="Phiếu nhập"
+                            context="{'group_by': 'picking_id'}"/>
+                    <filter name="group_status" string="Kết quả"
+                            context="{'group_by': 'quality_status'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- B09-B12: Hanh dong mo danh sach -->
+    <record id="action_gs25_receiving_quality" model="ir.actions.act_window">
+        <field name="name">Kiểm tra chất lượng GS25</field>
+        <field name="res_model">gs25.receiving.quality</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- B09-B12: Menu trong ung dung Kho -->
+    <menuitem id="menu_gs25_receiving_quality"
+              name="Kiểm tra chất lượng GS25"
+              parent="stock.menu_stock_root"
+              action="action_gs25_receiving_quality"
+              sequence="81"
+              groups="stock.group_stock_user"/>
+</odoo>

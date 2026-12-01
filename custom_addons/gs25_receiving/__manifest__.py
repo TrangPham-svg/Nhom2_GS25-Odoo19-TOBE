@@ -16,6 +16,7 @@
         'data/stock_locations.xml',
         'views/receiving_picking_views.xml',
         'views/receiving_discrepancy_views.xml',
+        'views/receiving_quality_views.xml',
     ],
     'demo': [],
     'installable': True,
