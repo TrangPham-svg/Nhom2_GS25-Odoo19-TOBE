@@ -47,7 +47,7 @@
                     <button name="action_record_warehouse_feedback"
                             type="object"
                             string="Ghi nhận phản hồi"
-                            invisible="handling_state != 'approved'"/>
+                            invisible="handling_state != 'approved' or warehouse_feedback_recorded"/>
                     <button name="action_create_quality_transfers"
                             type="object"
                             string="Tạo phiếu phân loại tồn kho"
@@ -108,8 +108,9 @@
                     <group string="B15 - Phản hồi kho tổng (mô phỏng)"
                            invisible="quality_status != 'failed'">
                         <field name="warehouse_feedback"
-                               readonly="handling_state != 'approved'"/>
+                               readonly="handling_state != 'approved' or warehouse_feedback_recorded"/>
                         <field name="warehouse_feedback_date" readonly="1"/>
+                        <field name="warehouse_feedback_recorded" readonly="1"/>
                     </group>
                     <group string="B16 - Phân loại tồn kho">
                         <field name="accepted_qty" readonly="1"/>

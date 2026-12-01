@@ -291,31 +291,37 @@ class GS25ReceivingQuality(models.Model):
             record.handling_state = 'revision'
             record._complete_handling_activities()
     def action_record_warehouse_feedback(self):
-        for record in self:
-            if record.handling_state != 'approved':
-                raise ValidationError(
-                    'Hồ sơ phải được quản lý xác nhận trước.'
-                )
+        self.ensure_one()
 
-            if record.warehouse_feedback_recorded:
-                raise ValidationError(
-                    'Phản hồi kho tổng đã được ghi nhận.'
-                )
-
-            if not record.warehouse_feedback or not record.warehouse_feedback.strip():
-                raise ValidationError(
-                    'Vui lòng nhập nội dung phản hồi kho tổng.'
-                )
-            record.with_context(
-                gs25_recording_feedback=True
-            ).write({
-                'warehouse_feedback_date': fields.Datetime.now(),
-                'warehouse_feedback_recorded': True,
-            })
-
-            record.message_post(
-                body='Đã ghi nhận phản hồi kho tổng (mô phỏng).'
+        if self.handling_state != 'approved':
+            raise ValidationError(
+                'Hồ sơ phải được quản lý xác nhận trước.'
             )
+
+        if self.warehouse_feedback_recorded:
+            raise ValidationError(
+                'Phản hồi kho tổng đã được ghi nhận.'
+            )
+
+        if (
+            not self.warehouse_feedback
+            or not self.warehouse_feedback.strip()
+        ):
+            raise ValidationError(
+                'Vui lòng nhập nội dung phản hồi kho tổng.'
+            )
+
+        self.with_context(
+            gs25_recording_feedback=True
+        ).write({
+            'warehouse_feedback_date': fields.Datetime.now(),
+            'warehouse_feedback_recorded': True,
+        })
+
+        self.message_post(
+            body='Đã ghi nhận phản hồi kho tổng (mô phỏng).'
+        )
+
     def write(self, vals):
         protected_fields = {
             'warehouse_feedback',
@@ -323,22 +329,46 @@ class GS25ReceivingQuality(models.Model):
             'warehouse_feedback_recorded',
         }
 
-        if 'warehouse_feedback' in vals:
-            for record in self:
-                if record.warehouse_feedback_recorded:
-                    raise ValidationError(
-                        'Không thể chỉnh sửa phản hồi kho tổng đã ghi nhận.'
-                    )
-
         if protected_fields.intersection(vals):
             for record in self:
                 if record.warehouse_feedback_recorded:
+                    raise ValidationError(
+                        'Phản hồi kho tổng đã được chốt, '
+                        'không thể chỉnh sửa.'
+                    )
+
+            if (
+                'warehouse_feedback_date' in vals
+                or 'warehouse_feedback_recorded' in vals
+            ):
+                if not self.env.context.get(
+                    'gs25_recording_feedback'
+                ):
+                    raise ValidationError(
+                        'Chỉ được chốt phản hồi bằng nút '
+                        'Ghi nhận phản hồi.'
+                    )
+
+                if (
+                    vals.get('warehouse_feedback_recorded') is not True
+                    or not vals.get('warehouse_feedback_date')
+                ):
+                    raise ValidationError(
+                        'Thông tin chốt phản hồi không hợp lệ.'
+                    )
+
+                for record in self:
+                    if record.handling_state != 'approved':
+                        raise ValidationError(
+                            'Hồ sơ chưa được quản lý xác nhận.'
+                        )
+
                     if (
-                        'warehouse_feedback_date' in vals
-                        or 'warehouse_feedback_recorded' in vals
+                        not record.warehouse_feedback
+                        or not record.warehouse_feedback.strip()
                     ):
                         raise ValidationError(
-                            'Không thể thay đổi thông tin phản hồi đã chốt.'
+                            'Nội dung phản hồi không được để trống.'
                         )
 
         return super().write(vals)
