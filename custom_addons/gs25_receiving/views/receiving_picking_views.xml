@@ -25,6 +25,11 @@
                                 string="Tạo hồ sơ sai lệch"
                                 class="btn-primary"
                                 invisible="state in ('done', 'cancel')"/>
+                        <button name="action_gs25_create_quality_checks"
+                                type="object"
+                                string="Tạo hồ sơ kiểm tra chất lượng"
+                                class="btn-primary"
+                                invisible="state == 'cancel'"/>
                     </group>
                     <group string="Thông tin kiểm đếm">
 

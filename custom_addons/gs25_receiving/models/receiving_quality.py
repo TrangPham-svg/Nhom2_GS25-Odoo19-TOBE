@@ -8,7 +8,10 @@ class GS25ReceivingQuality(models.Model):
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _description = 'GS25 Receiving Quality Inspection'
     _order = 'create_date desc'
-
+    _unique_move = models.Constraint(
+        'UNIQUE(move_id)',
+        'Mỗi dòng hàng nhập kho chỉ được có một hồ sơ kiểm tra chất lượng.',
+    )
     picking_id = fields.Many2one(
         'stock.picking',
         string='Phiếu nhập kho',

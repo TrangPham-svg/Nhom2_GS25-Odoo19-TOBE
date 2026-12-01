@@ -1,5 +1,6 @@
 from odoo import models, fields, api
 from odoo.exceptions import UserError
+from odoo.tools import float_compare
 
 class GS25ReceivingPicking(models.Model):
     _inherit = 'stock.picking'
@@ -62,8 +63,56 @@ class GS25ReceivingPicking(models.Model):
             'domain': [('picking_id', '=', self.id)],
             'context': {'default_picking_id': self.id},
         }
+    def action_gs25_create_quality_checks(self):
+        """Create quality checks for incoming stock moves."""
+        self.ensure_one()
 
+        if self.picking_type_code != 'incoming':
+            raise UserError(
+                'Chỉ được kiểm tra chất lượng cho phiếu nhập kho.'
+            )
 
+        if self.state == 'cancel':
+            raise UserError(
+                'Không thể kiểm tra phiếu nhập kho đã hủy.'
+            )
+
+        if not self.gs25_receiving_checked:
+            raise UserError(
+                'Vui lòng xác nhận đã kiểm đếm trước khi kiểm tra chất lượng.'
+            )
+
+        Quality = self.env['gs25.receiving.quality']
+
+        for move in self.move_ids:
+            if move.state == 'cancel':
+                continue
+
+            existing = Quality.search([
+                ('picking_id', '=', self.id),
+                ('move_id', '=', move.id),
+            ], limit=1)
+
+            if existing:
+                continue
+
+            Quality.create({
+                'picking_id': self.id,
+                'move_id': move.id,
+                'quality_status': 'pending',
+                'handling_state': 'draft',
+            })
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Kiểm tra chất lượng GS25',
+            'res_model': 'gs25.receiving.quality',
+            'view_mode': 'list,form',
+            'domain': [('picking_id', '=', self.id)],
+            'context': {
+                'default_picking_id': self.id,
+            },
+        }
 class GS25ReceivingMove(models.Model):
     _inherit = 'stock.move'
 
@@ -86,14 +135,22 @@ class GS25ReceivingMove(models.Model):
     )
 
     @api.depends('product_uom_qty', 'quantity')
+    @api.depends('product_uom_qty', 'quantity', 'product_uom')
     def _compute_gs25_quantity_difference(self):
         for move in self:
             difference = move.quantity - move.product_uom_qty
+
             move.gs25_quantity_difference = difference
 
-            if difference < 0:
+            comparison = float_compare(
+                move.quantity,
+                move.product_uom_qty,
+                precision_rounding=move.product_uom.rounding,
+            )
+
+            if comparison < 0:
                 move.gs25_quantity_status = 'shortage'
-            elif difference > 0:
+            elif comparison > 0:
                 move.gs25_quantity_status = 'excess'
             else:
                 move.gs25_quantity_status = 'matched'
