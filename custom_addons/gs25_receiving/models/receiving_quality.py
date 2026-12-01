@@ -92,7 +92,12 @@ class GS25ReceivingQuality(models.Model):
         readonly=True,
         copy=False,
     )
-
+    shelf_transfer_picking_id = fields.Many2one(
+        'stock.picking',
+        string='Phiếu bổ sung hàng lên kệ',
+        readonly=True,
+        copy=False,
+    )
     rejection_reason = fields.Text(
         string='Lý do hàng không đạt',
     )
@@ -443,4 +448,78 @@ class GS25ReceivingQuality(models.Model):
             'res_model': 'stock.picking',
             'view_mode': 'list,form',
             'domain': [('id', 'in', transfers)],
+        }
+    def action_create_shelf_transfer(self):
+        self.ensure_one()
+
+        if self.quality_status not in ('passed', 'failed'):
+            raise ValidationError(
+                'Hàng phải được kiểm tra chất lượng trước.'
+            )
+
+        if (
+            self.quality_status == 'failed'
+            and self.handling_state != 'approved'
+        ):
+            raise ValidationError(
+                'Hàng không đạt phải được quản lý phê duyệt xử lý.'
+            )
+
+        if self.accepted_qty <= 0:
+            raise ValidationError(
+                'Không có hàng đạt chất lượng để bổ sung lên kệ.'
+            )
+
+        if self.shelf_transfer_picking_id:
+            raise ValidationError(
+                'Đã tạo phiếu bổ sung hàng lên kệ.'
+            )
+
+        quality_transfer = self.quality_transfer_picking_id
+
+        if not quality_transfer or quality_transfer.state != 'done':
+            raise ValidationError(
+                'Phải hoàn tất phiếu chuyển hàng đạt của B16 trước.'
+            )
+
+        source = self.env.ref(
+            'gs25_receiving.gs25_location_quality'
+        )
+        destination = self.env.ref(
+            'gs25_receiving.gs25_location_shelf'
+        )
+
+        warehouse = self.picking_id.picking_type_id.warehouse_id
+        internal_type = warehouse.int_type_id
+
+        if not internal_type:
+            raise ValidationError(
+                'Kho chưa có loại hoạt động chuyển kho nội bộ.'
+            )
+
+        transfer = self.env['stock.picking'].create({
+            'picking_type_id': internal_type.id,
+            'location_id': source.id,
+            'location_dest_id': destination.id,
+            'origin': '%s - B17 - Bổ sung kệ' % self.picking_id.name,
+        })
+
+        self.env['stock.move'].create({
+            'name': self.product_id.display_name,
+            'picking_id': transfer.id,
+            'product_id': self.product_id.id,
+            'product_uom_qty': self.accepted_qty,
+            'product_uom': self.move_id.product_uom.id,
+            'location_id': source.id,
+            'location_dest_id': destination.id,
+        })
+
+        self.shelf_transfer_picking_id = transfer.id
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Phiếu bổ sung hàng lên kệ GS25',
+            'res_model': 'stock.picking',
+            'view_mode': 'form',
+            'res_id': transfer.id,
         }

@@ -53,19 +53,16 @@
                             string="Tạo phiếu phân loại tồn kho"
                             class="btn-primary"
                             invisible="quality_status == 'pending' or (quality_status == 'failed' and handling_state != 'approved') or quality_transfer_picking_id or quarantine_transfer_picking_id"/>
+                    <button name="action_create_shelf_transfer"
+                            type="object"
+                            string="Bổ sung hàng lên kệ"
+                            class="btn-primary"
+                            invisible="quality_status == 'pending' or accepted_qty &lt;= 0 or not quality_transfer_picking_id or shelf_transfer_picking_id"/>
 
                     <field name="handling_state"
                            widget="statusbar"
                            statusbar_visible="draft,pending,approved,revision"/>
                 </header>
-
-                    <group string="B16 - Phân loại tồn kho">
-                        <field name="accepted_qty" readonly="1"/>
-                        <field name="rejected_qty" readonly="1"/>
-                        <field name="quality_transfer_picking_id" readonly="1"/>
-                        <field name="quarantine_transfer_picking_id" readonly="1"/>
-                    </group>
-
                 <sheet>
                     <group>
                         <group string="Thông tin nhập kho">
@@ -113,6 +110,17 @@
                         <field name="warehouse_feedback"
                                readonly="handling_state != 'approved'"/>
                         <field name="warehouse_feedback_date" readonly="1"/>
+                    </group>
+                    <group string="B16 - Phân loại tồn kho">
+                        <field name="accepted_qty" readonly="1"/>
+                        <field name="rejected_qty" readonly="1"/>
+                        <field name="quality_transfer_picking_id" readonly="1"/>
+                        <field name="quarantine_transfer_picking_id" readonly="1"/>
+                    </group>
+
+                    <group string="B17 - Bổ sung hàng lên kệ">
+                        <field name="accepted_qty" readonly="1"/>
+                        <field name="shelf_transfer_picking_id" readonly="1"/>
                     </group>
                 </sheet>
                 <chatter/>
