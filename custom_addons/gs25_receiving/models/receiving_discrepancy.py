@@ -1,9 +1,10 @@
 
 from odoo import models, fields, api
-
+from odoo.exceptions import UserError
 
 class GS25ReceivingDiscrepancy(models.Model):
     _name = 'gs25.receiving.discrepancy'
+    _inherit = ['mail.thread', 'mail.activity.mixin']
     _description = 'GS25 Receiving Quantity Discrepancy'
     _order = 'create_date desc'
     _unique_move = models.Constraint(
@@ -48,6 +49,7 @@ class GS25ReceivingDiscrepancy(models.Model):
     difference_qty = fields.Float(
         string='Số lượng chênh lệch',
         compute='_compute_difference_qty',
+        store=True,
     )
 
     reason = fields.Text(
@@ -80,4 +82,86 @@ class GS25ReceivingDiscrepancy(models.Model):
         for record in self:
             record.difference_qty = (
                 record.received_qty - record.expected_qty
+    )
+    def action_submit(self):
+        for record in self:
+            if record.state not in ('draft', 'rejected'):
+                raise UserError(
+                    'Hồ sơ không ở trạng thái cho phép gửi.'
+                )
+
+            if not record.reason:
+                raise UserError(
+                    'Vui lòng nhập lý do sai lệch.'
+                )
+
+            managers = self.env.ref(
+                'stock.group_stock_manager'
+            ).users.filtered(
+                lambda user: user.active
             )
+
+            if not managers:
+                raise UserError(
+                    'Chưa có quản lý kho để nhận thông báo.'
+                )
+
+            record.state = 'pending'
+
+            for manager in managers:
+                existing = record.activity_ids.filtered(
+                    lambda activity:
+                    activity.user_id == manager
+                    and activity.activity_type_id ==
+                    self.env.ref('mail.mail_activity_data_todo')
+                )
+
+                if not existing:
+                    record.activity_schedule(
+                        'mail.mail_activity_data_todo',
+                        user_id=manager.id,
+                        summary='Xác nhận sai lệch nhập kho GS25',
+                        note='Có hồ sơ sai lệch đang chờ xác nhận.',
+                    )
+    def _gs25_complete_activities(self):
+        activity_type = self.env.ref(
+            'mail.mail_activity_data_todo'
+        )
+
+        for record in self:
+            activities = record.activity_ids.filtered(
+                lambda activity:
+                activity.activity_type_id == activity_type
+                and activity.summary ==
+                'Xác nhận sai lệch nhập kho GS25'
+            )
+            if activities:
+                activities.action_feedback(
+                    feedback='Đã xử lý hồ sơ sai lệch GS25.'
+                )
+    def action_approve(self):
+        if not self.env.user.has_group('stock.group_stock_manager'):
+            raise UserError('Chỉ quản lý kho mới được xác nhận.')
+
+        for record in self:
+            if record.state != 'pending':
+                raise UserError(
+                    'Hồ sơ phải ở trạng thái chờ xác nhận.'
+                )
+
+            record.state = 'approved'
+            record._gs25_complete_activities()
+    def action_reject(self):
+        if not self.env.user.has_group('stock.group_stock_manager'):
+            raise UserError(
+                'Chỉ quản lý kho mới được yêu cầu chỉnh sửa.'
+            )
+
+        for record in self:
+            if record.state != 'pending':
+                raise UserError(
+                    'Hồ sơ phải ở trạng thái chờ xác nhận.'
+                )
+
+            record.state = 'rejected'
+            record._gs25_complete_activities()

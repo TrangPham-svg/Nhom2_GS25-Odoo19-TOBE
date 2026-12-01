@@ -19,6 +19,45 @@
         </field>
     </record>
 
+    <!-- B08: Tim kiem va thong ke sai lech -->
+    <record id="view_gs25_receiving_discrepancy_search"
+            model="ir.ui.view">
+        <field name="name">gs25.receiving.discrepancy.search</field>
+        <field name="model">gs25.receiving.discrepancy</field>
+        <field name="arch" type="xml">
+            <search string="Báo cáo sai lệch">
+                <field name="picking_id"/>
+                <field name="product_id"/>
+                <field name="state"/>
+
+                <filter name="pending"
+                        string="Chờ xác nhận"
+                        domain="[('state', '=', 'pending')]"/>
+
+                <filter name="approved"
+                        string="Đã xác nhận"
+                        domain="[('state', '=', 'approved')]"/>
+
+                <filter name="shortage"
+                        string="Hàng thiếu"
+                        domain="[('difference_qty', '&lt;', 0)]"/>
+
+                <filter name="excess"
+                        string="Hàng thừa"
+                        domain="[('difference_qty', '&gt;', 0)]"/>
+
+                <group expand="0" string="Nhóm theo">
+                    <filter name="group_product"
+                            string="Sản phẩm"
+                            context="{'group_by': 'product_id'}"/>
+
+                    <filter name="group_state"
+                            string="Trạng thái"
+                            context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
     <!-- B05: Chi tiết hồ sơ sai lệch -->
     <record id="view_gs25_receiving_discrepancy_form"
             model="ir.ui.view">
@@ -27,6 +66,31 @@
         <field name="arch" type="xml">
             <form string="Hồ sơ sai lệch số lượng"
                   create="0">
+                <header>
+                    <button name="action_submit"
+                            type="object"
+                            string="Gửi quản lý"
+                            class="btn-primary"
+                            invisible="state not in ('draft', 'rejected')"/>
+
+                    <button name="action_approve"
+                            type="object"
+                            string="Xác nhận"
+                            class="btn-primary"
+                            groups="stock.group_stock_manager"
+                            invisible="state != 'pending'"/>
+
+                    <button name="action_reject"
+                            type="object"
+                            string="Yêu cầu chỉnh sửa"
+                            groups="stock.group_stock_manager"
+                            invisible="state != 'pending'"/>
+
+                    <field name="state"
+                           widget="statusbar"
+                           statusbar_visible="draft,pending,approved,rejected"/>
+                </header>
+
                 <sheet>
                     <group>
                         <group string="Thông tin phiếu nhập">
@@ -38,7 +102,6 @@
                             <field name="expected_qty" readonly="1"/>
                             <field name="received_qty" readonly="1"/>
                             <field name="difference_qty" readonly="1"/>
-                            <field name="state" readonly="1"/>
                         </group>
                     </group>
                     <group string="Ghi chú sai lệch">
@@ -51,6 +114,7 @@
                     </group>
 
                 </sheet>
+                <chatter/>
             </form>
         </field>
     </record>
