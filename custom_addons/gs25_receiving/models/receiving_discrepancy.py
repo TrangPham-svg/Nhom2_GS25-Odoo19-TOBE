@@ -76,13 +76,46 @@ class GS25ReceivingDiscrepancy(models.Model):
         default='draft',
         required=True,
     )
-
     @api.depends('expected_qty', 'received_qty')
     def _compute_difference_qty(self):
         for record in self:
             record.difference_qty = (
                 record.received_qty - record.expected_qty
     )
+    @api.constrains('picking_id', 'move_id')
+    def _check_picking_move(self):
+        for record in self:
+            if record.move_id.picking_id != record.picking_id:
+                raise UserError(
+                    'Dòng hàng không thuộc phiếu nhập kho đã chọn.'
+                )
+
+    def write(self, vals):
+        protected_fields = {
+            'picking_id',
+            'move_id',
+            'reason',
+            'evidence_attachment_ids',
+        }
+
+        if protected_fields.intersection(vals):
+            for record in self:
+                if record.state not in ('draft', 'rejected'):
+                    raise UserError(
+                        'Hồ sơ đã gửi quản lý hoặc đã xác nhận. '
+                        'Không thể chỉnh sửa thông tin sai lệch.'
+                    )
+
+        if 'state' in vals:
+            if not self.env.context.get(
+                'gs25_discrepancy_state_action'
+            ):
+                raise UserError(
+                    'Trạng thái hồ sơ chỉ được thay đổi '
+                    'bằng các nút xử lý.'
+                )
+
+        return super().write(vals)
     def action_submit(self):
         for record in self:
             if record.state not in ('draft', 'rejected'):
@@ -90,7 +123,7 @@ class GS25ReceivingDiscrepancy(models.Model):
                     'Hồ sơ không ở trạng thái cho phép gửi.'
                 )
 
-            if not record.reason:
+            if not record.reason or not record.reason.strip():
                 raise UserError(
                     'Vui lòng nhập lý do sai lệch.'
                 )
@@ -106,7 +139,9 @@ class GS25ReceivingDiscrepancy(models.Model):
                     'Chưa có quản lý kho để nhận thông báo.'
                 )
 
-            record.state = 'pending'
+            record.with_context(
+                gs25_discrepancy_state_action=True
+            ).write({'state': 'pending'})
 
             for manager in managers:
                 existing = record.activity_ids.filtered(
@@ -149,7 +184,9 @@ class GS25ReceivingDiscrepancy(models.Model):
                     'Hồ sơ phải ở trạng thái chờ xác nhận.'
                 )
 
-            record.state = 'approved'
+            record.with_context(
+                gs25_discrepancy_state_action=True
+            ).write({'state': 'approved'})
             record._gs25_complete_activities()
     def action_reject(self):
         if not self.env.user.has_group('stock.group_stock_manager'):
@@ -163,5 +200,7 @@ class GS25ReceivingDiscrepancy(models.Model):
                     'Hồ sơ phải ở trạng thái chờ xác nhận.'
                 )
 
-            record.state = 'rejected'
+            record.with_context(
+                gs25_discrepancy_state_action=True
+            ).write({'state': 'rejected'})
             record._gs25_complete_activities()

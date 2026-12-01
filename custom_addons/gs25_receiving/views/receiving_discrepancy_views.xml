@@ -105,12 +105,14 @@
                         </group>
                     </group>
                     <group string="Ghi chú sai lệch">
-                        <field name="reason"/>
+                        <field name="reason"
+                               readonly="state not in ('draft', 'rejected')"/>
                     </group>
                     <group string="Bằng chứng kiểm đếm">
                         <field name="evidence_attachment_ids"
                                widget="many2many_binary"
-                               nolabel="1"/>
+                               nolabel="1"
+                               readonly="state not in ('draft', 'rejected')"/>
                     </group>
 
                 </sheet>

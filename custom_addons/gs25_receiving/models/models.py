@@ -134,7 +134,6 @@ class GS25ReceivingMove(models.Model):
         store=True,
     )
 
-    @api.depends('product_uom_qty', 'quantity')
     @api.depends('product_uom_qty', 'quantity', 'product_uom')
     def _compute_gs25_quantity_difference(self):
         for move in self:
