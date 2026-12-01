@@ -118,6 +118,13 @@ class GS25ReceivingQuality(models.Model):
         readonly=True,
     )
 
+    warehouse_feedback_recorded = fields.Boolean(
+        string='Đã ghi nhận phản hồi kho tổng',
+        default=False,
+        readonly=True,
+        copy=False,
+    )
+
     @api.constrains(
         'rejected_qty',
         'received_qty',
@@ -253,7 +260,6 @@ class GS25ReceivingQuality(models.Model):
 
             record.handling_state = 'revision'
             record._complete_handling_activities()
-
     def action_record_warehouse_feedback(self):
         for record in self:
             if record.handling_state != 'approved':
@@ -261,9 +267,48 @@ class GS25ReceivingQuality(models.Model):
                     'Hồ sơ phải được quản lý xác nhận trước.'
                 )
 
-            if not record.warehouse_feedback:
+            if record.warehouse_feedback_recorded:
                 raise ValidationError(
-                    'Vui lòng nhập phản hồi kho tổng.'
+                    'Phản hồi kho tổng đã được ghi nhận.'
                 )
 
-            record.warehouse_feedback_date = fields.Datetime.now()
+            if not record.warehouse_feedback or not record.warehouse_feedback.strip():
+                raise ValidationError(
+                    'Vui lòng nhập nội dung phản hồi kho tổng.'
+                )
+            record.with_context(
+                gs25_recording_feedback=True
+            ).write({
+                'warehouse_feedback_date': fields.Datetime.now(),
+                'warehouse_feedback_recorded': True,
+            })
+
+            record.message_post(
+                body='Đã ghi nhận phản hồi kho tổng (mô phỏng).'
+            )
+    def write(self, vals):
+        protected_fields = {
+            'warehouse_feedback',
+            'warehouse_feedback_date',
+            'warehouse_feedback_recorded',
+        }
+
+        if 'warehouse_feedback' in vals:
+            for record in self:
+                if record.warehouse_feedback_recorded:
+                    raise ValidationError(
+                        'Không thể chỉnh sửa phản hồi kho tổng đã ghi nhận.'
+                    )
+
+        if protected_fields.intersection(vals):
+            for record in self:
+                if record.warehouse_feedback_recorded:
+                    if (
+                        'warehouse_feedback_date' in vals
+                        or 'warehouse_feedback_recorded' in vals
+                    ):
+                        raise ValidationError(
+                            'Không thể thay đổi thông tin phản hồi đã chốt.'
+                        )
+
+        return super().write(vals)
