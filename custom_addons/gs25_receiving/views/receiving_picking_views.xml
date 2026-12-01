@@ -33,21 +33,28 @@
 
                         <field name="gs25_receiving_note"
                                readonly="state in ('done', 'cancel')"/>
-
                     </group>
-                    <!-- B02: Danh sách hàng dự kiến nhận -->
-                    <group string="Danh sách hàng dự kiến nhận">
-
+                    <!-- B02 - B03: Danh sách hàng và kiểm đếm -->
+                    <group string="Danh sách hàng nhập kho">
                         <field name="move_ids_without_package"
-                               readonly="1"
-                               nolabel="1"/>
-
+                               nolabel="1"
+                               readonly="state in ('done', 'cancel')">
+                            <list create="0" delete="0" editable="bottom">
+                                <field name="product_id"
+                                       readonly="1"/>
+                                <field name="product_uom_qty"
+                                       string="Số lượng dự kiến"
+                                       readonly="1"/>
+                                <field name="quantity"
+                                       string="Số lượng thực nhận"/>
+                                <field name="product_uom"
+                                       string="Đơn vị tính"
+                                       readonly="1"/>
+                            </list>
+                        </field>
                     </group>
-
                 </page>
-
             </xpath>
-
         </field>
     </record>
 </odoo>
