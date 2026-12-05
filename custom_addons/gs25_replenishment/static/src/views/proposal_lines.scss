@@ -1,0 +1,38 @@
+.gs25_proposal_lines {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .75rem;
+    width: 100%;
+    min-width: 0;
+
+    > .o_x2m_control_panel,
+    > .o_list_renderer {
+        margin-block: 0 !important;
+    }
+
+    > .o_list_renderer {
+        position: relative;
+        min-width: 0;
+        overflow-x: auto;
+    }
+
+    .gs25_proposal_toolbar,
+    .gs25_proposal_actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+        min-width: 0;
+    }
+
+    .gs25_proposal_toolbar > input {
+        flex: 1 1 16rem;
+        width: auto;
+        min-width: 0;
+    }
+
+    .o_data_cell[name="product_id"] {
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+    }
+}

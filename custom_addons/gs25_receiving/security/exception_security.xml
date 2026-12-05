@@ -1,0 +1,32 @@
+<odoo>
+    <record id="rule_receiving_exception_scope" model="ir.rule">
+        <field name="name">Receiving - Phạm vi exception</field>
+        <field name="model_id" ref="model_gs25_receiving_exception"/>
+        <field name="domain_force">[('company_id', 'in', company_ids), ('picking_id.gs25_receipt_scope', '=', True), '|', '&amp;', ('store_warehouse_id.gs25_store_scope', '=', True), ('store_warehouse_id.company_id', 'in', company_ids), '&amp;', ('central_warehouse_id.gs25_central_scope', '=', True), ('forwarded_at', '!=', False)] if user.has_group('gs25_receiving.group_receiving_user') and user.has_group('gs25_receiving.group_receiving_warehouse') else [('company_id', 'in', company_ids), ('picking_id.gs25_receipt_scope', '=', True), ('store_warehouse_id.gs25_store_scope', '=', True), ('store_warehouse_id.company_id', 'in', company_ids)] if user.has_group('gs25_receiving.group_receiving_user') else [('company_id', 'in', company_ids), ('picking_id.gs25_receipt_scope', '=', True), ('central_warehouse_id.gs25_central_scope', '=', True), ('central_warehouse_id.company_id', 'in', company_ids), ('forwarded_at', '!=', False)] if user.has_group('gs25_receiving.group_receiving_warehouse') else [(0, '=', 1)]</field>
+    </record>
+    <record id="rule_receiving_exception_line_scope" model="ir.rule">
+        <field name="name">Receiving - Phạm vi exception_line</field>
+        <field name="model_id" ref="model_gs25_receiving_exception_line"/>
+        <field name="domain_force">[('exception_id.company_id', 'in', company_ids), ('exception_id.picking_id.gs25_receipt_scope', '=', True), '|', '&amp;', ('exception_id.store_warehouse_id.gs25_store_scope', '=', True), ('exception_id.store_warehouse_id.company_id', 'in', company_ids), '&amp;', ('exception_id.central_warehouse_id.gs25_central_scope', '=', True), ('exception_id.forwarded_at', '!=', False)] if user.has_group('gs25_receiving.group_receiving_user') and user.has_group('gs25_receiving.group_receiving_warehouse') else [('exception_id.company_id', 'in', company_ids), ('exception_id.picking_id.gs25_receipt_scope', '=', True), ('exception_id.store_warehouse_id.gs25_store_scope', '=', True), ('exception_id.store_warehouse_id.company_id', 'in', company_ids)] if user.has_group('gs25_receiving.group_receiving_user') else [('exception_id.company_id', 'in', company_ids), ('exception_id.picking_id.gs25_receipt_scope', '=', True), ('exception_id.central_warehouse_id.gs25_central_scope', '=', True), ('exception_id.central_warehouse_id.company_id', 'in', company_ids), ('exception_id.forwarded_at', '!=', False)] if user.has_group('gs25_receiving.group_receiving_warehouse') else [(0, '=', 1)]</field>
+    </record>
+    <record id="rule_receiving_exception_plan_scope" model="ir.rule">
+        <field name="name">Receiving - Phạm vi exception_plan</field>
+        <field name="model_id" ref="model_gs25_receiving_exception_plan"/>
+        <field name="domain_force">[('line_id.exception_id.company_id', 'in', company_ids), ('line_id.exception_id.picking_id.gs25_receipt_scope', '=', True), '|', '&amp;', ('line_id.exception_id.store_warehouse_id.gs25_store_scope', '=', True), ('line_id.exception_id.store_warehouse_id.company_id', 'in', company_ids), '&amp;', ('line_id.exception_id.central_warehouse_id.gs25_central_scope', '=', True), ('line_id.exception_id.forwarded_at', '!=', False)] if user.has_group('gs25_receiving.group_receiving_user') and user.has_group('gs25_receiving.group_receiving_warehouse') else [('line_id.exception_id.company_id', 'in', company_ids), ('line_id.exception_id.picking_id.gs25_receipt_scope', '=', True), ('line_id.exception_id.store_warehouse_id.gs25_store_scope', '=', True), ('line_id.exception_id.store_warehouse_id.company_id', 'in', company_ids)] if user.has_group('gs25_receiving.group_receiving_user') else [('line_id.exception_id.company_id', 'in', company_ids), ('line_id.exception_id.picking_id.gs25_receipt_scope', '=', True), ('line_id.exception_id.central_warehouse_id.gs25_central_scope', '=', True), ('line_id.exception_id.central_warehouse_id.company_id', 'in', company_ids), ('line_id.exception_id.forwarded_at', '!=', False)] if user.has_group('gs25_receiving.group_receiving_warehouse') else [(0, '=', 1)]</field>
+    </record>
+    <record id="rule_receiving_quarantine_company" model="ir.rule">
+        <field name="name">Receiving - Tham chiếu cách ly theo công ty</field>
+        <field name="model_id" ref="model_gs25_receiving_quarantine_config"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_receiving_resolution_event_scope" model="ir.rule">
+        <field name="name">Receiving - Phạm vi lịch sử xử lý</field>
+        <field name="model_id" ref="model_gs25_receiving_exception_event"/>
+        <field name="domain_force">[('case_id.company_id', 'in', company_ids), ('case_id.picking_id.gs25_receipt_scope', '=', True), '|', '&amp;', ('case_id.store_warehouse_id.gs25_store_scope', '=', True), ('case_id.store_warehouse_id.company_id', 'in', company_ids), '&amp;', ('case_id.central_warehouse_id.gs25_central_scope', '=', True), ('case_id.forwarded_at', '!=', False)] if user.has_group('gs25_receiving.group_receiving_user') and user.has_group('gs25_receiving.group_receiving_warehouse') else [('case_id.company_id', 'in', company_ids), ('case_id.picking_id.gs25_receipt_scope', '=', True), ('case_id.store_warehouse_id.gs25_store_scope', '=', True), ('case_id.store_warehouse_id.company_id', 'in', company_ids)] if user.has_group('gs25_receiving.group_receiving_user') else [('case_id.company_id', 'in', company_ids), ('case_id.picking_id.gs25_receipt_scope', '=', True), ('case_id.central_warehouse_id.gs25_central_scope', '=', True), ('case_id.central_warehouse_id.company_id', 'in', company_ids), ('case_id.forwarded_at', '!=', False)] if user.has_group('gs25_receiving.group_receiving_warehouse') else [(0, '=', 1)]</field>
+    </record>
+    <record id="rule_receiving_resolution_policy_scope" model="ir.rule">
+        <field name="name">Receiving - Chính sách ngoại lệ theo công ty</field>
+        <field name="model_id" ref="model_gs25_receiving_resolution_policy"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

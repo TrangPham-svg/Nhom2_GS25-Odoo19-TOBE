@@ -1,0 +1,33 @@
+.gs25_receiving_response_lines {
+    th .text-truncate {
+        white-space: normal !important;
+    }
+
+    .o_data_cell:is([name="line_id"], [name="lot_id"]) {
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+    }
+
+    .o_select_menu .o_select_menu_caret {
+        visibility: visible;
+    }
+
+    .o_field_selection,
+    .o_field_float,
+    .o_field_text {
+        min-width: 0;
+        width: 100%;
+    }
+
+    :is(td[name="proposed_method"], td[name="quantity"], td[name="verification"], td[name="note"]) {
+        .o_field_widget {
+            border: 1px solid $border-color;
+            border-radius: $border-radius;
+            padding: .125rem .375rem;
+        }
+
+        .o_field_widget:focus-within {
+            border-color: $input-focus-border-color;
+        }
+    }
+}

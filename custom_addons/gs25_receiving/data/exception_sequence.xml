@@ -1,0 +1,18 @@
+<odoo noupdate="1">
+    <record id="sequence_receiving_sl" model="ir.sequence">
+        <field name="name">GS25 Hồ sơ sai lệch</field>
+        <field name="code">gs25.receiving.sl</field>
+        <field name="prefix">SL-</field>
+        <field name="padding">5</field>
+        <field name="implementation">standard</field>
+        <field name="company_id" eval="False"/>
+    </record>
+    <record id="sequence_receiving_kd" model="ir.sequence">
+        <field name="name">GS25 Hồ sơ hàng không đạt</field>
+        <field name="code">gs25.receiving.kd</field>
+        <field name="prefix">KD-</field>
+        <field name="padding">5</field>
+        <field name="implementation">standard</field>
+        <field name="company_id" eval="False"/>
+    </record>
+</odoo>

@@ -1,17 +1,44 @@
 {
-    'name': 'GS25 - Receiving Management',
-    'summary': 'Quan ly nhap kho va kiem dem tai GS25',
+    'name': 'GS25 Nhập kho và kiểm đếm',
+    'summary': 'Tiếp nhận, kiểm đếm và kiểm tra chất lượng hàng nhập GS25',
     'description': """
-        GS25 Receiving Management
-        - Kiem dem va doi chieu so luong nhap
-        - Kiem tra chat luong va han su dung
-        - Ghi nhan sai lech va xu ly hang khong dat
+        GS25 Nhập kho và kiểm đếm
+        - Tiếp nhận chứng từ nhập thuộc tuyến DW – NVT
+        - Kiểm đếm theo số lượng thực xuất và chuyến giao
+        - Kiểm tra chất lượng theo lô và hạn sử dụng
     """,
     'author': 'Nhom 2',
     'category': 'Inventory',
-    'version': '19.0.1.0.0',
-    'depends': ['stock', 'purchase'],
-    'data': [],
+    'version': '19.0.15.0.0',
+    'depends': ['stock', 'product_expiry', 'mail', 'gs25_replenishment'],
+    'data': [
+        'security/security.xml',
+        'security/exception_security.xml',
+        'security/report_security.xml',
+        'security/ir.model.access.csv',
+        'data/quality_reason_data.xml',
+        'data/exception_sequence.xml',
+        'views/receiving_views.xml',
+        'views/exception_views.xml',
+        'wizard/receiving_operation_views.xml',
+        'wizard/exception_operation_views.xml',
+        'wizard/stock_operation_views.xml',
+        'views/exception_resolution_views.xml',
+        'wizard/resolution_wizard_views.xml',
+        'wizard/shelf_preview_views.xml',
+        'views/shelf_views.xml',
+        'views/receiving_report_views.xml',
+        'data/receiving_cron_data.xml',
+    ],
+    'assets': {
+        'web.assets_backend': [
+            'gs25_receiving/static/src/views/shelf_need_list.js',
+            'gs25_receiving/static/src/views/shelf_need.scss',
+            'gs25_receiving/static/src/views/response_lines.js',
+            'gs25_receiving/static/src/views/response_lines.scss',
+            'gs25_receiving/static/src/views/exception_detail.scss',
+        ],
+    },
     'demo': [],
     'installable': True,
     'application': True,

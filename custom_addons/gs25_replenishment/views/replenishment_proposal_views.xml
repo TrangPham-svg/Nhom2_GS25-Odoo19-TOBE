@@ -1,0 +1,567 @@
+<odoo>
+    <!-- 1. A07. DANH SÁCH PHIẾU ĐỀ XUẤT ĐẶT HÀNG -->
+    <record id="view_gs25_replenishment_proposal_list" model="ir.ui.view">
+        <field name="name">gs25.replenishment.proposal.list</field>
+        <field name="model">gs25.replenishment.proposal</field>
+        <field name="arch" type="xml">
+
+            <list string="Phiếu đề xuất đặt hàng"
+                  create="false" delete="false"
+                  decoration-muted="state in ('cancelled', 'rejected')">
+
+                <field name="display_name" string="Phiếu đề xuất"/>
+                <field name="proposal_date"/>
+                <field name="warehouse_id" optional="hide"/>
+                <field name="requested_by_id"/>
+                <field name="source" optional="show"/>
+                <field name="line_count"/>
+                <field name="suggested_qty_summary"/>
+                <field name="planned_qty_summary" optional="show"/>
+                <field name="approved_qty_summary"/>
+                <field name="adjusted_line_count" optional="hide"/>
+                <field name="approved_by_id" optional="hide"/>
+
+
+
+                <field name="state"
+                       widget="badge"
+                       decoration-muted="state == 'draft'"
+                       decoration-warning="state == 'waiting'"
+                       decoration-info="state == 'approved'"
+                       decoration-success="state == 'ordered'"
+                       decoration-danger="state in ('rejected', 'cancelled')"/>
+
+            </list>
+
+        </field>
+    </record>
+
+
+    <!-- 2. CHI TIẾT PHIẾU ĐỀ XUẤT -->
+    <record id="view_gs25_replenishment_proposal_form" model="ir.ui.view">
+        <field name="name">gs25.replenishment.proposal.form</field>
+        <field name="model">gs25.replenishment.proposal</field>
+        <field name="arch" type="xml">
+
+            <form string="Phiếu đề xuất đặt hàng" create="false" delete="false">
+
+                <!-- CÁC NÚT XỬ LÝ NGHIỆP VỤ -->
+                <header>
+
+                    <button name="action_submit"
+                            type="object"
+                            string="Gửi quản lý duyệt"
+                            class="btn-primary"
+                            invisible="not can_edit_draft or submitted_date"/>
+
+                    <button name="action_submit"
+                            type="object"
+                            string="Gửi duyệt lại"
+                            class="btn-primary"
+                            invisible="not can_edit_draft or not submitted_date"/>
+
+                    <button name="action_refresh_lines"
+                            type="object"
+                            string="Cập nhật số liệu tồn"
+                            class="btn-secondary"
+                            invisible="not can_edit_draft"/>
+
+                    <button name="action_delete_draft"
+                            type="object"
+                            string="Xóa bản nháp"
+                            class="btn-secondary text-danger"
+                            invisible="not can_delete_draft"
+                            confirm="Bạn có chắc chắn muốn xóa bản nháp này không?"/>
+
+                    <button name="action_cancel"
+                            type="object"
+                            string="Hủy phiếu"
+                            class="btn-secondary text-danger"
+                            invisible="not can_cancel"/>
+
+                    <!-- A09. Quản lý xác nhận hoặc từ chối -->
+                    <button name="action_approve"
+                            type="object"
+                            string="Duyệt đề xuất"
+                            class="btn-primary"
+                            groups="gs25_replenishment.group_gs25_replenishment_manager"
+                            invisible="not can_review"/>
+
+                    <button name="action_open_return_wizard"
+                            type="object"
+                            string="Trả bổ sung"
+                            class="btn-secondary"
+                            groups="gs25_replenishment.group_gs25_replenishment_manager"
+                            invisible="not can_review"/>
+
+                    <button name="action_open_reject_wizard"
+                            type="object"
+                            string="Từ chối"
+                            class="btn-secondary text-danger"
+                            groups="gs25_replenishment.group_gs25_replenishment_manager"
+                            invisible="not can_review"/>
+
+                    <!-- A10. Tạo đơn đặt hàng điện tử -->
+                    <button name="action_create_supply_order"
+                            type="object"
+                            string="Xác nhận đặt hàng"
+                            class="btn-primary"
+                            groups="gs25_replenishment.group_gs25_replenishment_manager"
+                            invisible="not can_order"/>
+
+                    <field name="state"
+                           widget="statusbar"
+                           readonly="1"
+                           statusbar_visible="draft,waiting,approved,ordered"/>
+
+                </header>
+
+                <sheet>
+
+                    <!-- TRƯỜNG KỸ THUẬT KIỂM SOÁT QUYỀN -->
+                    <field name="can_edit_draft" invisible="1"/>
+                    <field name="can_remove_lines" invisible="1"/>
+                    <field name="can_review" invisible="1"/>
+                    <field name="can_cancel" invisible="1"/>
+                    <field name="can_order" invisible="1"/>
+                    <field name="show_approved_qty" invisible="1"/>
+                    <field name="can_delete_draft" invisible="1"/>
+                    <field name="picking_ids" invisible="1"/>
+
+                    <div class="oe_button_box" name="button_box">
+
+                        <button name="action_view_supply_order"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-truck"
+                                invisible="not picking_ids"
+                                groups="stock.group_stock_user">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Chứng từ cung ứng</span>
+                            </div>
+                        </button>
+
+                    </div>
+
+                    <!-- THÔNG BÁO THEO TRẠNG THÁI -->
+                    <div class="alert alert-info"
+                         role="alert"
+                         invisible="state != 'draft'">
+                        <strong>Kiểm tra danh sách đề xuất.</strong>
+                        Có thể bỏ sản phẩm không cần đặt và
+                        cập nhật lại số liệu tồn trước khi gửi quản lý.
+                    </div>
+
+                    <div class="alert alert-warning"
+                         role="alert"
+                         invisible="not can_review">
+                        <strong>Quản lý kiểm tra và điều chỉnh số lượng.</strong>
+                        Nhập "SL dự kiến duyệt" cho từng sản phẩm. Khi số lượng này khác
+                        SL hệ thống đề xuất, bắt buộc nhập lý do điều chỉnh.
+                    </div>
+
+                    <div class="alert alert-success"
+                         role="alert"
+                         invisible="state != 'approved'">
+                        <strong>Đề xuất đã được duyệt.</strong>
+                        Vui lòng xác nhận đặt hàng để tạo chứng từ cung ứng liên kho.
+                    </div>
+
+                    <div class="alert alert-danger"
+                         role="alert"
+                         invisible="state != 'rejected'">
+                        <strong>Đề xuất bị từ chối.</strong>
+                        <span invisible="not reject_reason">
+                            Lý do: <field name="reject_reason" readonly="1" class="d-inline"/>
+                        </span>
+                    </div>
+
+                    <div class="alert alert-warning"
+                         role="alert"
+                         invisible="state != 'draft' or not returned_date">
+                        <strong>Phiếu được trả bổ sung.</strong>
+                        Lý do: <field name="return_reason" readonly="1" class="d-inline"/>
+                    </div>
+
+                    <div class="alert alert-danger"
+                         role="alert"
+                         invisible="state != 'cancelled'">
+                        <strong>Phiếu đã hủy.</strong>
+                        <span invisible="not cancel_reason">
+                            Lý do: <field name="cancel_reason" readonly="1" class="d-inline"/>
+                        </span>
+                    </div>
+
+                    <!-- 3. THÔNG TIN PHIẾU -->
+                    <group>
+
+                        <group>
+                            <field name="display_name" string="Phiếu đề xuất" readonly="1"/>
+                            <field name="warehouse_id" readonly="1"/>
+                            <field name="location_id" readonly="1"/>
+                            <field name="proposal_date" readonly="1"/>
+                        </group>
+
+                        <group>
+                            <field name="requested_by_id" readonly="1"/>
+                            <field name="source" readonly="1"/>
+
+
+                        </group>
+
+                    </group>
+
+                    <!-- 4. A07. TỔNG HỢP -->
+                    <group string="Tổng hợp đề xuất">
+
+                        <group>
+                            <field name="line_count"/>
+                            <field name="suggested_qty_summary"/>
+                        </group>
+
+                        <group>
+                            <field name="planned_qty_summary" invisible="state != 'waiting'"/>
+                            <field name="approved_qty_summary" invisible="not show_approved_qty"/>
+                            <field name="adjusted_line_count" invisible="state != 'waiting' and not show_approved_qty"/>
+                        </group>
+
+                    </group>
+
+                    <notebook>
+
+                        <!-- 5. A05-A08. DANH SÁCH SẢN PHẨM ĐỀ XUẤT -->
+                        <page string="Sản phẩm đề xuất" name="lines">
+
+                            <field name="line_ids" widget="gs25_proposal_lines"
+                                   options="{'delete': [('can_remove_lines', '=', True)]}"
+                                   readonly="not can_edit_draft and not can_review">
+
+                                <list create="false"
+                                      editable="bottom"
+                                      decoration-warning="is_adjusted and (parent.state == 'waiting' or parent.show_approved_qty)">
+
+                                    <field name="product_id" readonly="1" width="310px"/>
+                                    <field name="product_search_name" column_invisible="1"/>
+                                    <field name="product_search_code" column_invisible="1"/>
+                                    <field name="product_search_barcode" column_invisible="1"/>
+                                    <field name="on_hand_qty"/>
+                                    <field name="incoming_qty" optional="show"/>
+                                    <field name="outgoing_qty" optional="hide"/>
+                                    <field name="forecast_qty"/>
+                                    <field name="min_qty"/>
+                                    <field name="max_qty"/>
+                                    <field name="avg_daily_sales"/>
+                                    <field name="pack_qty" optional="hide"/>
+                                    <field name="source_available_qty" readonly="1"/>
+                                    <field name="suggested_qty"/>
+
+                                    <field name="approved_qty"
+                                           string="SL dự kiến duyệt"
+                                           column_invisible="parent.state != 'waiting'"
+                                           readonly="not parent.can_review"/>
+
+                                    <field name="approved_qty_display"
+                                           column_invisible="not parent.show_approved_qty"/>
+
+                                    <field name="adjust_reason"
+                                           column_invisible="parent.state != 'waiting' and not parent.show_approved_qty"
+                                           readonly="not parent.can_review"
+                                           required="is_adjusted and parent.can_review"/>
+
+                                    <field name="uom_id"/>
+                                    <field name="is_adjusted" column_invisible="1"/>
+
+                                </list>
+
+                            </field>
+
+                        </page>
+
+                        <!-- CHỨNG TỪ CUNG ỨNG -->
+                        <page string="Chứng từ cung ứng" name="supply" invisible="not picking_ids" groups="stock.group_stock_user">
+                            <field name="picking_ids" readonly="1">
+                                <list create="false" edit="false" delete="false">
+                                    <field name="name"/>
+                                    <field name="picking_type_id"/>
+                                    <field name="location_id"/>
+                                    <field name="location_dest_id"/>
+                                    <field name="scheduled_date"/>
+                                    <field name="state" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
+
+                        <!-- 6. GHI CHÚ VÀ THÔNG TIN DUYỆT -->
+                        <page string="Ghi chú &amp; duyệt" name="review">
+
+                            <group>
+
+                                <field name="note"
+                                       readonly="not can_edit_draft"
+                                       placeholder="Ghi chú của nhân viên..."/>
+
+                                <field name="manager_note"
+                                       readonly="not can_review"
+                                       placeholder="Ghi chú của quản lý..."/>
+
+                            </group>
+
+                            <group>
+
+                                <group string="Thông tin duyệt">
+                                    <field name="submitted_date" readonly="1"/>
+                                    <field name="resubmitted_date" readonly="1" invisible="not resubmitted_date"/>
+                                    <field name="approved_by_id" readonly="1"/>
+                                    <field name="approved_date" readonly="1"/>
+                                </group>
+
+                                <group string="Thông tin từ chối"
+                                       invisible="state != 'rejected'">
+                                    <field name="rejected_by_id" readonly="1"/>
+                                    <field name="rejected_date" readonly="1"/>
+                                    <field name="reject_reason" readonly="1"/>
+                                </group>
+
+                                <group string="Lần trả bổ sung gần nhất" invisible="not returned_date">
+                                    <field name="returned_by_id" readonly="1"/>
+                                    <field name="returned_date" readonly="1"/>
+                                    <field name="return_reason" readonly="1"/>
+                                </group>
+
+                                <group string="Thông tin hủy" invisible="state != 'cancelled'">
+                                    <field name="cancelled_by_id" readonly="1"/>
+                                    <field name="cancelled_date" readonly="1"/>
+                                    <field name="cancel_reason" readonly="1"/>
+                                </group>
+
+                            </group>
+
+                        </page>
+
+                        <!-- 7. THAM SỐ TÍNH ĐỀ XUẤT -->
+                        <page string="Tham số tham khảo" name="params">
+
+                            <group>
+                                <field name="sales_history_days" readonly="1"/>
+                                <field name="lead_days" readonly="1"/>
+                                <field name="coverage_days" readonly="1"/>
+                            </group>
+
+                            <div class="text-muted">
+                                SL đề xuất lấy từ quy tắc tái đặt hàng Min – Max chuẩn của Odoo.
+                                Các tham số lịch sử bán hàng và dự trữ chỉ dùng để tham khảo.
+                            </div>
+
+                        </page>
+
+                    </notebook>
+
+                </sheet>
+
+                <chatter/>
+
+            </form>
+
+        </field>
+    </record>
+
+
+    <!-- 8. BỘ LỌC PHIẾU ĐỀ XUẤT -->
+    <record id="view_gs25_replenishment_proposal_search" model="ir.ui.view">
+        <field name="name">gs25.replenishment.proposal.search</field>
+        <field name="model">gs25.replenishment.proposal</field>
+        <field name="arch" type="xml">
+
+            <search string="Tìm kiếm phiếu đề xuất">
+
+                <field name="display_name" string="Phiếu đề xuất"/>
+                <field name="requested_by_id"/>
+                <field name="line_ids" string="Sản phẩm"
+                       filter_domain="[('line_ids.product_id', 'ilike', self)]"/>
+
+
+                <filter name="unfinished" string="Chưa hoàn thành"
+                        domain="[('state', 'in', ['draft', 'waiting', 'approved'])]"/>
+                <filter name="draft" string="Nháp"
+                        domain="[('state', '=', 'draft')]"/>
+                <filter name="waiting" string="Chờ duyệt"
+                        domain="[('state', '=', 'waiting')]"/>
+                <filter name="approved" string="Đã duyệt"
+                        domain="[('state', '=', 'approved')]"/>
+                <filter name="ordered" string="Đã đặt hàng"
+                        domain="[('state', '=', 'ordered')]"/>
+                <filter name="rejected" string="Bị từ chối"
+                        domain="[('state', '=', 'rejected')]"/>
+                <filter name="cancelled" string="Đã hủy"
+                        domain="[('state', '=', 'cancelled')]"/>
+
+                <separator/>
+
+                <filter name="my_proposals" string="Phiếu của tôi"
+                        domain="[('requested_by_id', '=', uid)]"/>
+                <filter name="from_cron" string="Hệ thống tự động lập"
+                        domain="[('source', '=', 'cron')]"/>
+
+                <separator/>
+
+                <filter name="filter_proposal_date" string="Ngày đề xuất"
+                        date="proposal_date"/>
+
+                <group>
+                    <filter name="group_by_state" string="Trạng thái"
+                            context="{'group_by': 'state'}"/>
+                    <filter name="group_by_requester" string="Người lập"
+                            context="{'group_by': 'requested_by_id'}"/>
+                    <filter name="group_by_date" string="Ngày đề xuất"
+                            context="{'group_by': 'proposal_date:day'}"/>
+                </group>
+
+            </search>
+
+        </field>
+    </record>
+
+
+    <!-- 9. A07. TỔNG HỢP DÒNG ĐỀ XUẤT THEO SẢN PHẨM -->
+    <record id="view_gs25_replenishment_proposal_line_list" model="ir.ui.view">
+        <field name="name">gs25.replenishment.proposal.line.list</field>
+        <field name="model">gs25.replenishment.proposal.line</field>
+        <field name="arch" type="xml">
+
+            <list string="Tổng hợp đề xuất"
+                  create="false" edit="false" delete="false"
+                  decoration-warning="is_adjusted">
+
+                <field name="proposal_id"/>
+                <field name="proposal_date"/>
+                <field name="product_id"/>
+                <field name="on_hand_qty"/>
+                <field name="forecast_qty"/>
+                <field name="min_qty"/>
+                <field name="avg_daily_sales" optional="show"/>
+                <field name="suggested_qty"/>
+                <field name="planned_qty_display" optional="show"/>
+                <field name="approved_qty_display"/>
+                <field name="adjust_reason" optional="show"/>
+                <field name="uom_id"/>
+                <field name="is_adjusted" column_invisible="1"/>
+                <field name="proposal_state" widget="badge"
+                       decoration-warning="proposal_state == 'waiting'"
+                       decoration-success="proposal_state == 'ordered'"
+                       decoration-danger="proposal_state in ('rejected', 'cancelled')"/>
+
+            </list>
+
+        </field>
+    </record>
+
+    <record id="view_gs25_replenishment_proposal_line_pivot" model="ir.ui.view">
+        <field name="name">gs25.replenishment.proposal.line.pivot</field>
+        <field name="model">gs25.replenishment.proposal.line</field>
+        <field name="arch" type="xml">
+            <pivot string="Số dòng đề xuất" js_class="gs25_proposal_line_pivot">
+                <field name="product_id" type="row"/>
+                <field name="proposal_state" type="col"/>
+                <field name="on_hand_qty" invisible="1"/>
+                <field name="incoming_qty" invisible="1"/>
+                <field name="outgoing_qty" invisible="1"/>
+                <field name="forecast_qty" invisible="1"/>
+                <field name="min_qty" invisible="1"/>
+                <field name="max_qty" invisible="1"/>
+                <field name="pack_qty" invisible="1"/>
+                <field name="avg_daily_sales" invisible="1"/>
+                <field name="suggested_qty" invisible="1"/>
+                <field name="approved_qty" invisible="1"/>
+                <field name="source_available_qty" invisible="1"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_gs25_replenishment_proposal_line_search" model="ir.ui.view">
+        <field name="name">gs25.replenishment.proposal.line.search</field>
+        <field name="model">gs25.replenishment.proposal.line</field>
+        <field name="arch" type="xml">
+            <search string="Tìm kiếm dòng đề xuất">
+                <field name="product_id"/>
+                <field name="proposal_id"/>
+                <filter name="open" string="Đang xử lý"
+                        domain="[('proposal_state', 'in', ['draft', 'waiting', 'approved'])]"/>
+                <filter name="adjusted" string="Quản lý đã điều chỉnh"
+                        domain="[('is_adjusted', '=', True)]"/>
+                <filter name="filter_proposal_date" string="Ngày đề xuất"
+                        date="proposal_date"/>
+                <group>
+                    <filter name="group_by_product" string="Sản phẩm"
+                            context="{'group_by': 'product_id'}"/>
+                    <filter name="group_by_proposal" string="Phiếu đề xuất"
+                            context="{'group_by': 'proposal_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+
+    <!-- 10. ACTION VÀ MENU -->
+    <record id="action_gs25_generate_proposal" model="ir.actions.server">
+        <field name="name">Kiểm tra tồn kho &amp; lập đề xuất</field>
+        <field name="model_id" ref="model_gs25_replenishment_proposal"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_gs25_generate_proposal()</field>
+    </record>
+
+    <record id="action_gs25_replenishment_proposals"
+            model="ir.actions.act_window">
+        <field name="name">Phiếu đề xuất đặt hàng</field>
+        <field name="res_model">gs25.replenishment.proposal</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_gs25_replenishment_proposal_search"/>
+        <field name="context">{}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Chưa có phiếu đề xuất đặt hàng
+            </p>
+            <p>
+                Dùng menu "Kiểm tra tồn kho &amp; lập đề xuất" để hệ thống
+                phát hiện sản phẩm dưới mức tồn tối thiểu và tính số lượng cần đặt.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_gs25_replenishment_proposal_lines"
+            model="ir.actions.act_window">
+        <field name="group_ids" eval="[(4, ref('group_gs25_replenishment_user'))]"/>
+        <field name="name">Tổng hợp đề xuất theo sản phẩm</field>
+        <field name="res_model">gs25.replenishment.proposal.line</field>
+        <field name="view_mode">list,pivot</field>
+        <field name="search_view_id" ref="view_gs25_replenishment_proposal_line_search"/>
+        <field name="context">{'search_default_open': 1}</field>
+    </record>
+
+    <menuitem
+        id="menu_gs25_generate_proposal"
+        name="Kiểm tra tồn kho &amp; lập đề xuất"
+        parent="menu_gs25_replenishment_operations"
+        action="action_gs25_generate_proposal"
+        groups="gs25_replenishment.group_gs25_replenishment_user"
+        sequence="20"
+    />
+
+    <menuitem
+        id="menu_gs25_replenishment_proposals"
+        name="Phiếu đề xuất đặt hàng"
+        parent="menu_gs25_replenishment_operations"
+        action="action_gs25_replenishment_proposals"
+        groups="gs25_replenishment.group_gs25_replenishment_user,gs25_replenishment.group_gs25_replenishment_central"
+        sequence="30"
+    />
+
+    <menuitem
+        id="menu_gs25_replenishment_proposal_lines"
+        name="Tổng hợp đề xuất"
+        parent="menu_gs25_replenishment_reporting"
+        action="action_gs25_replenishment_proposal_lines"
+        groups="gs25_replenishment.group_gs25_replenishment_user"
+        sequence="10"
+    />
+
+</odoo>

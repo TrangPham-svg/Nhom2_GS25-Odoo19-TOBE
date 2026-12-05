@@ -1,5 +1,5 @@
 {
-    'name': 'GS25 - Expiration Date Check',
+    'name': 'GS25 Quản lý hạn sử dụng',
     'summary': 'Kiem tra va xu ly hang can han su dung',
     'description': """
         GS25 Expiration Date Check
@@ -19,7 +19,7 @@
     """,
     'author': 'Nhom 2',
     'category': 'Inventory',
-    'version': '19.0.7.0.0',
+    'version': '19.0.10.0.0',
     'depends': ['stock', 'product_expiry', 'mail'],
     'data': [
     'security/security.xml',
@@ -28,6 +28,8 @@
     'data/ir_cron_data.xml',
     'views/views.xml',
     'views/date_check_record_views.xml',
+    'views/date_check_report_views.xml',
+    'views/expiry_warning_views.xml',
     'wizard/cancel_date_check_wizard_views.xml',
     'wizard/process_date_check_wizard_views.xml',
     ],

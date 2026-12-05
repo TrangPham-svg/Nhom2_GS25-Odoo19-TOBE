@@ -1,0 +1,84 @@
+<odoo>
+    <record id="view_receiving_resolution_wizard" model="ir.ui.view">
+        <field name="name">gs25.receiving.resolution.wizard.form</field>
+        <field name="model">gs25.receiving.resolution.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Phản hồi và xử lý ngoại lệ" class="gs25_exception_wizard">
+                <group>
+                    <group>
+                        <field name="case_id"/>
+                        <field name="operation"/>
+                        <field name="version" invisible="1"/>
+                        <field name="line_id" invisible="1"/>
+                        <field name="plan_id" invisible="not plan_id"/>
+                        <field name="source_picking_id" invisible="not source_picking_id" options="{'no_open': True}"/>
+                        <field name="execution_picking_id" invisible="not execution_picking_id" options="{'no_open': True}"/>
+                        <field name="execution_scrap_id" invisible="not execution_scrap_id" options="{'no_open': True}"/>
+                        <field name="replacement_receipt_id" invisible="not replacement_receipt_id" options="{'no_open': True}"/>
+                    </group>
+                    <group invisible="not summary_product_id">
+                        <field name="summary_product_id" options="{'no_open': True}"/>
+                        <field name="summary_lot_id" invisible="not summary_lot_id" options="{'no_open': True}"/>
+                        <field name="summary_qty" invisible="not plan_id"/>
+                        <field name="summary_uom_id" invisible="not plan_id" options="{'no_open': True}"/>
+                    </group>
+                </group>
+                <group>
+                    <field name="note_required" invisible="1"/>
+                    <field name="evidence_required" invisible="1"/>
+                    <field name="note" required="note_required" invisible="not note_required" class="gs25_exception_note"
+                           placeholder="Nhập nội dung và căn cứ bắt buộc"/>
+                    <field name="note" invisible="note_required" string="Ghi chú bổ sung (tùy chọn)" class="gs25_exception_note"
+                           placeholder="Có thể xác nhận ngay hoặc nhập thêm ghi chú"/>
+                    <field name="evidence_ids" widget="many2many_binary" required="evidence_required"
+                           invisible="operation in ('finish', 'refresh', 'withdraw')"/>
+                </group>
+                <div invisible="operation != 'respond'" groups="gs25_receiving.group_receiving_warehouse">
+                    <separator string="Phương án phản hồi"/>
+                    <field name="response_source_ids" invisible="1"/>
+                    <div class="text-muted mb-2">
+                        Chọn phương án xử lý và nhập số lượng tương ứng cho từng mặt hàng cần phản hồi.
+                    </div>
+                    <field name="response_line_ids" widget="gs25_receiving_response_lines" class="gs25_receiving_response_lines" nolabel="1">
+                        <list editable="bottom">
+                            <field name="line_id" domain="[('id', 'in', parent.response_source_ids)]"
+                                   readonly="line_id" force_save="1" string="Sản phẩm / sai lệch"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="lot_id" readonly="1" options="{'no_open': True}"/>
+                            <field name="exception_qty" readonly="1" string="SL ngoại lệ"/>
+                            <field name="uom_id" readonly="1" options="{'no_open': True}"/>
+                            <field name="proposed_method" placeholder="Chọn phương án" width="155px"/>
+                            <field name="quantity" string="SL xử lý"/>
+                            <field name="verification" required="proposed_method" width="155px"/>
+                            <field name="note" string="Nội dung dòng" placeholder="Nhập nội dung" required="proposed_method" width="145px"/>
+                        </list>
+                    </field>
+                    <separator string="Phương án đã lưu" invisible="not response_plan_ids"/>
+                    <field name="response_plan_ids" readonly="1" nolabel="1" invisible="not response_plan_ids">
+                        <list create="false" edit="false" delete="false">
+                            <field name="line_id"/>
+                            <field name="method"/>
+                            <field name="quantity"/>
+                            <field name="verification"/>
+                            <field name="note"/>
+                        </list>
+                    </field>
+                </div>
+                <group invisible="operation != 'plan'">
+                    <field name="proposed_method" required="operation == 'plan'"/>
+                    <field name="quantity" required="operation == 'plan'"/>
+                    <field name="verification" required="operation == 'plan'"/>
+                </group>
+                <group invisible="operation != 'reinspect'">
+                    <field name="inspection_result" required="operation == 'reinspect'"/>
+                    <field name="ownership_verified"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Gửi phản hồi" class="btn-primary" invisible="operation != 'respond'"/>
+                    <button name="action_confirm" type="object" string="Xác nhận" class="btn-primary" invisible="operation == 'respond'"/>
+                    <button string="Đóng" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

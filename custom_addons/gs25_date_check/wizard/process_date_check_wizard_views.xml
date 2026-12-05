@@ -53,6 +53,26 @@
 
                 </div>
 
+                <field name="scrap_stock_status" invisible="1"/>
+
+                <div class="alert alert-danger"
+                     role="alert"
+                     invisible="scrap_stock_status != 'empty'">
+                    Lô này không còn tồn khả dụng để loại bỏ tại NVT.
+                </div>
+
+                <div class="alert alert-danger"
+                     role="alert"
+                     invisible="scrap_stock_status != 'insufficient'">
+                    Số lượng yêu cầu loại bỏ vượt tồn khả dụng của lô tại NVT.
+                </div>
+
+                <div class="alert alert-warning"
+                     role="alert"
+                     invisible="scrap_stock_status != 'no_access'">
+                    Quản lý cần quyền Inventory để thực hiện loại bỏ hàng hóa.
+                </div>
+
                 <!-- 4. THÔNG TIN PHIẾU KIỂM TRA -->
 
                 <group string="Thông tin phiếu kiểm tra">
@@ -87,6 +107,10 @@
 
                         <field name="nvt_quantity"
                                readonly="1"/>
+
+                        <field name="scrap_available_quantity"
+                               readonly="1"
+                               invisible="proposed_action != 'remove' or scrap_stock_status == 'no_access'"/>
 
                     </group>
 
@@ -129,7 +153,7 @@
                             type="object"
                             string="Xác nhận loại bỏ"
                             class="btn-danger"
-                            invisible="proposed_action != 'remove'"
+                            invisible="proposed_action != 'remove' or scrap_stock_status"
                             confirm="Xác nhận loại bỏ sẽ làm giảm tồn kho. Bạn có chắc chắn muốn tiếp tục không?"/>
 
                     <button string="Đóng"

@@ -1,0 +1,223 @@
+<odoo>
+    <record id="view_resolution_picking_link" model="ir.ui.view">
+        <field name="name">gs25.receiving.resolution.picking.form</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="view_receiving_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='gs25_inventory_receipt_id']" position="after">
+                <field name="gs25_resolution_plan_id" invisible="not gs25_resolution_plan_id"/>
+                <field name="gs25_resolution_kind" invisible="not gs25_resolution_plan_id"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="action_exception_supplement" model="ir.actions.act_window">
+        <field name="domain">[('state', 'in', ['supplement', 'awaiting_info'])]</field>
+    </record>
+    <record id="view_exception_rc4_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.resolution.form</field>
+        <field name="model">gs25.receiving.exception</field>
+        <field name="inherit_id" ref="view_exception_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/field[@name='state']" position="before">
+                <button name="action_rc4_accept" type="object" string="DW tiếp nhận" class="btn-primary"
+                        groups="gs25_receiving.group_receiving_warehouse" invisible="state != 'sent_dw' or stale"/>
+                <button name="action_rc4_request" type="object" string="Yêu cầu bổ sung"
+                        groups="gs25_receiving.group_receiving_warehouse" invisible="state != 'verifying' or stale"/>
+                <button name="action_rc4_supply" type="object" string="Gửi bổ sung cho DW"
+                        groups="gs25_receiving.group_receiving_user" invisible="state != 'awaiting_info' or stale"/>
+                <button name="action_rc4_respond" type="object" string="Gửi phản hồi" class="btn-primary"
+                        groups="gs25_receiving.group_receiving_warehouse" invisible="state != 'verifying' or stale"/>
+                <button name="action_rc4_agree" type="object" string="Thống nhất" class="btn-primary"
+                        groups="gs25_receiving.group_receiving_manager" invisible="state != 'answered' or stale"/>
+                <field name="can_open_resolution_plans" invisible="1"/>
+                <field name="can_act_on_resolution_plans" invisible="1"/>
+                <button name="action_resolution_plans" type="object" string="Phương án xử lý" class="btn-primary"
+                        invisible="not can_act_on_resolution_plans"/>
+                <button name="action_resolution_plans" type="object" string="Phương án xử lý"
+                        invisible="not can_open_resolution_plans or can_act_on_resolution_plans"/>
+                <button name="action_rc4_review" type="object" string="Yêu cầu xem xét lại"
+                        groups="gs25_receiving.group_receiving_manager" invisible="state not in ('answered', 'handling') or stale"/>
+                <button name="action_rc4_close" type="object" string="Đóng hồ sơ"
+                        groups="gs25_receiving.group_receiving_manager" invisible="not ready_to_close"/>
+            </xpath>
+            <xpath expr="//header/field[@name='state']" position="attributes">
+                <attribute name="statusbar_visible">draft,submitted,confirmed,sent_dw,verifying,answered,handling,closed</attribute>
+            </xpath>
+            <xpath expr="//field[@name='line_ids']" position="before">
+                <field name="ready_to_close" invisible="1"/>
+                <group string="Phản hồi và thời hạn" invisible="not forwarded_at">
+                    <group>
+                        <field name="response_version"/>
+                        <field name="dw_received_at"/>
+                        <field name="dw_responded_at"/>
+                        <field name="agreed_at"/>
+                        <field name="execution_started_at"/>
+                    </group>
+                    <group>
+                        <field name="response_due_at"/>
+                        <field name="resolution_due_at"/>
+                        <field name="overdue"/>
+                        <field name="closed_by"/>
+                        <field name="closed_at"/>
+                    </group>
+                </group>
+                <separator string="Lịch sử phản hồi và thực hiện" invisible="not forwarded_at"/>
+                <field name="resolution_event_ids" class="gs25_exception_detail" readonly="1" invisible="not forwarded_at">
+                    <list create="false" edit="false" delete="false">
+                        <field name="operation" width="160px"/>
+                        <field name="response_version" string="Phiên bản"/>
+                        <field name="actor_id" width="145px"/>
+                        <field name="create_date" string="Thời điểm thực hiện"/>
+                        <field name="plan_id" optional="show" width="170px"/>
+                        <field name="note"/>
+                    </list>
+                </field>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_exception_event_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.event.form</field>
+        <field name="model">gs25.receiving.exception.event</field>
+        <field name="arch" type="xml">
+            <form create="false" edit="false" delete="false">
+                <sheet><group>
+                    <field name="operation"/>
+                    <field name="actor_id"/>
+                    <field name="create_date" string="Thời điểm thực hiện"/>
+                    <field name="response_version"/>
+                    <field name="plan_id" invisible="not plan_id" context="{'form_view_ref': 'gs25_receiving.view_exception_plan_readonly'}"/>
+                    <field name="note"/>
+                    <field name="evidence_ids" widget="many2many_binary" readonly="1"/>
+                </group>
+                <group invisible="operation != 'reinspect'">
+                    <field name="original_quality_id" options="{'no_open': True}"/>
+                    <field name="lot_id" options="{'no_open': True}"/>
+                    <field name="inspected_qty"/>
+                    <field name="expiration_snapshot"/>
+                    <field name="inspection_result"/>
+                    <field name="ownership_verified"/>
+                </group></sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_exception_rc4_line" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.line.resolution.form</field>
+        <field name="model">gs25.receiving.exception.line</field>
+        <field name="inherit_id" ref="view_exception_line_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="can_respond_rc4" invisible="1"/>
+                <button name="action_rc4_plan" type="object" string="DW đề xuất phương án" class="btn-primary"
+                        groups="gs25_receiving.group_receiving_warehouse" invisible="not can_respond_rc4"/>
+            </xpath>
+            <xpath expr="//field[@name='allocated_qty']" position="after">
+                <field name="agreed_qty"/>
+                <field name="in_progress_qty"/>
+                <field name="original_shortage_open" invisible="not original_shortage_open"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_exception_rc4_plan" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.plan.resolution.form</field>
+        <field name="model">gs25.receiving.exception.plan</field>
+        <field name="inherit_id" ref="view_exception_plan_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <header>
+                    <field name="can_start_stock" invisible="1"/>
+                    <field name="can_finish_stock" invisible="1"/>
+                    <field name="can_act_on_plan" invisible="1"/>
+                    <field name="can_refresh_rc4" invisible="1"/>
+                    <field name="can_reinspect_rc4" invisible="1"/>
+                    <button name="action_rc4_start" type="object" string="Bắt đầu thực hiện" class="btn-primary"
+                            invisible="not can_act_on_plan or not can_start_stock"/>
+                    <button name="action_rc4_finish" type="object" string="Xác nhận chứng từ kho" class="btn-primary"
+                            invisible="not can_act_on_plan or not can_finish_stock"/>
+                    <button name="action_rc4_refresh" type="object" string="Đối chiếu chuyến ngoại lệ"
+                            groups="gs25_receiving.group_receiving_manager"
+                            invisible="not can_refresh_rc4"/>
+                    <button name="action_rc4_reinspect" type="object" string="Ghi kết quả kiểm tra lại"
+                            groups="gs25_receiving.group_receiving_manager"
+                            invisible="not can_reinspect_rc4"/>
+                    <button name="action_rc4_withdraw" type="object" string="Rút phản hồi dự thảo"
+                            groups="gs25_receiving.group_receiving_warehouse"
+                            invisible="not can_withdraw_rc4"/>
+                </header>
+            </xpath>
+            <xpath expr="//div[@name='plan_title']" position="after">
+                <div class="alert alert-info mt-2" role="status" invisible="not execution_guidance">
+                    <field name="execution_guidance" nolabel="1"/>
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='method']" position="after">
+                <field name="origin"/>
+                <field name="response_version" invisible="origin != 'dw'"/>
+                <field name="verification" invisible="origin != 'dw'"/>
+            </xpath>
+            <xpath expr="//field[@name='execution_picking_id']" position="after">
+                <field name="agreed_by" invisible="not agreed_by"/>
+                <field name="agreed_at"/>
+                <field name="started_at" invisible="not started_at"/>
+                <field name="execution_state" invisible="not execution_picking_id"/>
+                <field name="replacement_receipt_id" invisible="not replacement_receipt_id"/>
+                <field name="execution_scrap_id" invisible="not execution_scrap_id" options="{'no_open': True}"/>
+                <field name="executed_at"/>
+                <field name="can_withdraw_rc4" invisible="1"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_exception_rc4_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.resolution.search</field>
+        <field name="model">gs25.receiving.exception</field>
+        <field name="inherit_id" ref="view_exception_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='dw']" position="after">
+                <filter name="verifying" string="DW đang xác minh" domain="[('state', '=', 'verifying')]"/>
+                <filter name="need_info" string="NVT cần bổ sung" domain="[('state', '=', 'awaiting_info')]"/>
+                <filter name="answered" string="Chờ thống nhất" domain="[('state', '=', 'answered')]"/>
+                <filter name="handling" string="Đang thực hiện" domain="[('state', '=', 'handling')]"/>
+                <filter name="closed" string="Đã hoàn tất" domain="[('state', '=', 'closed')]"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="action_rc4_assigned" model="ir.actions.act_window">
+        <field name="name">Hồ sơ theo dõi phản hồi và xử lý</field>
+        <field name="res_model">gs25.receiving.exception</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_exception_search"/>
+        <field name="domain">[('forwarded_at', '!=', False)]</field>
+    </record>
+    <menuitem id="menu_rc4_assigned" parent="menu_receiving_exceptions" action="action_rc4_assigned" sequence="30"/>
+
+    <record id="view_resolution_policy_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.resolution.policy.list</field>
+        <field name="model">gs25.receiving.resolution.policy</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" delete="false">
+                <field name="company_id"/>
+                <field name="response_minutes"/>
+                <field name="resolution_minutes"/>
+                <field name="sla_reminder_lead_minutes" optional="hide"/>
+                <field name="quarantine_reminder_minutes" optional="hide"/>
+                <field name="dw_return_location_id" options="{'no_create': True}"/>
+                <field name="allow_replacement"/>
+                <field name="allow_makeup"/>
+                <field name="scrap_approver_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                <field name="scrap_executor_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                <field name="release_approver_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                <field name="release_executor_ids" widget="many2many_tags" options="{'no_create': True}"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_resolution_policy" model="ir.actions.act_window">
+        <field name="name">Chính sách xử lý ngoại lệ</field>
+        <field name="res_model">gs25.receiving.resolution.policy</field>
+        <field name="view_mode">list</field>
+    </record>
+    <menuitem id="menu_resolution_policy" parent="menu_receiving_config" action="action_resolution_policy"
+              groups="base.group_system"/>
+</odoo>

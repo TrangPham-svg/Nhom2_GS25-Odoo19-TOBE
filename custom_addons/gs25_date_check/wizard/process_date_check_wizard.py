@@ -1,5 +1,6 @@
-from odoo import fields, models
+from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
+from odoo.tools.float_utils import float_compare, float_round
 
 class GS25DateCheckProcessWizard(models.TransientModel):
     _name = "gs25.date.check.process.wizard"
@@ -54,10 +55,54 @@ class GS25DateCheckProcessWizard(models.TransientModel):
     )
 
     nvt_quantity = fields.Float(
-        related="lot_id.gs25_nvt_quantity",
-        string="Tồn kho hiện tại",
+        compute="_compute_nvt_quantity",
+        string="Tổng tồn kho hiện tại ở NVT",
         readonly=True,
     )
+
+    @api.depends("record_id.company_id", "lot_id")
+    def _compute_nvt_quantity(self):
+        for wizard in self:
+            wizard.nvt_quantity = wizard.lot_id.with_company(wizard.record_id.company_id).gs25_nvt_quantity \
+                if wizard.record_id.company_id and wizard.lot_id else 0.0
+
+    scrap_available_quantity = fields.Float(
+        string="Tồn khả dụng để loại bỏ",
+        digits="Product Unit",
+        compute="_compute_scrap_availability",
+    )
+
+    scrap_stock_status = fields.Selection(
+        [
+            ("empty", "Không có tồn khả dụng"),
+            ("insufficient", "Không đủ tồn khả dụng"),
+            ("no_access", "Cần quyền Inventory"),
+        ],
+        compute="_compute_scrap_availability",
+    )
+
+    @api.depends("lot_id", "proposed_action", "checked_quantity", "product_id.uom_id.rounding")
+    @api.depends_context("company", "uid")
+    def _compute_scrap_availability(self):
+        for wizard in self:
+            wizard.scrap_available_quantity = 0.0
+            wizard.scrap_stock_status = False
+            if wizard.proposed_action != "remove" or not wizard.lot_id:
+                continue
+            if not wizard.env.user.has_group("stock.group_stock_user"):
+                wizard.scrap_stock_status = "no_access"
+                continue
+
+            rounding = wizard.product_id.uom_id.rounding
+            quants = wizard.lot_id.with_company(wizard.record_id.company_id)._get_gs25_nvt_quants()
+            plan = wizard.record_id._gs25_get_scrap_plan(quants, rounding)
+            on_hand = float_round(sum(quants.mapped("quantity")), precision_rounding=rounding)
+            available = min(max(0.0, on_hand), sum(quantity for _, quantity in plan))
+            wizard.scrap_available_quantity = available
+            if float_compare(available, 0, precision_rounding=rounding) <= 0:
+                wizard.scrap_stock_status = "empty"
+            elif float_compare(wizard.checked_quantity, available, precision_rounding=rounding) > 0:
+                wizard.scrap_stock_status = "insufficient"
 
     
     # 3. THÔNG TIN THỰC HIỆN XỬ LÝ

@@ -30,17 +30,15 @@ class GS25StockLot(models.Model):
 
     def _get_gs25_nvt_location(self):
         """Tìm vị trí tồn kho của chi nhánh NVT."""
-        return self.env["stock.location"].search(
-            [
-                ("complete_name", "=", "NVT/Tồn kho"),
-                ("usage", "=", "internal"),
-                ("company_id", "in", [
-                    False,
-                    self.env.company.id,
-                ]),
-            ],
-            limit=1,
-        )
+        company = self.env.company.sudo()
+        resolve = getattr(company, "_gs25_get_store_warehouse", None)
+        warehouse = resolve() if resolve else self.env["stock.warehouse"].sudo().search([
+            ("company_id", "=", company.id), ("code", "=", "NVT"),
+        ], limit=1)
+        location = warehouse.lot_stock_id
+        if location.usage == "internal" and warehouse.company_id == company and location.company_id == company:
+            return location.with_env(self.env)
+        return self.env["stock.location"]
 
     def _get_gs25_nvt_quants(self):
         """
@@ -63,6 +61,7 @@ class GS25StockLot(models.Model):
             ("company_id", "=", self.env.company.id),
         ])
 
+    @api.depends_context("company")
     def _compute_gs25_nvt_quantity(self):
         """Tính tổng tồn kho của từng lô tại NVT."""
 
@@ -294,6 +293,12 @@ class GS25StockLot(models.Model):
         search="_search_gs25_monitor_overdue",
     )
 
+    gs25_monitor_due_today = fields.Boolean(
+        string="Đến hạn hôm nay",
+        compute="_compute_gs25_monitor_due_today",
+        search="_search_gs25_monitor_due_today",
+    )
+
     @api.depends(
         "gs25_handling_status",
         "gs25_next_check_date",
@@ -347,6 +352,46 @@ class GS25StockLot(models.Model):
             overdue_domain[2],
         ]
 
+
+    def _gs25_monitor_today_bounds(self):
+        from datetime import datetime, time
+        from pytz import timezone, UTC
+
+        now = fields.Datetime.now()
+        tomorrow = fields.Date.context_today(self, timestamp=now) + timedelta(days=1)
+        user_tz = timezone(self.env.context.get("tz") or self.env.user.tz or "UTC")
+        end_of_today = user_tz.localize(
+            datetime.combine(tomorrow, time.min),
+        ).astimezone(UTC).replace(tzinfo=None)
+        return now, end_of_today
+
+    @api.depends("gs25_handling_status", "gs25_next_check_date")
+    @api.depends_context("tz", "uid")
+    def _compute_gs25_monitor_due_today(self):
+        now, end_of_today = self._gs25_monitor_today_bounds()
+
+        for lot in self:
+            lot.gs25_monitor_due_today = bool(
+                lot.gs25_handling_status == "monitor"
+                and lot.gs25_next_check_date
+                and now < lot.gs25_next_check_date < end_of_today
+            )
+
+    def _search_gs25_monitor_due_today(self, operator, value):
+        if operator not in ("in", "not in") or list(value) != [True]:
+            return NotImplemented
+
+        now, end_of_today = self._gs25_monitor_today_bounds()
+        domain = [
+            ("gs25_handling_status", "=", "monitor"),
+            ("gs25_next_check_date", ">", now),
+            ("gs25_next_check_date", "<", end_of_today),
+        ]
+
+        if operator == "in":
+            return domain
+
+        return ["!", "&", "&", *domain]
 
     # 9. THÔNG TIN XỬ LÝ GẦN NHẤT
     gs25_last_handling_date = fields.Datetime(

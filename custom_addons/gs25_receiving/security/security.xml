@@ -1,0 +1,92 @@
+<odoo>
+    <record id="group_receiving_user" model="res.groups">
+        <field name="name">GS25 Receiving User</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
+    <record id="group_receiving_manager" model="res.groups">
+        <field name="name">GS25 Receiving Manager</field>
+        <field name="implied_ids" eval="[(4, ref('group_receiving_user'))]"/>
+    </record>
+    <record id="group_receiving_warehouse" model="res.groups">
+        <field name="name">GS25 Receiving Warehouse</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
+    <record id="rule_receiving_picking_read" model="ir.rule">
+        <field name="name">Receiving - Đọc chứng từ DW – NVT</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="groups" eval="[(4, ref('group_receiving_user')), (4, ref('group_receiving_warehouse'))]"/>
+        <!-- Người đã có quyền Kho tiếp tục dùng phạm vi Inventory hiện hữu. -->
+        <field name="domain_force">[('company_id', 'in', company_ids)] if user.has_group('stock.group_stock_user') else [('company_id', 'in', company_ids)] + (
+            ['|', '|', '|', '|', ('gs25_receipt_scope', '=', True), ('gs25_related_receipt_ids.gs25_receipt_scope', '=', True),
+             ('gs25_inventory_receipt_id.gs25_receipt_scope', '=', True),
+             ('gs25_resolution_plan_id.line_id.exception_id.forwarded_at', '!=', False), ('gs25_shelf_rule_id', '!=', False)]
+            if user.has_group('gs25_receiving.group_receiving_user') else
+            ['|', '|', ('gs25_exception_ids.forwarded_at', '!=', False),
+             ('gs25_related_receipt_ids.gs25_exception_ids.forwarded_at', '!=', False),
+             ('gs25_resolution_plan_id.line_id.exception_id.forwarded_at', '!=', False)])</field>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_receiving_count_company" model="ir.rule">
+        <field name="name">Receiving - Dòng kiểm đếm trong công ty</field>
+        <field name="model_id" ref="model_gs25_receiving_count_line"/>
+        <field name="domain_force">[('company_id', 'in', company_ids), ('picking_id.gs25_receipt_scope', '=', True)]</field>
+    </record>
+    <record id="rule_receiving_linked_dx" model="ir.rule">
+        <field name="name">Receiving - Đọc đề xuất đã đặt hàng của tuyến tiếp nhận</field>
+        <field name="model_id" ref="gs25_replenishment.model_gs25_replenishment_proposal"/>
+        <field name="groups" eval="[(4, ref('group_receiving_user'))]"/>
+        <field name="domain_force">[('state', '=', 'ordered'), ('picking_ids.gs25_receipt_scope', '=', True)]</field>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_receiving_linked_dx_lines" model="ir.rule">
+        <field name="name">Receiving - Đọc dòng đề xuất của tuyến tiếp nhận</field>
+        <field name="model_id" ref="gs25_replenishment.model_gs25_replenishment_proposal_line"/>
+        <field name="groups" eval="[(4, ref('group_receiving_user'))]"/>
+        <field name="domain_force">[('proposal_id.state', '=', 'ordered'), ('proposal_id.picking_ids.gs25_receipt_scope', '=', True)]</field>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_receiving_dw_linked_dx" model="ir.rule">
+        <field name="name">Receiving - Kho tổng đọc đề xuất của hồ sơ đã chuyển</field>
+        <field name="model_id" ref="gs25_replenishment.model_gs25_replenishment_proposal"/>
+        <field name="groups" eval="[(4, ref('group_receiving_warehouse'))]"/>
+        <field name="domain_force">[('state', '=', 'ordered'), ('picking_ids.gs25_exception_ids.forwarded_at', '!=', False)]</field>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_receiving_dw_linked_dx_lines" model="ir.rule">
+        <field name="name">Receiving - Kho tổng đọc dòng đề xuất của hồ sơ đã chuyển</field>
+        <field name="model_id" ref="gs25_replenishment.model_gs25_replenishment_proposal_line"/>
+        <field name="groups" eval="[(4, ref('group_receiving_warehouse'))]"/>
+        <field name="domain_force">[('proposal_id.state', '=', 'ordered'), ('proposal_id.picking_ids.gs25_exception_ids.forwarded_at', '!=', False)]</field>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_receiving_quality_company" model="ir.rule">
+        <field name="name">Receiving - Chất lượng trong công ty</field>
+        <field name="model_id" ref="model_gs25_receiving_quality_line"/>
+        <field name="domain_force">[('company_id', 'in', company_ids), ('picking_id.gs25_receipt_scope', '=', True)]</field>
+    </record>
+    <record id="rule_receiving_expiry_policy_company" model="ir.rule">
+        <field name="name">Receiving - Ngưỡng HSD theo công ty</field>
+        <field name="model_id" ref="model_gs25_receiving_expiry_policy"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_receiving_shelf_layout_company" model="ir.rule">
+        <field name="name">Receiving - Vị trí kệ theo công ty</field>
+        <field name="model_id" ref="model_gs25_receiving_shelf_layout"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_receiving_shelf_rule_company" model="ir.rule">
+        <field name="name">Receiving - Định mức kệ theo công ty</field>
+        <field name="model_id" ref="model_gs25_receiving_shelf_rule"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

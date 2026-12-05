@@ -119,7 +119,7 @@
                                   edit="false"
                                   delete="false">
 
-                                <field name="name"
+                                <field name="display_name"
                                        string="Mã phiếu"/>
 
                                 <field name="check_date"/>
@@ -362,15 +362,23 @@
     <!-- 5. MENU GS25 DATE CHECK                            -->
     <menuitem
         id="menu_gs25_date_check_root"
-        name="GS25 Date Check"
+        name="GS25 Quản lý hạn sử dụng"
         groups="gs25_date_check.group_gs25_date_check_user"
         sequence="50"
     />
 
     <menuitem
+        id="menu_gs25_date_check_operations"
+        name="Nghiệp vụ"
+        parent="menu_gs25_date_check_root"
+        groups="gs25_date_check.group_gs25_date_check_user"
+        sequence="10"
+    />
+
+    <menuitem
         id="menu_gs25_date_check_lots"
         name="Kiểm tra hạn sử dụng"
-        parent="menu_gs25_date_check_root"
+        parent="menu_gs25_date_check_operations"
         action="action_gs25_date_check"
         groups="gs25_date_check.group_gs25_date_check_user"
         sequence="10"

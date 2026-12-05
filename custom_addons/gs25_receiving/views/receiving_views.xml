@@ -1,0 +1,378 @@
+<odoo>
+    <record id="view_receiving_picking_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.picking.search</field>
+        <field name="model">stock.picking</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="gs25_receipt_dx"/>
+                <field name="gs25_received_by"/>
+                <filter name="waiting" string="Chờ tiếp nhận" domain="[('gs25_receiving_state', '=', 'waiting')]"/>
+                <filter name="counting" string="Đang kiểm đếm" domain="[('gs25_receiving_state', '=', 'counting')]"/>
+                <filter name="quality" string="Đang kiểm tra chất lượng" domain="[('gs25_receiving_state', '=', 'quality')]"/>
+                <filter name="ready" string="Chờ hoàn tất" domain="[('gs25_receiving_state', '=', 'ready')]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_receiving_picking_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.picking.list</field>
+        <field name="model">stock.picking</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list string="Tiếp nhận hàng hóa" create="false" edit="false" delete="false">
+                <field name="name"/>
+                <field name="gs25_receipt_dx"/>
+                <field name="gs25_dispatch_ids" widget="many2many_tags"/>
+                <field name="gs25_dispatch_warehouse_id"/>
+                <field name="gs25_receipt_warehouse_id"/>
+                <field name="gs25_dispatch_date"/>
+                <field name="state" widget="badge"/>
+                <field name="gs25_receiving_state" widget="badge"/>
+                <field name="gs25_received_by"/>
+                <field name="gs25_received_at"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_receiving_picking_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.picking.form</field>
+        <field name="model">stock.picking</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form string="Tiếp nhận hàng hóa" create="false" edit="false" delete="false">
+                <header>
+                    <field name="gs25_receipt_scope" invisible="1"/>
+                    <field name="gs25_dispatch_ready" invisible="1"/>
+                    <button name="action_gs25_start_receiving" type="object" string="Bắt đầu tiếp nhận" class="btn-primary"
+                            groups="gs25_receiving.group_receiving_user"
+                            invisible="not gs25_receipt_scope or not gs25_dispatch_ready or gs25_received_at or state in ('done', 'cancel')"/>
+                    <button name="action_gs25_confirm_count" type="object" string="Xác nhận kiểm đếm" class="btn-primary"
+                            groups="gs25_receiving.group_receiving_user"
+                            invisible="not gs25_receipt_scope or not gs25_received_at or gs25_count_state == 'confirmed' or state in ('done', 'cancel')"/>
+                    <button name="action_gs25_prepare_quality" type="object" string="Lập dòng kiểm tra chất lượng"
+                            groups="gs25_receiving.group_receiving_user"
+                            invisible="not gs25_receipt_scope or not gs25_received_at or gs25_quality_state == 'confirmed' or state in ('done', 'cancel')"/>
+                    <button name="action_gs25_confirm_quality" type="object" string="Xác nhận chất lượng" class="btn-primary"
+                            groups="gs25_receiving.group_receiving_user"
+                            invisible="not gs25_receipt_scope or gs25_count_state != 'confirmed' or gs25_quality_state == 'confirmed' or state in ('done', 'cancel')"/>
+                    <button name="action_gs25_request_recount" type="object" string="Yêu cầu kiểm đếm lại"
+                            groups="gs25_receiving.group_receiving_manager"
+                            invisible="not gs25_receipt_scope or not gs25_received_at or gs25_count_state != 'confirmed' or state in ('done', 'cancel')"/>
+                    <button name="action_gs25_request_qc_recheck" type="object" string="Yêu cầu kiểm tra lại"
+                            groups="gs25_receiving.group_receiving_manager"
+                            invisible="not gs25_receipt_scope or gs25_quality_state != 'confirmed' or state in ('done', 'cancel')"/>
+                    <field name="gs25_intake_kind" invisible="1"/>
+                    <button name="action_gs25_open_intake" type="object" string="Ghi nhận nhập kho"
+                            groups="gs25_receiving.group_receiving_user" invisible="gs25_intake_kind != 'store'" class="btn-primary"/>
+                    <button name="action_gs25_open_intake" type="object" string="Ghi nhận nhập và cách ly"
+                            groups="gs25_receiving.group_receiving_user" invisible="gs25_intake_kind != 'both'" class="btn-primary"/>
+                    <button name="action_gs25_open_intake" type="object" string="Ghi nhận cách ly"
+                            groups="gs25_receiving.group_receiving_user" invisible="gs25_intake_kind != 'quarantine'" class="btn-primary"/>
+                    <button name="action_gs25_open_intake" type="object" string="Kiểm tra điều kiện ghi nhận"
+                            groups="gs25_receiving.group_receiving_user" invisible="gs25_intake_kind != 'blocked'"/>
+                    <button name="action_gs25_store_accepted" type="object" string="Xác nhận lưu kho hàng đạt"
+                            groups="gs25_receiving.group_receiving_user" invisible="not gs25_can_finish_store"
+                            class="btn-primary"/>
+                    <field name="gs25_receiving_state" widget="statusbar" invisible="not gs25_receipt_scope"/>
+                </header>
+                <sheet>
+                    <field name="gs25_can_finish_intake" invisible="1"/>
+                    <field name="gs25_can_finish_store" invisible="1"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_gs25_inventory_transfers" type="object" string="Lưu kho và cách ly"
+                                class="oe_stat_button" icon="fa-cubes" invisible="not gs25_inventory_transfer_ids"/>
+                        <button name="action_gs25_open_dx" type="object" string="Đề xuất DX" class="oe_stat_button" icon="fa-link"
+                                groups="gs25_replenishment.group_gs25_replenishment_user,gs25_replenishment.group_gs25_replenishment_central"
+                                invisible="not gs25_receipt_scope"/>
+                        <button name="action_gs25_open_dispatch" type="object" string="Phiếu xuất DW"
+                                class="oe_stat_button" icon="fa-truck" invisible="not gs25_receipt_scope"/>
+                        <button name="action_gs25_count_lines" type="object" string="Dòng kiểm đếm" class="oe_stat_button" icon="fa-list"
+                                groups="gs25_receiving.group_receiving_user" invisible="not gs25_receipt_scope or not gs25_received_at"/>
+                        <button name="action_gs25_quality_lines" type="object" string="Kết quả chất lượng" class="oe_stat_button" icon="fa-check"
+                                groups="gs25_receiving.group_receiving_user" invisible="not gs25_receipt_scope or not gs25_received_at"/>
+                    </div>
+                    <h1><field name="name"/></h1>
+                    <group>
+                        <group>
+                            <field name="state" string="Trạng thái chứng từ kho"/>
+                            <field name="gs25_inventory_receipt_id" invisible="not gs25_inventory_receipt_id"/>
+                            <field name="gs25_inventory_destination" invisible="not gs25_inventory_receipt_id"/>
+                            <field name="gs25_receipt_dx"/>
+                            <field name="gs25_dispatch_ids" widget="many2many_tags"/>
+                            <field name="gs25_related_receipt_ids" widget="many2many_tags" invisible="gs25_receipt_scope"/>
+                        </group>
+                        <group invisible="not gs25_receipt_scope">
+                            <field name="gs25_dispatch_warehouse_id"/>
+                            <field name="gs25_receipt_warehouse_id"/>
+                            <field name="gs25_dispatch_date"/>
+                            <field name="gs25_count_state"/>
+                            <field name="gs25_quality_state"/>
+                            <field name="gs25_count_revision" invisible="not gs25_received_at"/>
+                            <field name="gs25_quality_revision" invisible="not gs25_received_at"/>
+                        </group>
+                    </group>
+                    <group string="Thông tin bàn giao" invisible="not gs25_received_at">
+                        <field name="gs25_received_by"/>
+                        <field name="gs25_received_at"/>
+                        <field name="gs25_handover"/>
+                        <field name="gs25_receiving_note"/>
+                        <field name="gs25_receipt_attachment_ids" widget="many2many_binary"/>
+                    </group>
+                    <group string="Thông tin điều chuyển" invisible="not gs25_inventory_receipt_id">
+                        <group>
+                            <field name="location_id"/>
+                            <field name="location_dest_id"/>
+                        </group>
+                        <group>
+                            <field name="scheduled_date" string="Ngày dự kiến" invisible="not scheduled_date"/>
+                            <field name="date_done" string="Thời điểm hoàn tất" invisible="not date_done"/>
+                        </group>
+                    </group>
+                    <div class="table-responsive" invisible="not gs25_inventory_detail">
+                        <field name="gs25_inventory_detail" nolabel="1"/>
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="gs25_intake_kind != 'physical'">
+                        Hàng đang giữ vật lý. Chưa có lượng đủ căn cứ để ghi nhận tồn trên Odoo.
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="gs25_receiving_state != 'ready'">
+                        Chỉ ghi tồn cho lượng có nguồn và lô phù hợp. Nếu phát hiện thừa đồng thời không đạt, hãy xác minh phần giao nhau. Hàng không đạt đủ căn cứ ghi tồn phải được tách riêng và có cấu hình cách ly hợp lệ.
+                    </div>
+                    <div class="alert alert-info" role="alert" invisible="gs25_receiving_state != 'stock_pending'">
+                        Đã ghi nhận phiếu nhập. Xác nhận NVT/STOR để chuyển lượng đạt vào tồn bán.
+                    </div>
+                    <group string="Ghi nhận tồn" invisible="not gs25_inventory_posted_at">
+                        <field name="gs25_inventory_posted_at"/>
+                        <field name="gs25_inventory_posted_by"/>
+                        <field name="gs25_inventory_transfer_ids" widget="many2many_tags"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_receiving_picking" model="ir.actions.act_window">
+        <field name="name">Phiếu tiếp nhận DW – NVT</field>
+        <field name="res_model">stock.picking</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('gs25_receipt_scope', '=', True), ('gs25_receiving_state', '!=', False)]</field>
+        <field name="search_view_id" ref="view_receiving_picking_search"/>
+        <field name="context">{'search_default_waiting': 1}</field>
+    </record>
+    <record id="action_receiving_list_view" model="ir.actions.act_window.view">
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_receiving_picking_list"/>
+        <field name="act_window_id" ref="action_receiving_picking"/>
+    </record>
+    <record id="action_receiving_form_view" model="ir.actions.act_window.view">
+        <field name="sequence">2</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_receiving_picking_form"/>
+        <field name="act_window_id" ref="action_receiving_picking"/>
+    </record>
+
+    <record id="view_receiving_dispatch_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.dispatch.list</field>
+        <field name="model">stock.picking</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list create="false" edit="false" delete="false">
+                <field name="name"/>
+                <field name="gs25_receipt_dx"/>
+                <field name="date_done"/>
+                <field name="gs25_related_receipt_ids" widget="many2many_tags"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_receiving_dispatch" model="ir.actions.act_window">
+        <field name="name">Phiếu xuất DW liên quan</field>
+        <field name="res_model">stock.picking</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('gs25_related_receipt_ids.gs25_receipt_scope', '=', True)]</field>
+    </record>
+    <record id="action_receiving_dispatch_list" model="ir.actions.act_window.view">
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_receiving_dispatch_list"/>
+        <field name="act_window_id" ref="action_receiving_dispatch"/>
+    </record>
+    <record id="action_receiving_dispatch_form" model="ir.actions.act_window.view">
+        <field name="sequence">2</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_receiving_picking_form"/>
+        <field name="act_window_id" ref="action_receiving_dispatch"/>
+    </record>
+
+    <record id="view_receiving_count_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.count.line.list</field>
+        <field name="model">gs25.receiving.count.line</field>
+        <field name="arch" type="xml">
+            <list string="Dòng kiểm đếm" delete="false">
+                <field name="revision"/>
+                <field name="dispatch_id"/>
+                <field name="expected_product_id"/>
+                <field name="actual_product_id"/>
+                <field name="source_lot_id"/>
+                <field name="shipped_qty"/>
+                <field name="expected_uom_id" optional="hide"/>
+                <field name="counted_qty"/>
+                <field name="uom_id"/>
+                <field name="is_counted"/>
+                <field name="difference_qty"/>
+                <field name="result" widget="badge"/>
+                <field name="counted_at" optional="show"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_receiving_count_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.count.line.form</field>
+        <field name="model">gs25.receiving.count.line</field>
+        <field name="arch" type="xml">
+            <form string="Dòng kiểm đếm" delete="false" duplicate="false">
+                <sheet>
+                    <h3><field name="display_name" readonly="1"/></h3>
+                    <field name="can_edit" invisible="1"/>
+                    <group>
+                        <group>
+                            <field name="picking_id" readonly="id"/>
+                            <field name="revision"/>
+                            <field name="expected_product_id"/>
+                            <field name="dispatch_id"/>
+                            <field name="source_lot_id" options="{'no_open': True}"/>
+                            <field name="source_expiration"/>
+                            <field name="ordered_qty"/>
+                            <field name="shipped_qty"/>
+                            <field name="expected_uom_id"/>
+                        </group>
+                        <group>
+                            <field name="actual_product_id" readonly="id and not can_edit"/>
+                            <field name="counted_qty" readonly="id and not can_edit"/>
+                            <field name="uom_id"/>
+                            <field name="is_counted" readonly="id and not can_edit"/>
+                            <field name="note" readonly="id and not can_edit"/>
+                            <field name="difference_qty"/>
+                            <field name="result"/>
+                            <field name="counted_by"/>
+                            <field name="counted_at"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_receiving_quality_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.quality.line.list</field>
+        <field name="model">gs25.receiving.quality.line</field>
+        <field name="arch" type="xml">
+            <list string="Kết quả chất lượng" create="false" delete="false">
+                <field name="revision"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="lot_check"/>
+                <field name="counted_qty"/>
+                <field name="accepted_qty"/>
+                <field name="rejected_qty"/>
+                <field name="gs25_sale_qty" optional="hide"/>
+                <field name="gs25_quarantine_qty" optional="hide"/>
+                <field name="gs25_unposted_qty" optional="hide"/>
+                <field name="uom_id"/>
+                <field name="result_display" widget="badge" decoration-success="result_display == 'passed'"
+                       decoration-warning="result_display in ('partial', 'verification')"
+                       decoration-danger="result_display == 'failed'" decoration-muted="result_display == 'pending'"/>
+                <field name="checked_at"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_receiving_quality_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.quality.line.form</field>
+        <field name="model">gs25.receiving.quality.line</field>
+        <field name="arch" type="xml">
+            <form string="Kiểm tra chất lượng" create="false" delete="false" duplicate="false">
+                <sheet>
+                    <h3><field name="display_name" readonly="1"/></h3>
+                    <field name="can_edit" invisible="1"/>
+                    <group>
+                        <group>
+                            <field name="picking_id"/>
+                            <field name="revision"/>
+                            <field name="count_line_id" readonly="1"/>
+                            <field name="product_id"/>
+                            <field name="lot_id" options="{'no_open': True}"/>
+                            <field name="lot_check" readonly="not can_edit"/>
+                            <field name="observed_lot" readonly="not can_edit"/>
+                            <button name="action_gs25_use_expected_lot" type="object" string="Dùng mã lô dự kiến"
+                                    class="btn-secondary" invisible="not can_edit or not lot_id or observed_lot"/>
+                            <field name="packaging" widget="radio" options="{'horizontal': True}" readonly="not can_edit"/>
+                            <field name="seal" widget="radio" options="{'horizontal': True}" readonly="not can_edit"/>
+                            <field name="condition" widget="radio" options="{'horizontal': True}" readonly="not can_edit"/>
+                            <field name="storage" widget="radio" options="{'horizontal': True}" readonly="not can_edit"/>
+                        </group>
+                        <group>
+                            <field name="counted_qty"/>
+                            <field name="accepted_qty" readonly="not can_edit"/>
+                            <field name="rejected_qty" readonly="not can_edit"/>
+                            <field name="uom_id"/>
+                            <field name="reason_ids" widget="many2many_tags" readonly="not can_edit"
+                                   options="{'no_create': True}"/>
+                            <field name="note" readonly="not can_edit"/>
+                            <field name="evidence_ids" widget="many2many_binary" readonly="not can_edit"/>
+                            <field name="result_display" widget="badge" decoration-success="result_display == 'passed'"
+                                   decoration-warning="result_display in ('partial', 'verification')"
+                                   decoration-danger="result_display == 'failed'" decoration-muted="result_display == 'pending'"/>
+                            <field name="expiration_snapshot"/>
+                            <field name="remaining_shelf_life_days" invisible="not expiration_snapshot"/>
+                            <field name="minimum_shelf_life_days" invisible="not checked_at"/>
+                            <field name="checked_by"/>
+                            <field name="checked_at"/>
+                            <field name="gs25_sale_qty"/>
+                            <field name="gs25_quarantine_qty"/>
+                            <field name="gs25_unposted_qty"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_receiving_policy_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.expiry.policy.list</field>
+        <field name="model">gs25.receiving.expiry.policy</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="company_id"/>
+                <field name="product_id"/>
+                <field name="category_id"/>
+                <field name="minimum_days"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_receiving_policy" model="ir.actions.act_window">
+        <field name="name">Ngưỡng hạn sử dụng tiếp nhận</field>
+        <field name="res_model">gs25.receiving.expiry.policy</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <menuitem id="menu_receiving_root" name="GS25 Nhập kho và kiểm đếm"
+              groups="gs25_receiving.group_receiving_user,gs25_receiving.group_receiving_warehouse,base.group_system"/>
+    <menuitem id="menu_receiving_business" name="Nghiệp vụ" parent="menu_receiving_root" sequence="10"/>
+    <menuitem id="menu_receiving_picking" name="Phiếu chờ tiếp nhận" parent="menu_receiving_business"
+              action="action_receiving_picking" groups="gs25_receiving.group_receiving_user"/>
+    <menuitem id="menu_receiving_dispatch" name="Phiếu xuất DW liên quan" parent="menu_receiving_business"
+              action="action_receiving_dispatch" groups="gs25_receiving.group_receiving_warehouse"/>
+    <menuitem id="menu_receiving_exceptions" name="Xử lý ngoại lệ" parent="menu_receiving_root" sequence="20" active="True"/>
+    <record id="menu_receiving_reports" model="ir.ui.menu">
+        <field name="name">Báo cáo</field>
+        <field name="parent_id" ref="menu_receiving_root"/>
+        <field name="sequence">30</field>
+        <field name="active" eval="True"/>
+        <field name="group_ids" eval="[(6, 0, [ref('gs25_receiving.group_receiving_manager')])]"/>
+    </record>
+    <menuitem id="menu_receiving_config" name="Cấu hình" parent="menu_receiving_root" sequence="40"
+              groups="gs25_receiving.group_receiving_manager,base.group_system"/>
+    <menuitem id="menu_receiving_policy" name="Ngưỡng HSD tiếp nhận" parent="menu_receiving_config"
+              action="action_receiving_policy" groups="gs25_receiving.group_receiving_manager"/>
+</odoo>

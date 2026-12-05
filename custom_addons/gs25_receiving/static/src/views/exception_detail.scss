@@ -1,0 +1,30 @@
+.gs25_exception_detail .o_list_renderer {
+    thead th .text-truncate {
+        white-space: normal !important;
+    }
+
+    .o_data_cell:is([name="operation"], [name="actor_id"], [name="plan_id"], [name="method"],
+                    [name="line_id"], [name="product_id"], [name="lot_id"], [name="reason"], [name="note"]) {
+        white-space: pre-wrap !important;
+        overflow-wrap: anywhere;
+    }
+
+    tbody > tr:not([class]):has(> td[colspan]:only-child) {
+        display: none;
+    }
+}
+
+.gs25_exception_plan_form .o_form_sheet {
+    max-width: none;
+}
+
+.gs25_exception_wizard .gs25_exception_note textarea {
+    min-height: 3rem;
+    padding: .375rem .5rem;
+    border: 1px solid $border-color;
+    border-radius: $border-radius;
+
+    &:focus {
+        border-color: $input-focus-border-color;
+    }
+}

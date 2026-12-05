@@ -189,8 +189,8 @@ Kho tổng được biểu diễn như đối tác nhận báo cáo trong BPMN. 
 
 ## 11. Checklist triển khai gs25_receiving
 
-- [x] Kiểm tra kho, vị trí, loại hoạt động và tuyến hiện tại.
-- [x] Xử lý giao dịch trả hàng nhầm gây tồn âm Transit.
+- [ ] Kiểm tra kho, vị trí, loại hoạt động và tuyến hiện tại.
+- [ ] Xử lý giao dịch trả hàng nhầm gây tồn âm Transit.
 - [ ] Chuyển NVT sang nhập kho hai bước trên database phát triển.
 - [ ] Kiểm tra vị trí tiếp nhận được tạo và tuyến tái cung ứng sau thay đổi.
 - [ ] Tạo vị trí cách ly và kiểm tra không bị lấy hàng để bán.

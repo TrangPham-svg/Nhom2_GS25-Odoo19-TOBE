@@ -1,0 +1,17 @@
+<odoo noupdate="1">
+    <record id="quality_reason_packaging" model="gs25.receiving.quality.reason">
+        <field name="name">Bao bì hoặc niêm phong hư hỏng</field>
+    </record>
+    <record id="quality_reason_condition" model="gs25.receiving.quality.reason">
+        <field name="name">Tình trạng hàng hóa không đạt</field>
+    </record>
+    <record id="quality_reason_storage" model="gs25.receiving.quality.reason">
+        <field name="name">Điều kiện bảo quản không đạt</field>
+    </record>
+    <record id="quality_reason_lot" model="gs25.receiving.quality.reason">
+        <field name="name">Lô thiếu, sai hoặc cần xác minh</field>
+    </record>
+    <record id="quality_reason_expiry" model="gs25.receiving.quality.reason">
+        <field name="name">Hạn sử dụng không đạt</field>
+    </record>
+</odoo>

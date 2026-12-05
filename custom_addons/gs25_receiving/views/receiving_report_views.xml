@@ -1,0 +1,451 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_report_receipt_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.receipt.list</field>
+        <field name="model">gs25.receiving.report.receipt</field>
+        <field name="arch" type="xml">
+            <list string="Tổng quan nhập kho" create="false" edit="false" delete="false">
+                <field name="picking_id"/>
+                <field name="dx_name"/>
+                <field name="warehouse_id"/>
+                <field name="company_id" optional="hide"/>
+                <field name="scheduled_date"/>
+                <field name="received_at"/>
+                <field name="done_at"/>
+                <field name="state"/>
+                <field name="receiving_state"/>
+                <field name="count_state" optional="hide"/>
+                <field name="quality_state" optional="hide"/>
+                <field name="received_by"/>
+                <field name="posted_by" optional="hide"/>
+                <field name="sl_count"/>
+                <field name="kd_count"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_report_receipt_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.receipt.search</field>
+        <field name="model">gs25.receiving.report.receipt</field>
+        <field name="arch" type="xml">
+            <search string="Tổng quan nhập kho">
+                <field name="picking_id"/>
+                <field name="dx_name"/>
+                <field name="warehouse_id"/>
+                <field name="company_id"/>
+                <field name="receiving_state"/>
+                <field name="received_by"/>
+                <filter name="sl" string="Có sai lệch" domain="[('sl_count', '=', 1)]"/>
+                <filter name="kd" string="Có hàng không đạt hoặc chờ xác minh" domain="[('kd_count', '=', 1)]"/>
+                <separator/>
+                <filter name="by_scheduled_date" string="Ngày dự kiến" date="scheduled_date"/>
+                <filter name="by_received_at" string="Ngày tiếp nhận" date="received_at"/>
+                <filter name="by_done_at" string="Ngày hoàn tất chứng từ nhập" date="done_at"/>
+                <group>
+                    <filter name="group_warehouse_id" string="Cửa hàng" context="{'group_by': 'warehouse_id'}"/>
+                    <filter name="group_state" string="Trạng thái" context="{'group_by': 'state'}"/>
+                    <filter name="group_receiving_state" string="Tiến độ tiếp nhận" context="{'group_by': 'receiving_state'}"/>
+                    <filter name="group_received_by" string="Người tiếp nhận" context="{'group_by': 'received_by'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="view_report_receipt_pivot" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.receipt.pivot</field>
+        <field name="model">gs25.receiving.report.receipt</field>
+        <field name="arch" type="xml">
+            <pivot string="Tổng quan nhập kho">
+                <field name="scheduled_date" interval="month" type="row"/>
+                <field name="receipt_count" type="measure"/>
+                <field name="sl_count" type="measure"/>
+                <field name="kd_count" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+    <record id="view_report_receipt_graph" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.receipt.graph</field>
+        <field name="model">gs25.receiving.report.receipt</field>
+        <field name="arch" type="xml">
+            <graph string="Tổng quan nhập kho" type="bar">
+                <field name="scheduled_date" interval="month"/>
+                <field name="receipt_count" type="measure"/>
+            </graph>
+        </field>
+    </record>
+    <record id="action_report_receipt" model="ir.actions.act_window">
+        <field name="group_ids" eval="[(6, 0, [ref('gs25_receiving.group_receiving_manager')])]"/>
+        <field name="name">Tổng quan nhập kho</field>
+        <field name="res_model">gs25.receiving.report.receipt</field>
+        <field name="view_mode">list,pivot,graph</field>
+        <field name="search_view_id" ref="view_report_receipt_search"/>
+    </record>
+    <record id="action_report_receipt_list" model="ir.actions.act_window.view">
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_report_receipt_list"/>
+        <field name="act_window_id" ref="action_report_receipt"/>
+    </record>
+    <record id="action_report_receipt_pivot" model="ir.actions.act_window.view">
+        <field name="sequence">2</field>
+        <field name="view_mode">pivot</field>
+        <field name="view_id" ref="view_report_receipt_pivot"/>
+        <field name="act_window_id" ref="action_report_receipt"/>
+    </record>
+    <record id="action_report_receipt_graph" model="ir.actions.act_window.view">
+        <field name="sequence">3</field>
+        <field name="view_mode">graph</field>
+        <field name="view_id" ref="view_report_receipt_graph"/>
+        <field name="act_window_id" ref="action_report_receipt"/>
+    </record>
+    <menuitem id="menu_report_receipt" parent="menu_receiving_reports" action="action_report_receipt"
+              sequence="10" groups="gs25_receiving.group_receiving_manager"/>
+
+    <record id="view_report_count_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.count.list</field>
+        <field name="model">gs25.receiving.report.count</field>
+        <field name="arch" type="xml">
+            <list string="Sai lệch số lượng" create="false" edit="false" delete="false">
+                <field name="picking_id"/>
+                <field name="dispatch_id"/>
+                <field name="counted_at"/>
+                <field name="revision" optional="hide"/>
+                <field name="is_current"/>
+                <field name="expected_product_id"/>
+                <field name="expected_uom_id"/>
+                <field name="ordered_qty"/>
+                <field name="shipped_qty"/>
+                <field name="product_id"/>
+                <field name="uom_id"/>
+                <field name="lot_id" optional="hide"/>
+                <field name="counted_qty"/>
+                <field name="result"/>
+                <field name="shortage_qty"/>
+                <field name="excess_qty"/>
+                <field name="wrong_qty"/>
+                <field name="extra_qty"/>
+                <field name="case_id"/>
+                <field name="case_revision" optional="hide"/>
+                <field name="case_state" optional="hide"/>
+                <field name="warehouse_id"/>
+                <field name="company_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_report_count_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.count.search</field>
+        <field name="model">gs25.receiving.report.count</field>
+        <field name="arch" type="xml">
+            <search string="Sai lệch số lượng">
+                <field name="picking_id"/>
+                <field name="product_id"/>
+                <field name="uom_id"/>
+                <field name="result"/>
+                <field name="case_id"/>
+                <field name="warehouse_id"/>
+                <field name="company_id"/>
+                <filter name="current" string="Phiên bản hiện hành" domain="[('is_current', '=', True)]"/>
+                <filter name="history" string="Phiên bản lịch sử" domain="[('is_current', '=', False)]"/>
+                <separator/>
+                <filter name="by_counted_at" string="Ngày xác nhận kiểm đếm" date="counted_at"/>
+                <group>
+                    <filter name="group_warehouse_id" string="Cửa hàng" context="{'group_by': 'warehouse_id'}"/>
+                    <filter name="group_product_id" string="Sản phẩm" context="{'group_by': 'product_id'}"/>
+                    <filter name="group_uom_id" string="Đơn vị" context="{'group_by': 'uom_id'}"/>
+                    <filter name="group_result" string="Kết quả kiểm đếm" context="{'group_by': 'result'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_report_count" model="ir.actions.act_window">
+        <field name="group_ids" eval="[(6, 0, [ref('gs25_receiving.group_receiving_manager')])]"/>
+        <field name="name">Sai lệch số lượng</field>
+        <field name="res_model">gs25.receiving.report.count</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="view_report_count_search"/>
+        <field name="view_id" ref="view_report_count_list"/>
+        <field name="context">{'search_default_current': 1}</field>
+    </record>
+    <menuitem id="menu_report_count" parent="menu_receiving_reports" action="action_report_count"
+              sequence="20" groups="gs25_receiving.group_receiving_manager"/>
+
+    <record id="view_report_quality_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.quality.list</field>
+        <field name="model">gs25.receiving.report.quality</field>
+        <field name="arch" type="xml">
+            <list string="Chất lượng hàng nhập" create="false" edit="false" delete="false">
+                <field name="picking_id"/>
+                <field name="checked_at"/>
+                <field name="checked_by"/>
+                <field name="product_id"/>
+                <field name="uom_id"/>
+                <field name="lot_id"/>
+                <field name="observed_lot" optional="hide"/>
+                <field name="expiration"/>
+                <field name="inspected_qty"/>
+                <field name="accepted_qty"/>
+                <field name="rejected_qty"/>
+                <field name="pending_qty"/>
+                <field name="result_display" widget="badge" decoration-success="result_display == 'passed'"
+                       decoration-warning="result_display in ('partial', 'verification')"
+                       decoration-danger="result_display == 'failed'" decoration-muted="result_display == 'pending'"/>
+                <field name="reason_ids" widget="many2many_tags"/>
+                <field name="case_id"/>
+                <field name="revision" optional="hide"/>
+                <field name="is_current" optional="hide"/>
+                <field name="warehouse_id"/>
+                <field name="company_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_report_quality_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.quality.search</field>
+        <field name="model">gs25.receiving.report.quality</field>
+        <field name="arch" type="xml">
+            <search string="Chất lượng hàng nhập">
+                <field name="picking_id"/>
+                <field name="product_id"/>
+                <field name="uom_id"/>
+                <field name="checked_by"/>
+                <field name="case_id"/>
+                <field name="warehouse_id"/>
+                <field name="company_id"/>
+                <filter name="current" string="Phiên bản hiện hành" domain="[('is_current', '=', True)]"/>
+                <filter name="history" string="Phiên bản lịch sử" domain="[('is_current', '=', False)]"/>
+                <separator/>
+                <filter name="by_checked_at" string="Ngày xác nhận QC" date="checked_at"/>
+                <group>
+                    <filter name="group_warehouse_id" string="Cửa hàng" context="{'group_by': 'warehouse_id'}"/>
+                    <filter name="group_product_id" string="Sản phẩm" context="{'group_by': 'product_id'}"/>
+                    <filter name="group_uom_id" string="Đơn vị" context="{'group_by': 'uom_id'}"/>
+                    <filter name="group_checked_by" string="Người kiểm tra" context="{'group_by': 'checked_by'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_report_quality" model="ir.actions.act_window">
+        <field name="group_ids" eval="[(6, 0, [ref('gs25_receiving.group_receiving_manager')])]"/>
+        <field name="name">Chất lượng hàng nhập</field>
+        <field name="res_model">gs25.receiving.report.quality</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="view_report_quality_search"/>
+        <field name="view_id" ref="view_report_quality_list"/>
+        <field name="context">{'search_default_current': 1}</field>
+    </record>
+    <menuitem id="menu_report_quality" parent="menu_receiving_reports" action="action_report_quality"
+              sequence="30" groups="gs25_receiving.group_receiving_manager"/>
+
+    <record id="view_report_quality_rate_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.quality.rate.list</field>
+        <field name="model">gs25.receiving.report.quality.rate</field>
+        <field name="arch" type="xml">
+            <list string="Tỷ lệ đạt QC theo tháng và đơn vị" create="false" edit="false" delete="false">
+                <field name="month"/>
+                <field name="product_id"/>
+                <field name="uom_id"/>
+                <field name="inspected_qty"/>
+                <field name="accepted_qty"/>
+                <field name="acceptance_rate"/>
+                <field name="warehouse_id"/>
+                <field name="company_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_report_quality_rate_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.quality.rate.search</field>
+        <field name="model">gs25.receiving.report.quality.rate</field>
+        <field name="arch" type="xml">
+            <search string="Tỷ lệ đạt QC theo tháng và đơn vị">
+                <field name="product_id"/>
+                <field name="uom_id"/>
+                <field name="warehouse_id"/>
+                <field name="company_id"/>
+                <filter name="by_month" string="Tháng QC (giờ Việt Nam)" date="month"/>
+                <group>
+                    <filter name="group_warehouse_id" string="Cửa hàng" context="{'group_by': 'warehouse_id'}"/>
+                    <filter name="group_product_id" string="Sản phẩm" context="{'group_by': 'product_id'}"/>
+                    <filter name="group_uom_id" string="Đơn vị" context="{'group_by': 'uom_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_report_quality_rate" model="ir.actions.act_window">
+        <field name="group_ids" eval="[(6, 0, [ref('gs25_receiving.group_receiving_manager')])]"/>
+        <field name="name">Tỷ lệ đạt QC theo tháng và đơn vị</field>
+        <field name="res_model">gs25.receiving.report.quality.rate</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="view_report_quality_rate_search"/>
+        <field name="view_id" ref="view_report_quality_rate_list"/>
+    </record>
+    <menuitem id="menu_report_quality_rate" parent="menu_receiving_reports" action="action_report_quality_rate"
+              sequence="40" groups="gs25_receiving.group_receiving_manager"/>
+
+    <record id="view_report_exception_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.exception.list</field>
+        <field name="model">gs25.receiving.report.exception</field>
+        <field name="arch" type="xml">
+            <list string="Tiến độ ngoại lệ và SLA" create="false" edit="false" delete="false" decoration-danger="overdue">
+                <field name="case_id"/>
+                <field name="kind"/>
+                <field name="state"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="uom_id"/>
+                <field name="forwarded_at"/>
+                <field name="dw_received_at" optional="hide"/>
+                <field name="dw_responded_at" optional="hide"/>
+                <field name="response_due_at"/>
+                <field name="resolution_due_at"/>
+                <field name="overdue"/>
+                <field name="agreed_at" optional="hide"/>
+                <field name="execution_started_at" optional="hide"/>
+                <field name="closed_at" optional="hide"/>
+                <field name="quantity"/>
+                <field name="isolated_qty"/>
+                <field name="posted_isolation_qty" optional="hide"/>
+                <field name="plans"/>
+                <field name="agreed_qty"/>
+                <field name="executed_qty"/>
+                <field name="remaining_qty"/>
+                <field name="documents"/>
+                <field name="warehouse_id"/>
+                <field name="company_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_report_exception_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.exception.search</field>
+        <field name="model">gs25.receiving.report.exception</field>
+        <field name="arch" type="xml">
+            <search string="Tiến độ ngoại lệ và SLA">
+                <field name="case_id"/>
+                <field name="kind"/>
+                <field name="state"/>
+                <field name="product_id"/>
+                <field name="warehouse_id"/>
+                <field name="company_id"/>
+                <filter name="overdue" string="Quá hạn" domain="[('overdue', '=', True)]"/>
+                <filter name="closed" string="Đã hoàn tất" domain="[('state', '=', 'closed')]"/>
+                <separator/>
+                <filter name="by_forwarded_at" string="Ngày chuyển DW" date="forwarded_at"/>
+                <filter name="by_response_due_at" string="Hạn phản hồi" date="response_due_at"/>
+                <filter name="by_resolution_due_at" string="Hạn xử lý" date="resolution_due_at"/>
+                <group>
+                    <filter name="group_warehouse_id" string="Cửa hàng" context="{'group_by': 'warehouse_id'}"/>
+                    <filter name="group_state" string="Trạng thái" context="{'group_by': 'state'}"/>
+                    <filter name="group_kind" string="Loại hồ sơ" context="{'group_by': 'kind'}"/>
+                    <filter name="group_product_id" string="Sản phẩm" context="{'group_by': 'product_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_report_exception" model="ir.actions.act_window">
+        <field name="group_ids" eval="[(6, 0, [ref('gs25_receiving.group_receiving_manager')])]"/>
+        <field name="name">Tiến độ ngoại lệ và SLA</field>
+        <field name="res_model">gs25.receiving.report.exception</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="view_report_exception_search"/>
+        <field name="view_id" ref="view_report_exception_list"/>
+    </record>
+    <menuitem id="menu_report_exception" parent="menu_receiving_reports" action="action_report_exception"
+              sequence="50" groups="gs25_receiving.group_receiving_manager"/>
+
+    <record id="view_report_quarantine_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.quarantine.list</field>
+        <field name="model">gs25.receiving.report.quarantine</field>
+        <field name="arch" type="xml">
+            <list string="Tồn kho cách ly" create="false" edit="false" delete="false">
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="expiration" optional="hide"/>
+                <field name="uom_id"/>
+                <field name="location_id"/>
+                <field name="quantity"/>
+                <field name="reserved_qty"/>
+                <field name="available_qty"/>
+                <field name="isolation_at"/>
+                <field name="cases"/>
+                <field name="obligations"/>
+                <field name="warehouse_id"/>
+                <field name="company_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_report_quarantine_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.report.quarantine.search</field>
+        <field name="model">gs25.receiving.report.quarantine</field>
+        <field name="arch" type="xml">
+            <search string="Tồn kho cách ly">
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="location_id"/>
+                <field name="warehouse_id"/>
+                <field name="company_id"/>
+                <filter name="by_isolation_at" string="Ngày cách ly có chứng từ" date="isolation_at"/>
+                <filter name="by_expiration" string="Hạn sử dụng" date="expiration"/>
+                <group>
+                    <filter name="group_warehouse_id" string="Cửa hàng" context="{'group_by': 'warehouse_id'}"/>
+                    <filter name="group_location_id" string="Vị trí cách ly" context="{'group_by': 'location_id'}"/>
+                    <filter name="group_product_id" string="Sản phẩm" context="{'group_by': 'product_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_report_quarantine" model="ir.actions.act_window">
+        <field name="group_ids" eval="[(6, 0, [ref('gs25_receiving.group_receiving_manager')])]"/>
+        <field name="name">Tồn kho cách ly</field>
+        <field name="res_model">gs25.receiving.report.quarantine</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="view_report_quarantine_search"/>
+        <field name="view_id" ref="view_report_quarantine_list"/>
+    </record>
+    <menuitem id="menu_report_quarantine" parent="menu_receiving_reports" action="action_report_quarantine"
+              sequence="60" groups="gs25_receiving.group_receiving_manager"/>
+
+    <record id="action_report_shelf_need" model="ir.actions.act_window">
+        <field name="name">Nhu cầu bổ sung lên kệ hiện tại</field>
+        <field name="group_ids" eval="[(6, 0, [ref('gs25_receiving.group_receiving_manager')])]"/>
+        <field name="res_model">gs25.receiving.shelf.rule</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_shelf_need_list"/>
+        <field name="search_view_id" ref="view_shelf_need_search"/>
+        <field name="domain">[('active', '=', True), ('layout_id.active', '=', True)]</field>
+    </record>
+    <record id="action_report_shelf_need_list" model="ir.actions.act_window.view">
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_shelf_need_list"/>
+        <field name="act_window_id" ref="action_report_shelf_need"/>
+    </record>
+    <record id="action_report_shelf_need_form" model="ir.actions.act_window.view">
+        <field name="sequence">2</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_shelf_need_report_form"/>
+        <field name="act_window_id" ref="action_report_shelf_need"/>
+    </record>
+    <menuitem id="menu_report_shelf_need" parent="menu_receiving_reports" action="action_report_shelf_need"
+              sequence="70" groups="gs25_receiving.group_receiving_manager"/>
+
+    <record id="view_report_shelf_history_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.shelf.history.search</field>
+        <field name="model">stock.picking</field>
+        <field name="arch" type="xml">
+            <search string="Lịch sử điều chuyển lên kệ">
+                <field name="name"/>
+                <field name="location_id" string="Kho lưu trữ"/>
+                <field name="location_dest_id" string="Kệ"/>
+                <field name="gs25_shelf_created_by"/>
+                <filter name="by_date_done" string="Ngày hoàn tất" date="date_done"/>
+            </search>
+        </field>
+    </record>
+    <record id="action_report_shelf_history" model="ir.actions.act_window">
+        <field name="name">Lịch sử điều chuyển lên kệ</field>
+        <field name="group_ids" eval="[(6, 0, [ref('gs25_receiving.group_receiving_manager')])]"/>
+        <field name="res_model">stock.picking</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_shelf_picking_list"/>
+        <field name="search_view_id" ref="view_report_shelf_history_search"/>
+        <field name="domain">[('gs25_shelf_rule_id', '!=', False), ('state', '=', 'done')]</field>
+    </record>
+    <menuitem id="menu_report_shelf_history" parent="menu_receiving_reports" action="action_report_shelf_history"
+              sequence="80" groups="gs25_receiving.group_receiving_manager"/>
+</odoo>

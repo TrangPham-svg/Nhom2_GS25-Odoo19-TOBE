@@ -1,0 +1,418 @@
+<odoo>
+    <record id="action_receiving_in_progress" model="ir.actions.act_window">
+        <field name="name">Phiếu nhập đang xử lý</field>
+        <field name="res_model">stock.picking</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('gs25_receipt_scope', '=', True), ('gs25_receiving_state', 'in', ['counting', 'quality', 'ready', 'stock_pending'])]</field>
+        <field name="search_view_id" ref="view_receiving_picking_search"/>
+    </record>
+    <record id="action_receiving_in_progress_list" model="ir.actions.act_window.view">
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_receiving_picking_list"/>
+        <field name="act_window_id" ref="action_receiving_in_progress"/>
+    </record>
+    <record id="action_receiving_in_progress_form" model="ir.actions.act_window.view">
+        <field name="sequence">2</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_receiving_picking_form"/>
+        <field name="act_window_id" ref="action_receiving_in_progress"/>
+    </record>
+    <menuitem id="menu_receiving_in_progress" parent="menu_receiving_business" action="action_receiving_in_progress"
+              groups="gs25_receiving.group_receiving_user"/>
+
+    <record id="view_picking_exceptions" model="ir.ui.view">
+        <field name="name">gs25.receiving.picking.exceptions</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="view_receiving_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_gs25_exceptions" type="object" class="oe_stat_button" icon="fa-exclamation-circle"
+                        invisible="not gs25_exception_count">
+                    <field name="gs25_exception_count" widget="statinfo"/>
+                </button>
+            </xpath>
+            <xpath expr="//header" position="inside">
+                <button name="action_gs25_sync_exceptions" type="object" string="Đồng bộ hồ sơ từ kết quả đã chốt"
+                        groups="gs25_receiving.group_receiving_manager"
+                        invisible="not gs25_receipt_scope or gs25_count_state != 'confirmed' or gs25_exception_count or state in ('done', 'cancel')"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_exception_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.search</field>
+        <field name="model">gs25.receiving.exception</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="picking_id"/>
+                <field name="kind"/>
+                <field name="state"/>
+                <filter name="supplement" string="Cần bổ sung" domain="[('state', '=', 'supplement')]"/>
+                <filter name="dw" string="Chờ kho tổng" domain="[('state', '=', 'sent_dw')]"/>
+                <separator/>
+                <filter name="created" string="Ngày lập" date="create_date"/>
+                <filter name="submitted" string="Ngày gửi lần đầu" date="first_submitted_at"/>
+                <group>
+                    <filter name="state_group" string="Trạng thái" context="{'group_by': 'state'}"/>
+                    <filter name="kind_group" string="Loại hồ sơ" context="{'group_by': 'kind'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="view_exception_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.list</field>
+        <field name="model">gs25.receiving.exception</field>
+        <field name="arch" type="xml">
+            <list create="false" edit="false" delete="false" decoration-warning="stale">
+                <field name="display_name" string="Hồ sơ"/>
+                <field name="kind"/>
+                <field name="picking_id"/>
+                <field name="proposal_id" optional="show"/>
+                <field name="owner_id"/>
+                <field name="state" widget="badge"/>
+                <field name="first_submitted_at" optional="show"/>
+                <field name="stale" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_exception_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.form</field>
+        <field name="model">gs25.receiving.exception</field>
+        <field name="arch" type="xml">
+            <form create="false" edit="false" delete="false" duplicate="false">
+                <header>
+                    <button name="action_submit" type="object" string="Gửi quản lý" class="btn-primary"
+                            invisible="not can_submit or missing_submission_reason or state != 'draft'"/>
+                    <button name="action_submit" type="object" string="Gửi lại quản lý" class="btn-primary"
+                            invisible="not can_submit or missing_submission_reason or state != 'supplement'"/>
+                    <button name="action_confirm" type="object" string="Xác nhận" class="btn-primary"
+                            groups="gs25_receiving.group_receiving_manager" invisible="state != 'submitted' or stale"/>
+                    <button name="action_supplement" type="object" string="Trả bổ sung"
+                            groups="gs25_receiving.group_receiving_manager" invisible="state != 'submitted' or stale"/>
+                    <button name="action_forward" type="object" string="Chuyển kho tổng" class="btn-primary"
+                            groups="gs25_receiving.group_receiving_manager" invisible="state != 'confirmed' or stale"/>
+                    <button name="action_cancel" type="object" string="Hủy hồ sơ"
+                            groups="gs25_receiving.group_receiving_manager" invisible="not can_cancel"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,submitted,supplement,confirmed,sent_dw"/>
+                </header>
+                <sheet>
+                    <field name="can_edit" invisible="1"/>
+                    <field name="can_submit" invisible="1"/>
+                    <field name="missing_submission_reason" invisible="1"/>
+                    <field name="can_cancel" invisible="1"/>
+                    <field name="stale" invisible="1"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_receipt" type="object" string="Phiếu nhập" class="oe_stat_button" icon="fa-truck"/>
+                        <button name="action_dispatch" type="object" string="Phiếu xuất" class="oe_stat_button" icon="fa-truck"/>
+                        <button name="action_related" type="object" string="Hồ sơ cùng chuyến" class="oe_stat_button" icon="fa-link"/>
+                        <button name="action_lines" type="object" string="Chi tiết và lịch sử" class="oe_stat_button" icon="fa-list"/>
+                        <button name="action_counts" type="object" string="Kiểm đếm" class="oe_stat_button" icon="fa-calculator"
+                                groups="gs25_receiving.group_receiving_user"/>
+                        <button name="action_quality" type="object" string="QC" class="oe_stat_button" icon="fa-check-square"
+                                groups="gs25_receiving.group_receiving_user" invisible="kind != 'kd'"/>
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="not stale">Kết quả nguồn đã lỗi thời. Chờ xác nhận kết quả hiện hành.</div>
+                    <h1><field name="display_name"/></h1>
+                    <group>
+                        <group>
+                            <field name="kind"/>
+                            <field name="picking_id"/>
+                            <field name="proposal_id"/>
+                            <field name="dispatch_ids" widget="many2many_tags"/>
+                            <field name="company_id" string="Công ty"/>
+                            <field name="store_warehouse_id"/>
+                            <field name="central_warehouse_id"/>
+                        </group>
+                        <group>
+                            <field name="owner_id"/>
+                            <field name="revision"/>
+                            <field name="count_revision"/>
+                            <field name="quality_revision" invisible="kind != 'kd'"/>
+                            <field name="first_submitted_at"/>
+                            <field name="last_submitted_by"/>
+                            <field name="confirmed_by"/>
+                            <field name="confirmed_at"/>
+                            <field name="forwarded_by"/>
+                            <field name="forwarded_at"/>
+                        </group>
+                    </group>
+                    <group string="Lịch sử hủy" invisible="state != 'cancelled'">
+                        <field name="cancel_reason"/>
+                        <field name="cancelled_by"/>
+                        <field name="cancelled_at"/>
+                    </group>
+                    <div class="alert alert-warning" role="alert" invisible="not supplement_request">
+                        <strong>Yêu cầu bổ sung của quản lý</strong>
+                        <field name="supplement_request" nolabel="1"/>
+                    </div>
+                    <div class="alert alert-info" role="status" invisible="not can_submit or not missing_submission_reason">
+                        Điền lý do cho từng dòng được đánh dấu thiếu trước khi gửi quản lý.
+                    </div>
+                    <field name="line_ids" class="gs25_exception_detail" readonly="1">
+                        <list create="false" delete="false">
+                            <field name="revision"/>
+                            <field name="kind"/>
+                            <field name="product_id" width="195px"/>
+                            <field name="lot_id" width="120px"/>
+                            <field name="quantity" width="75px"/>
+                            <field name="uom_id"/>
+                            <field name="isolated_qty" optional="hide"/>
+                            <field name="remaining_qty" optional="show"/>
+                            <field name="reason" optional="show"/>
+                            <field name="reason_missing" widget="boolean" optional="show"/>
+                            <field name="can_edit" column_invisible="True"/>
+                            <button name="action_edit_explanation" type="object" string="Bổ sung thông tin"
+                                    column_invisible="not parent.can_edit" invisible="not can_edit" class="btn-link"/>
+                        </list>
+                    </field>
+                </sheet>
+                <chatter open_attachments="False"/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_exception_line_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.line.list</field>
+        <field name="model">gs25.receiving.exception.line</field>
+        <field name="arch" type="xml">
+            <list create="false" delete="false" class="gs25_exception_detail">
+                <field name="revision"/>
+                <field name="kind"/>
+                <field name="product_id" width="205px"/>
+                <field name="lot_id" width="140px"/>
+                <field name="quantity" width="75px"/>
+                <field name="uom_id"/>
+                <field name="isolated_qty" optional="show"/>
+                <field name="allocated_qty"/>
+                <field name="remaining_qty"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_exception_line_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.line.form</field>
+        <field name="model">gs25.receiving.exception.line</field>
+        <field name="arch" type="xml">
+            <form create="false" delete="false" duplicate="false">
+                <header>
+                    <button name="action_isolate" type="object" string="Ghi nhận cách ly vật lý" invisible="not can_isolate"/>
+                    <button name="action_adjust_isolation" type="object" string="Điều chỉnh cách ly vật lý" invisible="not can_adjust_isolation"/>
+                    <button name="action_plans" type="object" string="Phương án xử lý" invisible="not can_view_plans"/>
+                </header>
+                <sheet>
+                    <field name="can_edit" invisible="1"/>
+                    <field name="can_isolate" invisible="1"/>
+                    <field name="can_adjust_isolation" invisible="1"/>
+                    <field name="can_view_plans" invisible="1"/>
+                    <group>
+                        <group string="Kết quả nguồn">
+                            <field name="exception_id"/>
+                            <field name="revision"/>
+                            <field name="kind"/>
+                            <field name="expected_product_id"/>
+                            <field name="product_id"/>
+                            <field name="ordered_qty"/>
+                            <field name="shipped_qty"/>
+                            <field name="expected_uom_id"/>
+                            <field name="counted_qty"/>
+                            <field name="accepted_qty" invisible="kind != 'quality'"/>
+                            <field name="quantity"/>
+                            <field name="uom_id"/>
+                            <field name="lot_id" options="{'no_open': True}"/>
+                            <field name="observed_lot" invisible="kind != 'quality'"/>
+                            <field name="expiration_snapshot" invisible="kind != 'quality'"/>
+                            <field name="source_note"/>
+                            <field name="recorded_by"/>
+                            <field name="recorded_at"/>
+                        </group>
+                        <group string="Giải trình và bằng chứng">
+                            <field name="reason" readonly="not can_edit" required="can_edit and not quality_reason_ids"/>
+                            <field name="note" readonly="not can_edit"/>
+                            <field name="quality_reason_ids" widget="many2many_tags" invisible="kind != 'quality'"/>
+                            <field name="source_evidence_ids" widget="many2many_binary" groups="gs25_receiving.group_receiving_user"
+                                   invisible="kind != 'quality'"/>
+                            <field name="evidence_ids" widget="many2many_binary" readonly="not can_edit"/>
+                        </group>
+                    </group>
+                    <group string="Cách ly vật lý" invisible="not hold_kind">
+                        <field name="hold_kind"/>
+                        <field name="isolated_qty"/>
+                        <field name="isolated_by"/>
+                        <field name="isolated_at"/>
+                        <field name="isolated_note"/>
+                        <field name="isolation_evidence_ids" widget="many2many_binary"/>
+                        <field name="stock_isolation_state"/>
+                        <field name="posted_isolation_qty" invisible="not isolation_picking_id"/>
+                        <field name="isolation_picking_id" invisible="not isolation_picking_id"/>
+                        <field name="overlap_status"/>
+                        <field name="overlap_qty" invisible="overlap_status != 'verified'"/>
+                    </group>
+                    <group string="Theo dõi xử lý">
+                        <field name="allocated_qty"/>
+                        <field name="unallocated_qty"/>
+                        <field name="executed_qty"/>
+                        <field name="remaining_qty"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_exception_line_explanation_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.line.explanation.form</field>
+        <field name="model">gs25.receiving.exception.line</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form create="false" delete="false" duplicate="false">
+                <sheet>
+                    <field name="can_edit" invisible="1"/>
+                    <field name="reason_missing" invisible="1"/>
+                    <div class="alert alert-warning" role="alert" invisible="not manager_supplement_request">
+                        <strong>Yêu cầu bổ sung của quản lý</strong>
+                        <field name="manager_supplement_request" nolabel="1"/>
+                    </div>
+                    <group string="Dòng ngoại lệ">
+                        <field name="exception_id"/>
+                        <field name="product_id"/>
+                        <field name="lot_id" options="{'no_open': True}"/>
+                        <field name="quantity"/>
+                        <field name="uom_id"/>
+                    </group>
+                    <group string="Lý do, giải trình và bằng chứng">
+                        <field name="quality_reason_ids" widget="many2many_tags" invisible="not quality_reason_ids"/>
+                        <field name="reason" readonly="not can_edit" required="can_edit and not quality_reason_ids"
+                               placeholder="Ghi nguyên nhân của ngoại lệ"/>
+                        <field name="note" readonly="not can_edit" placeholder="Giải trình hoặc bổ sung thông tin theo yêu cầu"/>
+                        <field name="evidence_ids" widget="many2many_binary" readonly="not can_edit"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_exception_plan_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.plan.list</field>
+        <field name="model">gs25.receiving.exception.plan</field>
+        <field name="arch" type="xml">
+            <list delete="false" class="gs25_exception_detail">
+                <field name="line_id" width="230px"/>
+                <field name="method" width="185px"/>
+                <field name="quantity"/>
+                <field name="uom_id"/>
+                <field name="state" widget="badge" decoration-info="state == 'agreed'" decoration-warning="state == 'executing'"
+                       decoration-success="state == 'executed'" decoration-muted="state == 'superseded'"/>
+                <field name="executed_qty"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_exception_plan_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.plan.form</field>
+        <field name="model">gs25.receiving.exception.plan</field>
+        <field name="arch" type="xml">
+            <form delete="false" duplicate="false" class="gs25_exception_plan_form">
+                <sheet>
+                    <div class="oe_title" name="plan_title">
+                        <h1><field name="form_title" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Thông tin phương án">
+                            <field name="case_id" context="{'form_view_ref': 'gs25_receiving.view_exception_form'}"/>
+                            <field name="line_id" readonly="1"/>
+                            <field name="product_id" options="{'no_open': True}"/>
+                            <field name="lot_id" options="{'no_open': True}"/>
+                            <field name="method"/>
+                            <field name="quantity"/>
+                            <field name="uom_id"/>
+                            <field name="note"/>
+                        </group>
+                        <group string="Tiến độ thực hiện">
+                            <field name="state" widget="badge" decoration-info="state == 'agreed'" decoration-warning="state == 'executing'"
+                                   decoration-success="state == 'executed'" decoration-muted="state == 'superseded'"/>
+                            <field name="executed_qty"/>
+                            <field name="remaining_plan_qty" invisible="state == 'superseded'"/>
+                            <field name="execution_picking_id" invisible="not execution_picking_id"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_exception_plan_list_readonly" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.plan.list.readonly</field>
+        <field name="model">gs25.receiving.exception.plan</field>
+        <field name="inherit_id" ref="view_exception_plan_list"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <list position="attributes">
+                <attribute name="create">false</attribute>
+                <attribute name="edit">false</attribute>
+            </list>
+        </field>
+    </record>
+    <record id="view_exception_plan_readonly" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.plan.readonly</field>
+        <field name="model">gs25.receiving.exception.plan</field>
+        <field name="inherit_id" ref="view_exception_plan_form"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <form position="attributes">
+                <attribute name="create">false</attribute>
+                <attribute name="edit">false</attribute>
+            </form>
+        </field>
+    </record>
+    <record id="action_exception_sl" model="ir.actions.act_window">
+        <field name="name">Hồ sơ sai lệch số lượng</field>
+        <field name="res_model">gs25.receiving.exception</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('kind', '=', 'sl')]</field>
+        <field name="search_view_id" ref="view_exception_search"/>
+    </record>
+    <menuitem id="menu_exception_sl" name="Hồ sơ sai lệch số lượng" parent="menu_receiving_exceptions"
+              action="action_exception_sl" />
+    <record id="action_exception_kd" model="ir.actions.act_window">
+        <field name="name">Hồ sơ hàng không đạt</field>
+        <field name="res_model">gs25.receiving.exception</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('kind', '=', 'kd')]</field>
+        <field name="search_view_id" ref="view_exception_search"/>
+    </record>
+    <menuitem id="menu_exception_kd" name="Hồ sơ hàng không đạt" parent="menu_receiving_exceptions"
+              action="action_exception_kd" />
+    <record id="action_exception_supplement" model="ir.actions.act_window">
+        <field name="name">Hồ sơ cần bổ sung</field>
+        <field name="res_model">gs25.receiving.exception</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state', '=', 'supplement')]</field>
+        <field name="search_view_id" ref="view_exception_search"/>
+    </record>
+    <menuitem id="menu_exception_supplement" name="Hồ sơ cần bổ sung" parent="menu_receiving_exceptions"
+              action="action_exception_supplement" groups="gs25_receiving.group_receiving_user"/>
+    <record id="action_exception_sent_dw" model="ir.actions.act_window">
+        <field name="name">Hồ sơ chờ kho tổng phản hồi</field>
+        <field name="res_model">gs25.receiving.exception</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state', '=', 'sent_dw')]</field>
+        <field name="search_view_id" ref="view_exception_search"/>
+    </record>
+    <menuitem id="menu_exception_sent_dw" name="Hồ sơ chờ kho tổng phản hồi" parent="menu_receiving_exceptions"
+              action="action_exception_sent_dw" />
+
+    <record id="view_quarantine_config_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.quarantine.config.list</field>
+        <field name="model">gs25.receiving.quarantine.config</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" delete="false">
+                <field name="company_id"/>
+                <field name="root_id" options="{'no_create': True, 'no_open': True}"/>
+                <field name="rejected_id" options="{'no_create': True, 'no_open': True}"/>
+                <field name="verification_id" options="{'no_create': True, 'no_open': True}"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_quarantine_config" model="ir.actions.act_window">
+        <field name="name">Tham chiếu vị trí cách ly</field>
+        <field name="res_model">gs25.receiving.quarantine.config</field>
+        <field name="view_mode">list</field>
+    </record>
+    <menuitem id="menu_quarantine_config" parent="menu_receiving_config" action="action_quarantine_config"
+              groups="gs25_receiving.group_receiving_manager"/>
+</odoo>

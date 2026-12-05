@@ -8,7 +8,7 @@
             <list string="Phiếu kiểm tra"
                   decoration-muted="state == 'cancelled'">
 
-                <field name="name"/>
+                <field name="display_name" string="Mã phiếu"/>
                 <field name="lot_id"/>
                 <field name="product_id"/>
                 <field name="check_date"/>
@@ -91,8 +91,8 @@
                             type="object"
                             string="Hủy phiếu"
                             class="btn-secondary text-danger"
-                            groups="gs25_date_check.group_gs25_date_check_manager"
-                            invisible="state != 'waiting' and not (state == 'draft' and returned_date)"/>
+                            groups="gs25_date_check.group_gs25_date_check_user"
+                            invisible="not can_cancel"/>
 
                     <!-- Thanh trạng thái -->
                     <field name="state"
@@ -107,6 +107,7 @@
                     <!-- TRƯỜNG KỸ THUẬT KIỂM SOÁT QUYỀN -->
                     <field name="can_edit_draft" invisible="1"/>
                     <field name="can_delete_draft" invisible="1"/>
+                    <field name="can_cancel" invisible="1"/>
                     <field name="returned_date" invisible="1"/>
 
 
@@ -167,7 +168,8 @@
 
                         <group>
 
-                            <field name="name"
+                            <field name="display_name"
+                                   string="Mã phiếu"
                                    readonly="1"/>
 
                             <field name="lot_id"
@@ -515,7 +517,7 @@
     <menuitem
         id="menu_gs25_date_check_records"
         name="Phiếu kiểm tra"
-        parent="menu_gs25_date_check_root"
+        parent="menu_gs25_date_check_operations"
         action="action_gs25_date_check_records"
         groups="gs25_date_check.group_gs25_date_check_user"
         sequence="20"

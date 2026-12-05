@@ -1,0 +1,24 @@
+<odoo>
+    <record id="view_shelf_preview_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.shelf.preview.form</field>
+        <field name="model">gs25.receiving.shelf.preview</field>
+        <field name="arch" type="xml">
+            <form string="Lập phiếu bổ sung lên kệ" create="false" edit="false" delete="false">
+                <group>
+                    <field name="product_id" options="{'no_open': True}"/>
+                    <field name="transfer_qty"/>
+                    <field name="uom_label"/>
+                    <field name="storage_id" options="{'no_open': True}"/>
+                    <field name="shelf_id" options="{'no_open': True}"/>
+                </group>
+                <group string="Lô, số lượng và hạn sử dụng dự kiến">
+                    <field name="lot_preview" nolabel="1"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Xác nhận lập phiếu" class="btn-primary"/>
+                    <button string="Đóng" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

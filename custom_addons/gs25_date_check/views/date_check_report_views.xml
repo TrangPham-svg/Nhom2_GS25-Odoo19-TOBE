@@ -1,0 +1,297 @@
+<odoo>
+    <!-- 1. TÌNH TRẠNG HẠN SỬ DỤNG -->
+    <record id="view_gs25_date_check_expiry_report_list" model="ir.ui.view">
+        <field name="name">gs25.date.check.expiry.report.list</field>
+        <field name="model">stock.lot</field>
+        <field name="priority">90</field>
+        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="arch" type="xml">
+            <list string="Tình trạng hạn sử dụng"
+                  create="false" edit="false" delete="false" duplicate="false"
+                  default_order="expiration_date asc, id asc"
+                  decoration-danger="gs25_expiry_status == 'expired'"
+                  decoration-warning="gs25_expiry_status == 'near_expiry'">
+                <field name="product_id" options="{'no_open': True}"/>
+                <field name="name" string="Số lô"/>
+                <field name="expiration_date" string="Hạn sử dụng"/>
+                <field name="gs25_nvt_quantity" string="Tồn NVT"/>
+                <field name="gs25_expiry_status" string="Trạng thái hạn sử dụng"
+                       widget="badge"
+                       decoration-success="gs25_expiry_status == 'normal'"
+                       decoration-warning="gs25_expiry_status == 'near_expiry'"
+                       decoration-danger="gs25_expiry_status == 'expired'"
+                       decoration-muted="gs25_expiry_status == 'no_date'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_gs25_date_check_expiry_report_search" model="ir.ui.view">
+        <field name="name">gs25.date.check.expiry.report.search</field>
+        <field name="model">stock.lot</field>
+        <field name="priority">90</field>
+        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="arch" type="xml">
+            <search string="Tình trạng hạn sử dụng">
+                <field name="product_id"/>
+                <field name="name" string="Số lô"/>
+                <filter name="normal" string="Còn hạn"
+                        domain="[('gs25_expiry_status', 'in', ['normal'])]"/>
+                <filter name="near_expiry" string="Cận hạn"
+                        domain="[('gs25_expiry_status', 'in', ['near_expiry'])]"/>
+                <filter name="expired" string="Hết hạn"
+                        domain="[('gs25_expiry_status', 'in', ['expired'])]"/>
+                <filter name="no_date" string="Chưa có hạn sử dụng"
+                        domain="[('gs25_expiry_status', 'in', ['no_date'])]"/>
+                <group>
+                    <filter name="group_by_product" string="Sản phẩm"
+                            context="{'group_by': 'product_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- 2. KẾT QUẢ XỬ LÝ HÀNG HÓA -->
+    <record id="view_gs25_date_check_results_report_list" model="ir.ui.view">
+        <field name="name">gs25.date.check.results.report.list</field>
+        <field name="model">gs25.date.check.record</field>
+        <field name="priority">90</field>
+        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="arch" type="xml">
+            <list string="Kết quả xử lý hàng hóa"
+                  create="false" edit="false" delete="false" duplicate="false"
+                  default_order="processed_date desc, check_date desc, id desc">
+                <field name="name"/>
+                <field name="product_id" options="{'no_open': True}"/>
+                <field name="lot_id" options="{'no_open': True}"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'approved'"
+                       decoration-success="state == 'done'"/>
+                <field name="proposed_action" string="Phương án xử lý"/>
+                <field name="check_date"/>
+                <field name="checked_quantity" optional="hide"/>
+                <field name="processed_quantity"/>
+                <field name="processed_by_id" options="{'no_open': True}"/>
+                <field name="processed_date"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_gs25_date_check_results_report_search" model="ir.ui.view">
+        <field name="name">gs25.date.check.results.report.search</field>
+        <field name="model">gs25.date.check.record</field>
+        <field name="priority">90</field>
+        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="arch" type="xml">
+            <search string="Kết quả xử lý hàng hóa">
+                <field name="name"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="processed_by_id"/>
+                <filter name="done" string="Đã xử lý"
+                        domain="[('state', '=', 'done')]"/>
+                <filter name="approved" string="Đã xác nhận – chờ xử lý"
+                        domain="[('state', '=', 'approved')]"/>
+                <separator/>
+                <filter name="priority_sale" string="Ưu tiên bán"
+                        domain="[('proposed_action', '=', 'priority_sale')]"/>
+                <filter name="monitor" string="Tiếp tục theo dõi"
+                        domain="[('proposed_action', '=', 'monitor')]"/>
+                <filter name="remove" string="Loại bỏ"
+                        domain="[('proposed_action', '=', 'remove')]"/>
+                <separator/>
+                <filter name="filter_processed_date" string="Thời điểm xử lý"
+                        date="processed_date"/>
+                <filter name="filter_check_date" string="Ngày kiểm tra"
+                        date="check_date"/>
+                <group>
+                    <filter name="group_by_product" string="Sản phẩm"
+                            context="{'group_by': 'product_id'}"/>
+                    <filter name="group_by_action" string="Phương án xử lý"
+                            context="{'group_by': 'proposed_action'}"/>
+                    <filter name="group_by_processor" string="Người xử lý"
+                            context="{'group_by': 'processed_by_id'}"/>
+                    <filter name="group_by_state" string="Trạng thái"
+                            context="{'group_by': 'state'}"/>
+                    <filter name="group_by_processed_date" string="Thời điểm xử lý"
+                            context="{'group_by': 'processed_date:month'}"/>
+                    <filter name="group_by_check_date" string="Ngày kiểm tra"
+                            context="{'group_by': 'check_date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_gs25_date_check_results_report_pivot" model="ir.ui.view">
+        <field name="name">gs25.date.check.results.report.pivot</field>
+        <field name="model">gs25.date.check.record</field>
+        <field name="priority">90</field>
+        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="arch" type="xml">
+            <pivot string="Số phiếu theo phương án và trạng thái" display_quantity="1">
+                <field name="proposed_action" type="row"/>
+                <field name="state" type="col"/>
+                <field name="checked_quantity" invisible="1"/>
+                <field name="processed_quantity" invisible="1"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_gs25_date_check_results_report_graph" model="ir.ui.view">
+        <field name="name">gs25.date.check.results.report.graph</field>
+        <field name="model">gs25.date.check.record</field>
+        <field name="priority">90</field>
+        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="arch" type="xml">
+            <graph string="Số phiếu theo phương án và trạng thái" type="bar" stacked="0">
+                <field name="proposed_action"/>
+                <field name="state"/>
+                <field name="checked_quantity" invisible="1"/>
+                <field name="processed_quantity" invisible="1"/>
+            </graph>
+        </field>
+    </record>
+
+    <!-- 3. THEO DÕI KIỂM TRA LẠI -->
+    <record id="view_gs25_date_check_recheck_report_list" model="ir.ui.view">
+        <field name="name">gs25.date.check.recheck.report.list</field>
+        <field name="model">stock.lot</field>
+        <field name="priority">90</field>
+        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="arch" type="xml">
+            <list string="Theo dõi kiểm tra lại"
+                  create="false" edit="false" delete="false" duplicate="false"
+                  default_order="gs25_next_check_date asc, id asc"
+                  decoration-danger="gs25_monitor_overdue">
+                <field name="product_id" options="{'no_open': True}"/>
+                <field name="name" string="Số lô"/>
+                <field name="gs25_nvt_quantity" string="Tồn NVT"/>
+                <field name="gs25_monitor_quantity"/>
+                <field name="gs25_next_check_date"/>
+                <field name="gs25_monitor_overdue" widget="boolean"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_gs25_date_check_recheck_report_search" model="ir.ui.view">
+        <field name="name">gs25.date.check.recheck.report.search</field>
+        <field name="model">stock.lot</field>
+        <field name="priority">90</field>
+        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="arch" type="xml">
+            <search string="Theo dõi kiểm tra lại">
+                <field name="product_id"/>
+                <field name="name" string="Số lô"/>
+                <filter name="due_today" string="Đến hạn hôm nay"
+                        domain="[('gs25_monitor_due_today', '=', True)]"/>
+                <filter name="overdue" string="Quá hạn"
+                        domain="[('gs25_monitor_overdue', '=', True)]"/>
+            </search>
+        </field>
+    </record>
+
+    <!-- 4. ĐIỂM MỞ BÁO CÁO KIỂM TRA QUYỀN TRÊN MÁY CHỦ -->
+    <record id="action_gs25_date_check_expiry_report" model="ir.actions.server">
+        <field name="name">Tình trạng hạn sử dụng</field>
+        <field name="path">gs25-date-check-expiry</field>
+        <field name="model_id" ref="stock.model_stock_lot"/>
+        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+model.check_access("read")
+env["stock.quant"].check_access("read")
+action = {
+    "type": "ir.actions.act_window",
+    "name": "Tình trạng hạn sử dụng",
+    "res_model": "stock.lot",
+    "views": [(env.ref("gs25_date_check.view_gs25_date_check_expiry_report_list").id, "list")],
+    "search_view_id": (env.ref("gs25_date_check.view_gs25_date_check_expiry_report_search").id, False),
+    "domain": [("gs25_nvt_quantity", ">", 0)],
+}
+        ]]></field>
+    </record>
+
+    <record id="action_gs25_date_check_results_report" model="ir.actions.server">
+        <field name="name">Kết quả xử lý hàng hóa</field>
+        <field name="path">gs25-date-check-results</field>
+        <field name="model_id" ref="model_gs25_date_check_record"/>
+        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+model.check_access("read")
+action = {
+    "type": "ir.actions.act_window",
+    "name": "Kết quả xử lý hàng hóa",
+    "res_model": "gs25.date.check.record",
+    "views": [
+        (env.ref("gs25_date_check.view_gs25_date_check_results_report_list").id, "list"),
+        (env.ref("gs25_date_check.view_gs25_date_check_results_report_pivot").id, "pivot"),
+        (env.ref("gs25_date_check.view_gs25_date_check_results_report_graph").id, "graph"),
+    ],
+    "search_view_id": (env.ref("gs25_date_check.view_gs25_date_check_results_report_search").id, False),
+    "domain": [("state", "in", ["approved", "done"])],
+    "context": {"search_default_done": 1},
+}
+        ]]></field>
+    </record>
+
+    <record id="action_gs25_date_check_recheck_report" model="ir.actions.server">
+        <field name="name">Theo dõi kiểm tra lại</field>
+        <field name="path">gs25-date-check-recheck</field>
+        <field name="model_id" ref="stock.model_stock_lot"/>
+        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+model.check_access("read")
+env["stock.quant"].check_access("read")
+action = {
+    "type": "ir.actions.act_window",
+    "name": "Theo dõi kiểm tra lại",
+    "res_model": "stock.lot",
+    "views": [(env.ref("gs25_date_check.view_gs25_date_check_recheck_report_list").id, "list")],
+    "search_view_id": (env.ref("gs25_date_check.view_gs25_date_check_recheck_report_search").id, False),
+    "domain": [
+        ("gs25_handling_status", "=", "monitor"),
+        ("gs25_next_check_date", "!=", False),
+        ("gs25_nvt_quantity", ">", 0),
+    ],
+}
+        ]]></field>
+    </record>
+
+    <!-- 5. MENU BÁO CÁO -->
+    <menuitem
+        id="menu_gs25_date_check_reporting"
+        name="Báo cáo"
+        parent="menu_gs25_date_check_root"
+        groups="gs25_date_check.group_gs25_date_check_manager"
+        sequence="80"
+    />
+
+    <menuitem
+        id="menu_gs25_date_check_expiry_report"
+        name="Tình trạng hạn sử dụng"
+        parent="menu_gs25_date_check_reporting"
+        action="action_gs25_date_check_expiry_report"
+        groups="gs25_date_check.group_gs25_date_check_manager"
+        sequence="10"
+    />
+
+    <menuitem
+        id="menu_gs25_date_check_results_report"
+        name="Kết quả xử lý hàng hóa"
+        parent="menu_gs25_date_check_reporting"
+        action="action_gs25_date_check_results_report"
+        groups="gs25_date_check.group_gs25_date_check_manager"
+        sequence="20"
+    />
+
+    <menuitem
+        id="menu_gs25_date_check_recheck_report"
+        name="Theo dõi kiểm tra lại"
+        parent="menu_gs25_date_check_reporting"
+        action="action_gs25_date_check_recheck_report"
+        groups="gs25_date_check.group_gs25_date_check_manager"
+        sequence="30"
+    />
+
+</odoo>

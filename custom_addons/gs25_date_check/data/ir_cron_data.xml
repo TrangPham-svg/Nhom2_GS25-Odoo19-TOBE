@@ -10,5 +10,15 @@
             <field name="user_id" ref="base.user_root"/>
             <field name="active" eval="True"/>
         </record>
+        <record id="ir_cron_gs25_expiry_warning" model="ir.cron">
+            <field name="name">GS25 - Cảnh báo cận hạn và hết hạn</field>
+            <field name="model_id" ref="stock.model_stock_lot"/>
+            <field name="state">code</field>
+            <field name="code">model._gs25_cron_expiry_warning()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">hours</field>
+            <field name="user_id" ref="base.user_root"/>
+            <field name="active" eval="True"/>
+        </record>
     </data>
 </odoo>

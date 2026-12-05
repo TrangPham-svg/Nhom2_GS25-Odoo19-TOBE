@@ -1,6 +1,6 @@
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
-from odoo.tools.float_utils import float_compare
+from odoo.tools.float_utils import float_compare, float_round
 from math import isfinite, isclose
 from markupsafe import Markup
 from odoo.tools import format_datetime
@@ -10,6 +10,7 @@ class GS25DateCheckRecord(models.Model):
     _name = "gs25.date.check.record"
     _inherit = ["mail.thread"]
     _mail_post_access = "write"
+    _check_company_auto = True
     _description = "Phiếu kiểm tra hạn sử dụng GS25"
     _order = "check_date desc, id desc"
 
@@ -21,17 +22,25 @@ class GS25DateCheckRecord(models.Model):
     # 1. THÔNG TIN PHIẾU KIỂM TRA
     name = fields.Char(
         string="Mã phiếu",
-        default="Phiếu mới",
-        required=True,
         readonly=True,
         copy=False,
     )
+
+    @api.depends("name")
+    def _compute_display_name(self):
+        for record in self:
+            record_id = record._origin.id
+            label = f"Phiếu chưa cấp mã #{record_id}" if record_id else "Phiếu chưa cấp mã"
+            record.display_name = record.name or label
+
+    company_id = fields.Many2one("res.company", readonly=True, index=True, string="Công ty")
 
     lot_id = fields.Many2one(
         "stock.lot",
         string="Số lô",
         required=True,
         ondelete="restrict",
+        check_company=True,
     )
 
     product_id = fields.Many2one(
@@ -105,6 +114,12 @@ class GS25DateCheckRecord(models.Model):
         copy=False,
     )
 
+    has_been_submitted = fields.Boolean(
+        string="Đã từng gửi xác nhận",
+        readonly=True,
+        copy=False,
+    )
+
     note = fields.Text(
         string="Ghi chú",
         copy=False,
@@ -138,17 +153,21 @@ class GS25DateCheckRecord(models.Model):
     processed_quantity = fields.Float(readonly=True, copy=False, string="Số lượng xử lý")
     processing_note = fields.Text(readonly=True, copy=False, string="Ghi chú xử lý")
     next_check_date = fields.Datetime(readonly=True, copy=False, string="Kiểm tra lại lúc")
-    scrap_ids = fields.Many2many("stock.scrap", "gs25_date_check_scrap_rel", "record_id", "scrap_id", readonly=True, copy=False, string="Phiếu Scrap")
+    scrap_ids = fields.Many2many("stock.scrap", "gs25_date_check_scrap_rel", "record_id", "scrap_id",
+                                readonly=True, copy=False, groups="stock.group_stock_user", string="Phiếu Scrap")
 
     def _gs25_protected_fields(self):
         return {"cancel_reason", "cancelled_by_id", "cancelled_date",
                 "processed_by_id", "processed_date", "processed_quantity",
-                "processing_note", "next_check_date", "scrap_ids", "create_uid"}
+                "processing_note", "next_check_date", "scrap_ids", "create_uid",
+                "has_been_submitted", "company_id"}
 
     can_edit_draft = fields.Boolean(compute="_compute_draft_permissions")
     can_delete_draft = fields.Boolean(compute="_compute_draft_permissions")
+    can_cancel = fields.Boolean(compute="_compute_cancel_permission")
 
-    @api.depends("state", "create_uid", "returned_date")
+    @api.depends("state", "create_uid", "has_been_submitted", "returned_date",
+                 "returned_by_id", "processed_date", "scrap_ids")
     @api.depends_context("uid")
     def _compute_draft_permissions(self):
         is_manager = self.env.user.has_group(
@@ -160,7 +179,20 @@ class GS25DateCheckRecord(models.Model):
             record.can_delete_draft = bool(
                 record._origin.id and record.state == "draft"
                 and (is_owner or is_manager)
-                and not record.returned_date
+                and not record._gs25_has_submission_history()
+                and record._origin.has_access("unlink")
+            )
+
+    @api.depends("state", "create_uid", "has_been_submitted", "returned_date",
+                 "returned_by_id", "processed_date", "scrap_ids")
+    @api.depends_context("uid")
+    def _compute_cancel_permission(self):
+        for record in self:
+            record.can_cancel = bool(
+                record._origin.id
+                and (record.state != "draft" or record._gs25_has_submission_history())
+                and record._gs25_can_cancel()
+                and record._origin.has_access("write")
             )
 
     # 4. KIỂM TRA DỮ LIỆU
@@ -178,7 +210,7 @@ class GS25DateCheckRecord(models.Model):
         for vals in vals_list:
             for key in self._gs25_protected_fields():
                 vals.pop(key, None)
-                if key != "create_uid":
+                if key not in ("create_uid", "scrap_ids", "company_id"):
                     vals[key] = False
             if vals.get("state", "draft") != "draft":
                 raise AccessError(
@@ -186,11 +218,8 @@ class GS25DateCheckRecord(models.Model):
                 )
 
             vals["state"] = "draft"
-            vals["name"] = self.env.ref(
-                "gs25_date_check.seq_gs25_date_check_record"
-            ).sudo().next_by_id()
-            if not vals["name"]:
-                raise ValidationError("Không thể sinh mã phiếu kiểm tra.")
+            vals["name"] = False
+            vals["company_id"] = self.env.company.id
 
             # Không cho tự tạo thông tin phản hồi quản lý
             vals["return_reason"] = False
@@ -199,7 +228,17 @@ class GS25DateCheckRecord(models.Model):
 
         clean_context = dict(self.env.context)
         clean_context.pop("default_create_uid", None)
-        return super(GS25DateCheckRecord, self.with_context(clean_context)).create(vals_list)
+        clean_context.pop("default_scrap_ids", None)
+        records = super(GS25DateCheckRecord, self.with_context(clean_context)).create(vals_list)
+        records._gs25_check_sale_lots()
+        return records
+
+    def _gs25_check_sale_lots(self):
+        for record in self:
+            lot = record.lot_id.with_company(record.company_id)
+            lot.check_access("read")
+            if lot.gs25_nvt_quantity <= 0:
+                raise ValidationError("Chỉ được lập phiếu cho lô còn tồn tại vị trí tồn bán GS25.")
 
     # 6. KIỂM TRA TÍNH HỢP LỆ CỦA KẾT QUẢ
     def _check_inspection_result(self):
@@ -274,22 +313,24 @@ class GS25DateCheckRecord(models.Model):
             if record.create_uid.id != self.env.uid:
                 raise AccessError("Chỉ người tạo phiếu mới được gửi quản lý.")
 
+            if not record.name and record._gs25_has_submission_history():
+                raise ValidationError("Phiếu đã từng gửi xác nhận nhưng thiếu mã phiếu.")
+
             # Kiểm tra kết quả và đề xuất xử lý
             record._check_inspection_result()
 
             # Kiểm tra tồn kho thực tế của lô tại NVT
-            nvt_location = (
-                record.lot_id._get_gs25_nvt_location()
-            )
+            lot = record.lot_id.with_company(record.company_id)
+            nvt_location = lot._get_gs25_nvt_location()
 
             if not nvt_location:
                 raise ValidationError(
-                    "Không tìm thấy vị trí kho NVT/Tồn kho. "
+                    "Không tìm thấy vị trí tồn bán của kho cửa hàng GS25. "
                     "Vui lòng kiểm tra cấu hình kho."
                 )
 
             available_quantity = (
-                record.lot_id.gs25_nvt_quantity
+                lot.gs25_nvt_quantity
             )
 
             rounding = (
@@ -397,6 +438,18 @@ class GS25DateCheckRecord(models.Model):
                 "Trạng thái chuyển đổi không hợp lệ."
             )
 
+        if new_state == "waiting":
+            for record in self:
+                vals = {"state": new_state, "has_been_submitted": True}
+                if not record.name:
+                    vals["name"] = self.env.ref(
+                        "gs25_date_check.seq_gs25_date_check_record"
+                    ).sudo().next_by_id()
+                    if not vals["name"]:
+                        raise ValidationError("Không thể sinh mã phiếu kiểm tra.")
+                super(GS25DateCheckRecord, record).write(vals)
+            return True
+
         return super(GS25DateCheckRecord, self).write({
             "state": new_state,
         })
@@ -466,9 +519,27 @@ class GS25DateCheckRecord(models.Model):
                         "không được chỉnh sửa nội dung."
                     )
 
-        return super().write(vals)
+        result = super().write(vals)
+        if "lot_id" in vals:
+            self._gs25_check_sale_lots()
+        return result
 
     # 12. XÓA PHIẾU NHÁP
+    def _gs25_has_submission_history(self):
+        self.ensure_one()
+        # Phiếu cũ đã trả bổ sung giữ thông tin trả lại từ luồng trước.
+        return bool(
+            self.has_been_submitted or self.returned_date or self.returned_by_id
+            or self.processed_date or self._gs25_has_scrap()
+        )
+
+    def _gs25_has_scrap(self):
+        self.ensure_one()
+        if not self._origin.id:
+            return False
+        self._origin.check_access("read")
+        return bool(self._origin.sudo().scrap_ids)
+
     def action_delete_draft(self):
         self.ensure_one()
         self.unlink()
@@ -486,8 +557,8 @@ class GS25DateCheckRecord(models.Model):
                 raise AccessError("Chỉ được xóa phiếu ở trạng thái Nháp.")
             if record.create_uid.id != self.env.uid and not is_manager:
                 raise AccessError("Bạn chỉ được xóa phiếu do chính mình tạo.")
-            if record.returned_date:
-                raise AccessError("Không được xóa phiếu đã được quản lý trả lại.")
+            if record._gs25_has_submission_history():
+                raise AccessError("Không được xóa phiếu đã từng gửi xác nhận.")
         return super().unlink()
 
     # 13. KIỂM SOÁT QUẢN LÝ VÀ KHÓA PHIẾU KHI XỬ LÝ
@@ -502,19 +573,33 @@ class GS25DateCheckRecord(models.Model):
         self.check_access("write")
 
     def action_open_cancel_wizard(self):
-        self._gs25_lock_for_manager()
-        self._gs25_check_cancel_state()
+        self._gs25_lock_for_cancel()
         return {"type": "ir.actions.act_window", "name": "Hủy phiếu",
                 "res_model": "gs25.date.check.cancel.wizard", "view_mode": "form",
                 "target": "new", "context": {"default_record_id": self.id}}
 
-    def _gs25_check_cancel_state(self):
-        if not (self.state == "waiting" or (self.state == "draft" and self.returned_date)):
-            raise ValidationError("Chỉ hủy phiếu đang chờ hoặc đã trả lại.")
+    def _gs25_can_cancel(self):
+        self.ensure_one()
+        if self.state == "done" or self.processed_date or self._gs25_has_scrap():
+            return False
+
+        if self.env.user.has_group("gs25_date_check.group_gs25_date_check_manager"):
+            if self.state in ("waiting", "approved") or (self.state == "draft" and self.returned_date):
+                return True
+
+        return (
+            self.state == "draft" and self.create_uid.id == self.env.uid
+            and self.env.user.has_group("gs25_date_check.group_gs25_date_check_user")
+        )
+
+    def _gs25_lock_for_cancel(self):
+        self.ensure_one()
+        self._gs25_lock_records()
+        if not self._gs25_can_cancel():
+            raise ValidationError("Bạn không thể hủy phiếu này ở trạng thái hiện tại.")
 
     def _gs25_cancel(self, reason):
-        self._gs25_lock_for_manager()
-        self._gs25_check_cancel_state()
+        self._gs25_lock_for_cancel()
         if not (reason or "").strip():
             raise ValidationError("Vui lòng nhập lý do hủy.")
         return super(GS25DateCheckRecord, self).write({
@@ -533,8 +618,9 @@ class GS25DateCheckRecord(models.Model):
     # 14. THỰC HIỆN PHƯƠNG ÁN ĐÃ DUYỆT
     def _gs25_process(self, note=False, next_check_date=False):
         self._gs25_lock_for_manager()
-        if self.state != "approved" or self.processed_date or self.scrap_ids:
+        if self.state != "approved" or self.processed_date or self._gs25_has_scrap():
             raise ValidationError("Phiếu không còn ở trạng thái có thể xử lý.")
+        self = self.with_company(self.company_id)
         self._check_inspection_result()
         lot = self.lot_id
         qty = self.checked_quantity
@@ -561,8 +647,8 @@ class GS25DateCheckRecord(models.Model):
         quants = lot._get_gs25_nvt_quants()
         quants.invalidate_recordset()
         self._check_inspection_result()
-        if float_compare(qty, sum(quants.mapped("quantity")), precision_rounding=rounding) > 0:
-            raise ValidationError("Số lượng xử lý vượt tồn kho hiện tại.")
+        if self.proposed_action != "remove":
+            self._gs25_check_on_hand_quantity(quants, qty, rounding)
         if float_compare(qty, 0, precision_rounding=rounding) <= 0:
             raise ValidationError("Số lượng xử lý không hợp lệ.")
         lot_vals = {"gs25_priority_quantity": 0, "gs25_monitor_quantity": 0,
@@ -587,12 +673,14 @@ class GS25DateCheckRecord(models.Model):
         else:
             raise ValidationError("Phương án xử lý không hợp lệ.")
         lot._gs25_update_handling(lot_vals)
-        result = super(GS25DateCheckRecord, self).write({
+        values = {
             "state": "done", "processed_by_id": self.env.uid,
             "processed_date": now, "processed_quantity": qty,
             "processing_note": note, "next_check_date": next_check_date if self.proposed_action == "monitor" else False,
-            "scrap_ids": [(6, 0, scraps.ids)],
-        })
+        }
+        if scraps:
+            values["scrap_ids"] = [(6, 0, scraps.ids)]
+        result = super(GS25DateCheckRecord, self).write(values)
 
         self._gs25_notify_handling_result()
         return result
@@ -634,6 +722,9 @@ class GS25DateCheckRecord(models.Model):
 
     def _gs25_notify_monitor_reminder(self):
         self.ensure_one()
+        if not self.company_id:
+            return False
+        self = self.with_company(self.company_id)
         lot = self.lot_id
         if (
             self.state != "done"
@@ -679,10 +770,32 @@ class GS25DateCheckRecord(models.Model):
             )
         return bool(users)
 
-    def _gs25_create_scraps(self, quants, qty, rounding):
+    def _gs25_check_on_hand_quantity(self, quants, qty, rounding):
+        if float_compare(qty, sum(quants.mapped("quantity")), precision_rounding=rounding) > 0:
+            raise ValidationError("Số lượng xử lý vượt tồn kho hiện tại.")
+
+    def _gs25_get_scrap_plan(self, quants, rounding, qty=None):
         # Chỉ xử lý tồn khả dụng, không lấy hàng đã giữ chỗ.
         # Tạm giới hạn hàng không thuộc chủ sở hữu khác và không đóng kiện.
-        from odoo.tools.float_utils import float_round
+        plan = []
+        remaining = qty
+        for quant in quants.sorted("id"):
+            if quant.owner_id or quant.package_id:
+                continue
+            available = max(0, quant.quantity - quant.reserved_quantity)
+            if remaining is not None:
+                available = min(remaining, available)
+            take = float_round(available, precision_rounding=rounding, rounding_method="DOWN")
+            if float_compare(take, 0, precision_rounding=rounding) <= 0:
+                continue
+            plan.append((quant.location_id.id, take))
+            if remaining is not None:
+                remaining -= take
+                if float_compare(remaining, 0, precision_rounding=rounding) <= 0:
+                    break
+        return plan
+
+    def _gs25_create_scraps(self, quants, qty, rounding):
         Scrap = self.env["stock.scrap"]
         Scrap.check_access("create")
         if not self.env.user.has_group("stock.group_stock_user"):
@@ -698,22 +811,12 @@ class GS25DateCheckRecord(models.Model):
             quants.invalidate_recordset()
         quants = self.lot_id._get_gs25_nvt_quants()
         quants.invalidate_recordset()
-        plan = []
-        remaining = qty
-        for quant in quants.sorted("id"):
-            if quant.owner_id or quant.package_id:
-                continue
-            available = max(0, quant.quantity - quant.reserved_quantity)
-            take = float_round(min(remaining, available), precision_rounding=rounding, rounding_method="DOWN")
-            if float_compare(take, 0, precision_rounding=rounding) <= 0:
-                continue
-            plan.append((quant.location_id.id, take))
-            remaining -= take
-            if float_compare(remaining, 0, precision_rounding=rounding) <= 0:
-                break
-        if float_compare(remaining, 0, precision_rounding=rounding) > 0:
+        self._gs25_check_on_hand_quantity(quants, qty, rounding)
+        plan = self._gs25_get_scrap_plan(quants, rounding, qty)
+        planned_qty = sum(quantity for _, quantity in plan)
+        if float_compare(planned_qty, qty, precision_rounding=rounding) < 0:
             raise ValidationError("Không đủ tồn khả dụng không đóng kiện để loại bỏ.")
-        if not isclose(sum(quantity for _, quantity in plan), qty, rel_tol=0, abs_tol=rounding * 1e-7):
+        if not isclose(planned_qty, qty, rel_tol=0, abs_tol=rounding * 1e-7):
             raise ValidationError("Tổng số lượng loại bỏ không khớp với phiếu kiểm tra.")
         scraps = Scrap
         for location_id, quantity in plan:

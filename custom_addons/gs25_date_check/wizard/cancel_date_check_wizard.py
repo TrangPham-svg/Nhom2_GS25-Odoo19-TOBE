@@ -1,6 +1,6 @@
 
 from odoo import fields, models
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import ValidationError
 
 
 class GS25DateCheckCancelWizard(models.TransientModel):
@@ -42,30 +42,15 @@ class GS25DateCheckCancelWizard(models.TransientModel):
     def action_confirm_cancel(self):
         self.ensure_one()
 
-        manager_group = (
-            "gs25_date_check.group_gs25_date_check_manager"
-        )
-
-        if not self.env.user.has_group(manager_group):
-            raise AccessError(
-                "Chỉ quản lý GS25 Date Check "
-                "mới được hủy phiếu kiểm tra."
-            )
+        self.check_access("read")
 
         if not self.record_id.exists():
             raise ValidationError(
                 "Không tìm thấy phiếu kiểm tra."
             )
 
-        reason = (self.cancel_reason or "").strip()
-
-        if not reason:
-            raise ValidationError(
-                "Vui lòng nhập lý do hủy phiếu."
-            )
-
         # Gọi phương thức xử lý trong model chính
-        self.record_id._gs25_cancel(reason)
+        self.record_id._gs25_cancel(self.cancel_reason)
 
         return {
             "type": "ir.actions.act_window_close",

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="gs25_replenishment.ProposalLinesList" t-inherit="web.ListRenderer" t-inherit-mode="primary">
+        <xpath expr="//th[hasclass('o_list_record_selector')]/CheckBox" position="attributes">
+            <attribute name="indeterminate">partiallySelected</attribute>
+        </xpath>
+    </t>
+    <t t-name="gs25_replenishment.ProposalLinesRows" t-inherit="web.ListRenderer.Rows" t-inherit-mode="primary">
+        <xpath expr="//t[@t-foreach='list.records']" position="attributes">
+            <attribute name="t-foreach">this.visibleRecords</attribute>
+        </xpath>
+    </t>
+    <t t-name="gs25_replenishment.ProposalLinesRow" t-inherit="web.ListRenderer.RecordRow" t-inherit-mode="primary">
+        <xpath expr="//td[hasclass('o_list_record_selector')]/CheckBox" position="attributes">
+            <attribute name="value">isSelected(record)</attribute>
+        </xpath>
+    </t>
+    <t t-name="gs25_replenishment.ProposalLinesField" t-inherit="web.X2ManyField" t-inherit-mode="primary">
+        <xpath expr="//div[@t-att-class='className']" position="attributes">
+            <attribute name="t-att-class">className + ' gs25_proposal_lines'</attribute>
+        </xpath>
+        <xpath expr="//div[hasclass('o_x2m_control_panel')]" position="before">
+            <div class="gs25_proposal_toolbar" role="group" aria-label="Tìm và chọn sản phẩm">
+                <input type="search" class="form-control" aria-label="Tìm sản phẩm trong phiếu"
+                       placeholder="Tìm theo tên, mã nội bộ hoặc mã vạch" t-att-value="filter.search" t-on-input="onSearch"/>
+                <t t-if="canRemove">
+                    <span class="text-muted gs25_proposal_selection" aria-live="polite">
+                        Đã chọn <t t-esc="selectedIds.length"/>/<t t-esc="list.count"/> dòng · Hiển thị <t t-esc="visibleLines.length"/> dòng
+                    </span>
+                    <div class="gs25_proposal_actions">
+                        <button type="button" class="btn btn-outline-secondary"
+                                t-on-click.stop.prevent="selectWholeProposal">Chọn toàn bộ phiếu</button>
+                        <button type="button" class="btn btn-outline-danger" t-att-disabled="!selectedIds.length"
+                                t-on-click.stop.prevent="removeSelected">Xóa dòng đã chọn</button>
+                    </div>
+                </t>
+            </div>
+        </xpath>
+    </t>
+</templates>

@@ -1,0 +1,25 @@
+<odoo>
+    <record id="view_receiving_stock_validate" model="ir.ui.view">
+        <field name="name">gs25.receiving.stock.operation.form</field>
+        <field name="model">gs25.receiving.stock.operation</field>
+        <field name="arch" type="xml">
+            <form string="Xem trước ghi nhận tồn" create="false" edit="false">
+                <group>
+                    <field name="picking_id"/>
+                    <field name="count_revision"/>
+                    <field name="quality_revision"/>
+                </group>
+                <field name="intake_kind" invisible="1"/>
+                <div class="table-responsive">
+                    <field name="allocation_table" nolabel="1"/>
+                </div>
+                <footer>
+                    <button name="action_confirm" type="object" string="Ghi nhận nhập kho" class="btn-primary" invisible="intake_kind != 'store'"/>
+                    <button name="action_confirm" type="object" string="Ghi nhận nhập và cách ly" class="btn-primary" invisible="intake_kind != 'both'"/>
+                    <button name="action_confirm" type="object" string="Ghi nhận cách ly" class="btn-primary" invisible="intake_kind != 'quarantine'"/>
+                    <button string="Đóng" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

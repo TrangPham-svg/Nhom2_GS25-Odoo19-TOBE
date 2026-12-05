@@ -1,0 +1,16 @@
+.gs25_shelf_need {
+    td.o_data_cell[name="product_id"],
+    td.o_data_cell[name="storage_id"],
+    td.o_data_cell[name="shelf_id"],
+    td.o_data_cell[name="shelf_need_result"],
+    th .o_column_title {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    td.o_data_cell[name="product_id"],
+    td.o_data_cell[name="storage_id"],
+    td.o_data_cell[name="shelf_id"] {
+        min-width: 8rem;
+    }
+}

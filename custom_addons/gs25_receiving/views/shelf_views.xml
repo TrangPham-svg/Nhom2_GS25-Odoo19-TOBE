@@ -1,0 +1,277 @@
+<odoo>
+    <record id="view_shelf_layout_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.shelf.layout.list</field>
+        <field name="model">gs25.receiving.shelf.layout</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" delete="false">
+                <field name="company_id"/>
+                <field name="warehouse_id" options="{'no_create': True}"/>
+                <field name="storage_id" options="{'no_create': True}"/>
+                <field name="shelf_id" options="{'no_create': True}"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_shelf_layout" model="ir.actions.act_window">
+        <field name="name">Vị trí lưu trữ và kệ</field>
+        <field name="res_model">gs25.receiving.shelf.layout</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_shelf_layout_list"/>
+        <field name="context">{'active_test': False}</field>
+    </record>
+    <record id="view_shelf_rule_config" model="ir.ui.view">
+        <field name="name">gs25.receiving.shelf.rule.config.list</field>
+        <field name="model">gs25.receiving.shelf.rule</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" delete="false">
+                <field name="layout_id" options="{'no_create': True}"/>
+                <field name="product_id" domain="[('is_storable', '=', True)]" options="{'no_create': True}"/>
+                <field name="uom_id" options="{'no_create': True}"/>
+                <field name="minimum_qty"/>
+                <field name="target_qty"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_shelf_config" model="ir.actions.act_window">
+        <field name="name">Định mức bổ sung lên kệ</field>
+        <field name="res_model">gs25.receiving.shelf.rule</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_shelf_rule_config"/>
+        <field name="context">{'active_test': False}</field>
+    </record>
+
+    <record id="view_shelf_need_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.shelf.rule.need.list</field>
+        <field name="model">gs25.receiving.shelf.rule</field>
+        <field name="arch" type="xml">
+            <list create="false" edit="false" delete="false" js_class="gs25_shelf_need_list" class="gs25_shelf_need">
+                <field name="product_id"/>
+                <field name="product_categ_id" optional="hide"/>
+                <field name="storage_id"/>
+                <field name="shelf_id"/>
+                <field name="uom_id"/>
+                <field name="on_shelf_qty"/>
+                <field name="inbound_qty"/>
+                <field name="outbound_qty" optional="hide"/>
+                <field name="effective_qty" optional="hide"/>
+                <field name="minimum_qty"/>
+                <field name="target_qty"/>
+                <field name="need_qty"/>
+                <field name="available_qty"/>
+                <field name="transfer_qty"/>
+                <field name="remaining_qty" optional="show"/>
+                <field name="shelf_need_result" widget="badge" decoration-muted="shelf_need_result == 'none'"
+                       decoration-success="shelf_need_result == 'full'" decoration-warning="shelf_need_result == 'partial'"
+                       decoration-danger="shelf_need_result == 'shortage'"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_shelf_need_business_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.shelf.rule.need.business.list</field>
+        <field name="model">gs25.receiving.shelf.rule</field>
+        <field name="inherit_id" ref="view_shelf_need_list"/>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <field name="product_id" position="after">
+                <field name="can_create_shelf" column_invisible="True"/>
+                <button name="action_gs25_preview_shelf" type="object" string="Lập phiếu bổ sung lên kệ"
+                        class="btn-primary" groups="gs25_receiving.group_receiving_user" invisible="not can_create_shelf"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_shelf_need_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.shelf.rule.need.search</field>
+        <field name="model">gs25.receiving.shelf.rule</field>
+        <field name="arch" type="xml">
+            <search string="Nhu cầu bổ sung lên kệ">
+                <field name="product_id"
+                       filter_domain="['|', ('product_id.name', 'ilike', self), ('product_id.default_code', 'ilike', self)]"/>
+                <field name="product_categ_id"/>
+                <filter name="shelf_need" string="Cần bổ sung lên kệ" domain="[('need_qty', '&gt;', 0)]"/>
+                <separator/>
+                <filter name="shelf_transfer" string="Có thể điều chuyển" domain="[('transfer_qty', '&gt;', 0)]"/>
+                <separator/>
+                <filter name="shelf_shortage" string="Thiếu hàng lưu trữ" domain="[('remaining_qty', '&gt;', 0)]"/>
+                <separator/>
+                <filter name="shelf_inbound" string="Đang bổ sung lên kệ" domain="[('inbound_qty', '&gt;', 0)]"/>
+                <separator/>
+                <filter name="shelf_no_need" string="Không cần bổ sung" domain="[('need_qty', '=', 0)]"/>
+                <group>
+                    <filter name="group_product_categ_id" string="Danh mục sản phẩm"
+                            context="{'group_by': 'product_categ_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="view_shelf_need_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.shelf.rule.need.form</field>
+        <field name="model">gs25.receiving.shelf.rule</field>
+        <field name="arch" type="xml">
+            <form create="false" edit="false" delete="false">
+                <header>
+                    <field name="can_create_shelf" invisible="1"/>
+                    <button name="action_gs25_preview_shelf" type="object" string="Lập phiếu bổ sung lên kệ" class="btn-primary"
+                            groups="gs25_receiving.group_receiving_user" invisible="not can_create_shelf"/>
+                </header>
+                <sheet>
+                    <h3><field name="product_id"/></h3>
+                    <group>
+                        <group string="Vị trí và định mức">
+                            <field name="storage_id"/>
+                            <field name="shelf_id"/>
+                            <field name="uom_id"/>
+                            <field name="minimum_qty"/>
+                            <field name="target_qty"/>
+                        </group>
+                        <group string="Đối chiếu tồn và nhu cầu">
+                            <field name="on_shelf_qty"/>
+                            <field name="inbound_qty"/>
+                            <field name="outbound_qty"/>
+                            <field name="effective_qty"/>
+                            <field name="need_qty"/>
+                            <field name="available_qty"/>
+                            <field name="transfer_qty"/>
+                            <field name="remaining_qty"/>
+                            <field name="shelf_need_result" widget="badge" decoration-muted="shelf_need_result == 'none'"
+                                   decoration-success="shelf_need_result == 'full'" decoration-warning="shelf_need_result == 'partial'"
+                                   decoration-danger="shelf_need_result == 'shortage'"/>
+                        </group>
+                    </group>
+                    <group><field name="lot_preview"/></group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_shelf_need_report_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.shelf.rule.need.report.form</field>
+        <field name="model">gs25.receiving.shelf.rule</field>
+        <field name="inherit_id" ref="view_shelf_need_form"/>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="replace"/>
+        </field>
+    </record>
+    <record id="action_shelf_need" model="ir.actions.act_window">
+        <field name="name">Nhu cầu bổ sung lên kệ</field>
+        <field name="res_model">gs25.receiving.shelf.rule</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_shelf_need_search"/>
+        <field name="domain">[('active', '=', True), ('layout_id.active', '=', True)]</field>
+    </record>
+    <record id="action_shelf_need_list" model="ir.actions.act_window.view">
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_shelf_need_business_list"/>
+        <field name="act_window_id" ref="action_shelf_need"/>
+    </record>
+    <record id="action_shelf_need_form" model="ir.actions.act_window.view">
+        <field name="sequence">2</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_shelf_need_form"/>
+        <field name="act_window_id" ref="action_shelf_need"/>
+    </record>
+
+    <record id="view_shelf_picking_list" model="ir.ui.view">
+        <field name="name">gs25.receiving.shelf.stock.picking.list</field>
+        <field name="model">stock.picking</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list create="false" edit="false" delete="false">
+                <field name="name"/>
+                <field name="gs25_shelf_product_id"/>
+                <field name="gs25_shelf_total"/>
+                <field name="gs25_shelf_uom_id"/>
+                <field name="location_id"/>
+                <field name="location_dest_id"/>
+                <field name="gs25_shelf_created_by"/>
+                <field name="state" widget="badge"/>
+                <field name="date_done"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_shelf_picking_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.shelf.stock.picking.form</field>
+        <field name="model">stock.picking</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form create="false" edit="false" delete="false" duplicate="false">
+                <header>
+                    <field name="gs25_shelf_rule_id" invisible="1"/>
+                    <button name="action_gs25_confirm_shelf" type="object" string="Xác nhận điều chuyển" class="btn-primary"
+                            groups="gs25_receiving.group_receiving_user" invisible="not gs25_shelf_rule_id or state in ('done','cancel')"/>
+                    <button name="action_gs25_cancel_shelf" type="object" string="Hủy phiếu"
+                            groups="gs25_receiving.group_receiving_user" invisible="not gs25_shelf_rule_id or state in ('done','cancel')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,waiting,confirmed,assigned,done"
+                           invisible="state == 'cancel'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="cancel" invisible="state != 'cancel'"/>
+                </header>
+                <sheet>
+                    <h1><field name="name"/></h1>
+                    <group>
+                        <group>
+                            <field name="gs25_shelf_product_id"/>
+                            <field name="gs25_shelf_total"/>
+                            <field name="gs25_shelf_uom_id"/>
+                            <field name="location_id"/>
+                            <field name="location_dest_id"/>
+                        </group>
+                        <group>
+                            <field name="gs25_shelf_created_by"/>
+                            <field name="create_date" string="Thời điểm lập phiếu"/>
+                            <field name="date_done" string="Thời điểm hoàn tất" invisible="not date_done"/>
+                            <field name="gs25_shelf_source_receipt_id" invisible="not gs25_shelf_source_receipt_id"/>
+                        </group>
+                    </group>
+                    <group><field name="gs25_shelf_lots"/></group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_shelf_picking" model="ir.actions.act_window">
+        <field name="name">Phiếu bổ sung lên kệ</field>
+        <field name="res_model">stock.picking</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('gs25_shelf_rule_id', '!=', False)]</field>
+    </record>
+    <record id="action_shelf_picking_list" model="ir.actions.act_window.view">
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_shelf_picking_list"/>
+        <field name="act_window_id" ref="action_shelf_picking"/>
+    </record>
+    <record id="action_shelf_picking_form" model="ir.actions.act_window.view">
+        <field name="sequence">2</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_shelf_picking_form"/>
+        <field name="act_window_id" ref="action_shelf_picking"/>
+    </record>
+
+    <record id="view_receiving_shelf_link" model="ir.ui.view">
+        <field name="name">gs25.receiving.picking.shelf.link</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="view_receiving_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <field name="gs25_can_shelf_from_receipt" invisible="1"/>
+                <button name="action_gs25_need_after_storage" type="object" string="Kiểm tra nhu cầu lên kệ"
+                        groups="gs25_receiving.group_receiving_user" invisible="not gs25_can_shelf_from_receipt"
+                        class="oe_stat_button" icon="fa-th-list"/>
+            </xpath>
+            <xpath expr="//field[@name='gs25_inventory_destination']" position="after">
+                <field name="gs25_store_location_id" invisible="not gs25_store_location_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <menuitem id="menu_shelf_need" parent="menu_receiving_business" action="action_shelf_need" sequence="35"
+              groups="gs25_receiving.group_receiving_user"/>
+    <menuitem id="menu_shelf_picking" parent="menu_receiving_business" action="action_shelf_picking" sequence="36"
+              groups="gs25_receiving.group_receiving_user"/>
+    <menuitem id="menu_shelf_layout" parent="menu_receiving_config" action="action_shelf_layout" sequence="35"
+              groups="gs25_receiving.group_receiving_manager"/>
+    <menuitem id="menu_shelf_config" parent="menu_receiving_config" action="action_shelf_config" sequence="36"
+              groups="gs25_receiving.group_receiving_manager"/>
+</odoo>

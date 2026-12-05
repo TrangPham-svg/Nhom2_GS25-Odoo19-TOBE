@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="cron_receiving_sla" model="ir.cron">
+        <field name="name">GS25 Nhập kho - Kiểm tra hạn xử lý ngoại lệ</field>
+        <field name="model_id" ref="model_gs25_receiving_reminder"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_gs25_sla()</field>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="interval_number">1</field>
+        <field name="interval_type">hours</field>
+        <field name="active" eval="False"/>
+    </record>
+    <record id="cron_receiving_quarantine" model="ir.cron">
+        <field name="name">GS25 Nhập kho - Nhắc tồn cách ly</field>
+        <field name="model_id" ref="model_gs25_receiving_reminder"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_gs25_quarantine()</field>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active" eval="False"/>
+    </record>
+    <record id="cron_receiving_shelf" model="ir.cron">
+        <field name="name">GS25 Nhập kho - Kiểm tra nhu cầu kệ</field>
+        <field name="model_id" ref="model_gs25_receiving_reminder"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_gs25_shelf()</field>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="interval_number">1</field>
+        <field name="interval_type">hours</field>
+        <field name="active" eval="False"/>
+    </record>
+</odoo>

@@ -1,0 +1,25 @@
+<odoo>
+    <record id="view_gs25_replenishment_lifecycle_wizard_form" model="ir.ui.view">
+        <field name="name">gs25.replenishment.lifecycle.wizard.form</field>
+        <field name="model">gs25.replenishment.lifecycle.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Xử lý phiếu đề xuất">
+                <group>
+                    <field name="proposal_id" options="{'no_open': True}"/>
+                    <field name="suggested_qty_summary" readonly="1"/>
+                    <field name="operation"/>
+                    <field name="reason" placeholder="Nhập lý do..."/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object"
+                            string="Xác nhận trả bổ sung" class="btn-primary"
+                            invisible="operation != 'return'"/>
+                    <button name="action_confirm" type="object"
+                            string="Xác nhận hủy phiếu" class="btn-danger"
+                            invisible="operation != 'cancel'"/>
+                    <button string="Đóng" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
