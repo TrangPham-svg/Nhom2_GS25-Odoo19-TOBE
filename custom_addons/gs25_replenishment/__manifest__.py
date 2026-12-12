@@ -18,7 +18,7 @@
     """,
     'author': 'Nhom 2',
     'category': 'Inventory',
-    'version': '19.0.10.0.0',
+    'version': '19.0.11.0.0',
     'depends': ['stock', 'product_expiry', 'mail'],
     'data': [
     'security/security.xml',

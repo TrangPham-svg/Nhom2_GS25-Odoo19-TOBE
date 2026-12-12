@@ -4,7 +4,7 @@ Các mục bên dưới được mở từ AUDIT-02/03/04 và hướng AUDIT-05 
 
 | Mã | Ưu tiên | Loại và trạng thái | Vấn đề / căn cứ | Đợt dự kiến |
 | --- | --- | --- | --- | --- |
-| FIX-01 | P0 | Rủi ro đã xác định · OPEN | POS lịch sử có nguy cơ giảm tồn lần hai. POS-007/008 vẫn checked, chưa picking, 342 dòng hợp lệ, không thấy chốt lịch sử. Chưa quan sát trừ tồn lặp. | W10-RP01 |
+| FIX-01 | P0 | FIXED_IN_SOURCE · DEV_PENDING | Thêm phân loại bắt buộc trước thao tác, xác nhận lịch sử riêng, khóa sau xác nhận và chỉ mục chống trùng chéo. Chờ triển khai và phân loại POS-007/008 trên DEV. | W10-RP01 |
 | FIX-02 | P0 | Khoảng trống đã xác định · OPEN | Chưa có đường hoàn tất đối soát sai lệch gốc. SL-00001 đã thống nhất reconcile nhưng chưa thực thi và không tự đóng khi giao bù. | W10-RC01 |
 | FIX-03 | P0 | Khoảng cách nghiệp vụ đã xác định · OPEN | Min–Max đọc dự báo chuẩn có thể gồm tồn hết hạn. Giữ chuẩn Odoo và bổ sung chỉ số/nhu cầu GS25 riêng. | W10-CORE01 |
 | FIX-04 | P0 | Khoảng cách nghiệp vụ đã xác định · OPEN | Nhu cầu kệ dùng tồn kệ vật lý, có thể gồm hàng không đủ điều kiện. Lọc lô nguồn chuyển là bước riêng. | W10-CORE01 |
@@ -15,6 +15,6 @@ Các mục bên dưới được mở từ AUDIT-02/03/04 và hướng AUDIT-05 
 | FIX-09 | P1 | Khoảng trống đã xác định · NEED DECISION | Không thấy sự kiện báo riêng khi Date Check duyệt. Có thông báo sau thực hiện. Chốt actor/người nhận trước khi sửa. | Date Check |
 | FIX-10 | P1 | Khoảng trống đã xác định · NEED DECISION | Date Check có kiểm lượng và giải trình, chưa có đối chiếu chênh lệch hai chiều, dấu vết nguyên nhân theo thiết kế đang phân tích. | Date Check |
 | FIX-11 | P1 | Yêu cầu kiểm thử · UNVERIFIED | Cần kiểm quyền chứng cứ, gồm truy cập theo đường dẫn và đúng hồ sơ. AUDIT-04 không có tệp DEV để nghiệm thu các loại bằng chứng tại thời điểm đọc. | W10-RC02 và ma trận quyền |
-| FIX-12 | P1 | Yêu cầu xác minh · UNVERIFIED | Luồng POS khi không có shelf layout quay về nguồn kho chuẩn. Chưa chứng minh đầy đủ bộ lọc tương đương với luồng kệ, nhất là lô chờ loại bỏ. | W10-RP01 rà soát, xử lý theo kết luận |
+| FIX-12 | P1 | OPEN | Khi không có sơ đồ kệ hoạt động, luồng quay về xuất kho chuẩn, kiểm tra lượng giữ chỗ và từ chối lô hết hạn sau phân bổ. Bộ lọc lô đang chờ loại bỏ Date Check chỉ được xác nhận ở nhánh kệ. Cần quyết định riêng về điều kiện xuất bán ở luồng dự phòng. | Ngoài phạm vi sửa W10-RP01 |
 
 Chỉ cập nhật FIXED khi có thay đổi và kết quả kiểm thử phù hợp. Lưu mã ca, commit và bằng chứng tương ứng.

@@ -6,11 +6,19 @@ from datetime import datetime
 from math import isfinite, isclose
 
 from markupsafe import Markup
+from psycopg2.errors import UniqueViolation
 from pytz import UTC, timezone
 
 from odoo import Command, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
+from odoo.tools import SQL
 from odoo.tools.float_utils import float_compare
+
+
+POS_PURPOSES = [
+    ("historical", "Dữ liệu lịch sử – Đã phản ánh trong tồn kho"),
+    ("stock", "Dữ liệu bán hàng – Cần cập nhật tồn kho"),
+]
 
 
 # A02. IMPORT DỮ LIỆU BÁN HÀNG TỪ POS
@@ -106,11 +114,19 @@ class GS25PosSaleImport(models.Model):
         index=True,
     )
 
+    purpose = fields.Selection(
+        POS_PURPOSES,
+        string="Mục đích dữ liệu",
+        tracking=True,
+        copy=False,
+    )
+
     state = fields.Selection(
         [
             ("draft", "Nháp"),
             ("checked", "Đã kiểm tra dữ liệu"),
             ("done", "Đã cập nhật tồn kho"),
+            ("historical_done", "Đã xác nhận dữ liệu lịch sử"),
             ("cancelled", "Đã hủy"),
         ],
         string="Trạng thái",
@@ -143,13 +159,13 @@ class GS25PosSaleImport(models.Model):
 
     processed_by_id = fields.Many2one(
         "res.users",
-        string="Người cập nhật tồn kho",
+        string="Người xác nhận",
         readonly=True,
         copy=False,
     )
 
     processed_date = fields.Datetime(
-        string="Thời điểm cập nhật tồn kho",
+        string="Thời điểm xác nhận",
         readonly=True,
         copy=False,
     )
@@ -186,7 +202,12 @@ class GS25PosSaleImport(models.Model):
         digits="Product Unit",
     )
 
-    @api.depends("line_ids.state", "line_ids.quantity")
+    quantity_summary = fields.Char(
+        string="Số lượng hợp lệ theo đơn vị",
+        compute="_compute_line_stats",
+    )
+
+    @api.depends("line_ids.state", "line_ids.quantity", "line_ids.uom_id.name")
     def _compute_line_stats(self):
         for record in self:
             lines = record.line_ids
@@ -198,7 +219,13 @@ class GS25PosSaleImport(models.Model):
                 lines.filtered(lambda l: l.state == "duplicate")
             )
             record.done_count = len(lines.filtered(lambda l: l.state == "done"))
-            record.total_quantity = sum(usable.mapped("quantity"))
+            totals = {}
+            for line in usable:
+                totals[line.uom_id] = totals.get(line.uom_id, 0.0) + line.quantity
+            record.total_quantity = next(iter(totals.values())) if len(totals) == 1 else 0.0
+            record.quantity_summary = "; ".join(
+                "%g %s" % (quantity, uom.name) for uom, quantity in totals.items()
+            )
 
     def _gs25_protected_fields(self):
         return {
@@ -227,7 +254,7 @@ class GS25PosSaleImport(models.Model):
             for key, value in self.env.context.items()
             if not (
                 key.startswith("default_")
-                and key[8:] in self._gs25_protected_fields()
+                and key[8:] in self._gs25_protected_fields() | {"purpose"}
             )
         }
         return super(
@@ -245,10 +272,18 @@ class GS25PosSaleImport(models.Model):
             )
 
         for record in self:
-            if record.state in ("done", "cancelled"):
+            if record.state in ("done", "historical_done", "cancelled"):
                 raise AccessError(
-                    "Phiếu import đã cập nhật tồn kho hoặc đã hủy, "
+                    "Phiếu import đã hoàn tất hoặc đã hủy, "
                     "không được chỉnh sửa."
+                )
+
+            if (
+                "purpose" in vals and record.state == "checked"
+                and record.purpose and vals["purpose"] != record.purpose
+            ):
+                raise ValidationError(
+                    "Vui lòng đặt lại phiếu về Nháp và kiểm tra lại dữ liệu trước khi đổi mục đích."
                 )
 
             if record.state == "checked" and {
@@ -486,7 +521,7 @@ class GS25PosSaleImport(models.Model):
         return ";" if first_line.count(";") > first_line.count(",") else ","
 
     def _gs25_mark_processed_duplicates(self):
-        """A03. Đánh dấu các dòng đã được ghi nhận tồn kho ở phiếu khác."""
+        """A03. Đánh dấu các dòng đã xác nhận ở phiếu khác, kể cả dữ liệu lịch sử."""
         self.ensure_one()
 
         lines = self.line_ids.filtered(lambda line: line.state == "valid")
@@ -495,7 +530,7 @@ class GS25PosSaleImport(models.Model):
             return self.env["gs25.pos.sale.line"]
 
         processed = self.env["gs25.pos.sale.line"].search([
-            ("is_processed", "=", True),
+            "|", ("is_processed", "=", True), ("is_historical_confirmed", "=", True),
             ("company_id", "=", self.company_id.id),
             ("sale_key", "in", lines.mapped("sale_key")),
         ])
@@ -505,11 +540,20 @@ class GS25PosSaleImport(models.Model):
         for line in duplicates:
             line._gs25_write_internal({
                 "state": "duplicate",
-                "message": "Đã ghi nhận tồn kho ở phiếu %s."
+                "message": "Đã xác nhận giao dịch ở phiếu %s."
                 % processed_by_key[line.sale_key].import_id.name,
             })
 
         return duplicates
+
+    def _gs25_check_purpose(self, expected=None):
+        self.ensure_one()
+        if not self.purpose:
+            raise ValidationError("Vui lòng chọn mục đích dữ liệu POS trước khi tiếp tục.")
+        if expected == "stock" and self.purpose != expected:
+            raise ValidationError("Dữ liệu lịch sử chỉ được xác nhận để báo cáo, không được cập nhật tồn kho.")
+        if expected == "historical" and self.purpose != expected:
+            raise ValidationError("Chỉ xác nhận lịch sử cho phiếu có mục đích dữ liệu lịch sử.")
 
     # 6. KIỂM TRA DỮ LIỆU (NHÁP -> ĐÃ KIỂM TRA)
     def action_check_data(self):
@@ -517,6 +561,7 @@ class GS25PosSaleImport(models.Model):
         self._gs25_lock_records()
 
         for record in self:
+            record._gs25_check_purpose()
             if record.state not in ("draft", "checked"):
                 raise ValidationError(
                     "Chỉ kiểm tra dữ liệu khi phiếu ở trạng thái Nháp."
@@ -588,7 +633,7 @@ class GS25PosSaleImport(models.Model):
         for record in self:
             if record.state not in ("draft", "checked"):
                 raise ValidationError(
-                    "Không thể hủy phiếu đã cập nhật tồn kho."
+                    "Chỉ được hủy phiếu Nháp hoặc đã kiểm tra nhưng chưa xác nhận."
                 )
 
             super(GS25PosSaleImport, record).write({"state": "cancelled"})
@@ -597,22 +642,46 @@ class GS25PosSaleImport(models.Model):
 
     # 7. A03. XỬ LÝ DỮ LIỆU BÁN HÀNG VÀ CẬP NHẬT TỒN KHO
     def action_process_stock(self):
+        return self._gs25_finalize("stock")
+
+    def action_confirm_historical(self):
+        return self._gs25_finalize("historical")
+
+    def _gs25_finalize(self, purpose):
         self._gs25_check_manager()
         self._gs25_lock_records()
 
-        for record in self:
+        try:
             with self.env.cr.savepoint():
-                record._gs25_process_stock()
+                for record in self:
+                    if purpose == "stock":
+                        record._gs25_process_stock()
+                    else:
+                        record._gs25_confirm_historical()
+        except UniqueViolation as error:
+            if error.diag.constraint_name not in (
+                "gs25_pos_sale_line_unique_processed_sale_key",
+                "gs25_pos_sale_line_unique_confirmed_sale_key",
+            ):
+                raise
+            raise ValidationError(
+                "Giao dịch bán hàng vừa được xác nhận ở phiếu khác. "
+                "Vui lòng kiểm tra lại dữ liệu trùng trước khi tiếp tục."
+            ) from error
 
         return True
 
-    def _gs25_process_stock(self):
+    def _gs25_confirmation_lines(self, purpose):
         self.ensure_one()
+        self._gs25_check_purpose(purpose)
 
         if self.state != "checked" or self.picking_id:
-            raise ValidationError(
+            message = (
                 "Chỉ cập nhật tồn kho cho phiếu đã kiểm tra dữ liệu."
+                if purpose == "stock"
+                else "Chỉ xác nhận lịch sử cho phiếu đã kiểm tra dữ liệu và chưa hoàn tất."
             )
+            raise ValidationError(message)
 
         self.company_id._gs25_check_replenishment_config()
         warehouse = self.warehouse_id
@@ -620,13 +689,7 @@ class GS25PosSaleImport(models.Model):
         if warehouse != self.company_id._gs25_get_store_warehouse():
             raise ValidationError("Chỉ ghi nhận bán hàng tại kho cửa hàng đã cấu hình.")
 
-        if not warehouse.lot_stock_id or not warehouse.out_type_id:
-            raise ValidationError(
-                "Kho %s chưa có vị trí tồn kho hoặc loại hoạt động xuất kho."
-                % warehouse.display_name
-            )
-
-        # Khóa dữ liệu bán hàng đã ghi nhận để tránh hai phiếu xử lý cùng lúc
+        # Cả hai mục đích dùng cùng khóa và định danh giao dịch bán hàng.
         self.env.cr.execute(
             "SELECT pg_advisory_xact_lock(%s)",
             (int(hashlib.sha1(b"gs25_pos_sale_import").hexdigest()[:8], 16),),
@@ -637,8 +700,35 @@ class GS25PosSaleImport(models.Model):
 
         if not lines:
             raise ValidationError(
-                "Không có dòng bán hàng hợp lệ để cập nhật tồn kho.\n\n"
+                "Không có dòng bán hàng hợp lệ để xác nhận.\n\n"
                 "Các dòng lỗi hoặc trùng sẽ không được ghi nhận."
+            )
+        return lines
+
+    def _gs25_confirm_historical(self):
+        lines = self._gs25_confirmation_lines("historical")
+        lines._gs25_write_internal({
+            "state": "done",
+            "is_historical_confirmed": True,
+            "message": False,
+        })
+        super(GS25PosSaleImport, self).write({
+            "state": "historical_done",
+            "processed_by_id": self.env.uid,
+            "processed_date": fields.Datetime.now(),
+        })
+        self.message_post(body=Markup(
+            "<p><strong>Đã xác nhận dữ liệu lịch sử</strong></p>"
+            "<p>Số dòng ghi nhận: %s<br/>Số dòng bỏ qua (lỗi/trùng): %s</p>"
+        ) % (len(lines), self.error_count + self.duplicate_count))
+
+    def _gs25_process_stock(self):
+        lines = self._gs25_confirmation_lines("stock")
+        warehouse = self.warehouse_id
+        if not warehouse.lot_stock_id or not warehouse.out_type_id:
+            raise ValidationError(
+                "Kho %s chưa có vị trí tồn kho hoặc loại hoạt động xuất kho."
+                % warehouse.display_name
             )
 
         quantity_by_product = {}
@@ -810,10 +900,10 @@ class GS25PosSaleLine(models.Model):
     _description = "Dòng dữ liệu bán hàng POS GS25"
     _order = "import_id desc, row_number, id"
 
-    # A03. Một dòng bán hàng chỉ được ghi nhận tồn kho một lần
-    _unique_processed_sale_key = models.UniqueIndex(
-        "(company_id, sale_key) WHERE is_processed IS TRUE",
-        "Dòng bán hàng này đã được ghi nhận tồn kho trước đó.",
+    # A03. Một dòng bán hàng chỉ được xác nhận một lần giữa hai mục đích.
+    _unique_confirmed_sale_key = models.UniqueIndex(
+        "(company_id, sale_key) WHERE is_processed IS TRUE OR is_historical_confirmed IS TRUE",
+        "Dòng bán hàng này đã được xác nhận trước đó.",
     )
 
     import_id = fields.Many2one(
@@ -844,10 +934,19 @@ class GS25PosSaleLine(models.Model):
         index=True,
     )
 
+    purpose = fields.Selection(related="import_id.purpose", store=True)
+
+    product_categ_id = fields.Many2one(
+        related="product_id.categ_id",
+        string="Nhóm sản phẩm",
+        store=True,
+    )
+
     uom_id = fields.Many2one(
         "uom.uom",
         related="product_id.uom_id",
         string="Đơn vị",
+        store=True,
     )
 
     quantity = fields.Float(
@@ -869,6 +968,12 @@ class GS25PosSaleLine(models.Model):
         index=True,
     )
 
+    is_historical_confirmed = fields.Boolean(
+        string="Đã xác nhận lịch sử",
+        readonly=True,
+        default=False,
+    )
+
     state = fields.Selection(
         [
             ("valid", "Hợp lệ"),
@@ -883,6 +988,13 @@ class GS25PosSaleLine(models.Model):
 
     message = fields.Char(string="Thông báo", readonly=True)
 
+    def _read_group_select(self, aggregate_spec, query):
+        if aggregate_spec == "quantity:sum":
+            quantity = super()._read_group_select(aggregate_spec, query)
+            uom = self._field_to_sql(self._table, "uom_id", query)
+            return SQL("CASE WHEN COUNT(DISTINCT %s) = 1 THEN %s END", uom, quantity)
+        return super()._read_group_select(aggregate_spec, query)
+
     def write(self, vals):
         raise AccessError(
             "Không được chỉnh sửa trực tiếp dòng dữ liệu bán hàng. "
@@ -893,8 +1005,8 @@ class GS25PosSaleLine(models.Model):
         return super(GS25PosSaleLine, self.sudo()).write(vals)
 
     def unlink(self):
-        if any(line.is_processed for line in self):
+        if any(line.is_processed or line.is_historical_confirmed for line in self):
             raise AccessError(
-                "Không được xóa dòng bán hàng đã ghi nhận tồn kho."
+                "Không được xóa dòng bán hàng đã xác nhận."
             )
         return super().unlink()

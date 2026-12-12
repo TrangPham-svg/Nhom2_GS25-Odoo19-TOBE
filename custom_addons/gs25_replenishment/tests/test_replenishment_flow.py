@@ -177,11 +177,12 @@ class TestGS25Replenishment(TransactionCase):
         content += "\n".join(",".join(str(value) for value in row) for row in rows)
         return base64.b64encode(content.encode("utf-8"))
 
-    def _import(self, rows, user=None, file_name="pos.csv"):
+    def _import(self, rows, user=None, file_name="pos.csv", purpose="stock"):
         user = user or self.manager
         record = self.env["gs25.pos.sale.import"].with_user(user).create({
             "file_data": self._make_csv(rows),
             "file_name": file_name,
+            "purpose": purpose,
         })
         record.action_check_data()
         return record
@@ -332,6 +333,7 @@ class TestGS25Replenishment(TransactionCase):
         bad = self.env["gs25.pos.sale.import"].with_user(self.manager).create({
             "file_data": base64.b64encode(b"receipt_ref,quantity\nHD1,1"),
             "file_name": "bad.csv",
+            "purpose": "stock",
         })
         with self.assertRaises(ValidationError):
             bad.action_check_data()
@@ -361,6 +363,116 @@ class TestGS25Replenishment(TransactionCase):
 
         with self.assertRaises(AccessError):
             record.unlink()
+
+    def test_w10_pos_historical_and_reporting(self):
+        imports = self.env["gs25.pos.sale.import"].with_user(self.manager)
+        draft = imports.with_context(default_purpose="stock").create({})
+        self.assertFalse(draft.purpose)
+        for action in (draft.action_check_data, draft.action_confirm_historical, draft.action_process_stock):
+            with self.assertRaisesRegex(ValidationError, "chọn mục đích"):
+                action()
+
+        day = self._local_time()
+        record = self._import([
+            ("W10-REPORT", 1, day, "GS25-7UP", 403),
+            ("W10-REPORT", 1, day, "GS25-7UP", 403),
+            ("W10-REPORT", 2, day, "INVALID", 1),
+        ], purpose="historical")
+        pending = self._import([("W10-PENDING", 1, day, "GS25-7UP", 1)], purpose="historical")
+        self.assertEqual((record.valid_count, record.duplicate_count, record.error_count), (1, 1, 1))
+        with self.assertRaisesRegex(ValidationError, "không được cập nhật tồn kho"):
+            record.action_process_stock()
+        with self.assertRaises(ValidationError):
+            record.write({"purpose": "stock"})
+
+        def stock_snapshot():
+            quant_model = self.env["stock.quant"]
+            return (
+                [self.env[model].search_count([]) for model in (
+                    "stock.picking", "stock.move", "stock.move.line", "gs25.replenishment.proposal",
+                )],
+                quant_model.search([("product_id", "=", self.product_7up.id)], order="id").read(
+                    ["quantity", "reserved_quantity", "location_id", "lot_id"]
+                ),
+            )
+
+        stock_before = stock_snapshot()
+        record.action_confirm_historical()
+        self.assertEqual(stock_snapshot(), stock_before)
+        self.assertEqual(record.state, "historical_done")
+        self.assertEqual(record.processed_by_id, self.manager)
+        self.assertTrue(record.processed_date)
+        self.assertFalse(record.picking_id)
+        self.assertFalse(any(record.line_ids.mapped("is_processed")))
+        self.assertEqual(record.done_count, 1)
+        with self.assertRaises(ValidationError):
+            record.action_confirm_historical()
+        with self.assertRaises(AccessError):
+            record.write({"purpose": "stock"})
+        with self.assertRaises(AccessError):
+            record.line_ids.filtered("is_historical_confirmed").unlink()
+
+        action = self.env.ref("gs25_replenishment.action_gs25_pos_sale_lines")
+        lines = self.env["gs25.pos.sale.line"].with_user(self.manager)
+        domain = literal_eval(action.domain) + [("import_id", "in", (record | pending).ids)]
+        self.assertEqual(lines.search(domain), record.line_ids.filtered("is_historical_confirmed"))
+        self.assertEqual(lines._read_group(domain, ["purpose"], ["quantity:sum"]), [("historical", 403)])
+
+        kg = self.env.ref("uom.product_uom_kgm")
+        self.env["product.product"].create({
+            "name": "W10 Sản phẩm cân theo kg",
+            "default_code": "W10-KG",
+            "is_storable": True,
+            "uom_id": kg.id,
+        })
+        mixed = self._import([
+            ("W10-MIXED", 1, day, "GS25-7UP", 2),
+            ("W10-MIXED", 2, day, "W10-KG", 3.5),
+        ], purpose="historical")
+        mixed.action_confirm_historical()
+        mixed_domain = literal_eval(action.domain) + [("import_id", "=", mixed.id)]
+        self.assertEqual(lines._read_group(mixed_domain, ["purpose"], ["quantity:sum"]), [("historical", False)])
+        self.assertEqual(
+            {unit.id: total for unit, total in lines._read_group(mixed_domain, ["uom_id"], ["quantity:sum"])},
+            {self.product_7up.uom_id.id: 2, kg.id: 3.5},
+        )
+        self.assertIn(kg.name, mixed.quantity_summary)
+        self.assertEqual(mixed.total_quantity, 0)
+
+    def test_w10_pos_cross_purpose_duplicate(self):
+        for first_purpose, second_purpose in (
+            ("historical", "historical"), ("historical", "stock"), ("stock", "historical"),
+        ):
+            with self.subTest(first=first_purpose, second=second_purpose):
+                day = self._local_time()
+                reference = f"W10-DUP-{first_purpose}-{second_purpose}"
+                first = self._import([(reference, 1, day, "GS25-7UP", 1)], purpose=first_purpose)
+                second = self._import([(reference, 1, day, "GS25-7UP", 2)], purpose=second_purpose)
+                actions = {"stock": "action_process_stock", "historical": "action_confirm_historical"}
+                getattr(first, actions[first_purpose])()
+                qty = self._qty(self.product_7up)
+                with self.assertRaisesRegex(ValidationError, "Không có dòng"):
+                    getattr(second, actions[second_purpose])()
+                self.assertEqual(second.state, "checked")
+                self.assertFalse(second.picking_id)
+                self.assertEqual(self._qty(self.product_7up), qty)
+                second.action_check_data()
+                self.assertEqual(second.duplicate_count, 1)
+
+    def test_w10_pos_permissions(self):
+        record = self._import([
+            ("W10-RIGHT", 1, self._local_time(), "GS25-7UP", 1),
+        ], purpose="historical")
+        employee_record = record.with_user(self.staff)
+        self.assertEqual(employee_record.read(["purpose"])[0]["purpose"], "historical")
+        for action in (
+            employee_record.action_check_data, employee_record.action_confirm_historical,
+            employee_record.action_process_stock,
+        ):
+            with self.assertRaises(AccessError):
+                action()
+        with self.assertRaises(AccessError):
+            record.with_user(self.central).read(["purpose"])
 
     # 3. A04. MỨC TỒN TỐI THIỂU
     def test_07_min_level(self):

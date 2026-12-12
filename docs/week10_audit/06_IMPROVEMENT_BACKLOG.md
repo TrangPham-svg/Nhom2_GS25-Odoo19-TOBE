@@ -5,7 +5,7 @@ Mức ưu tiên của từng vấn đề chi tiết nằm trong [sổ FIX](09_BU
 | Đợt | Quyết định / FIX | Ưu tiên | Điều kiện chấp nhận chính |
 | --- | --- | --- | --- |
 | W10-INIT | Tài liệu và nhánh | Khởi tạo | Nhánh đúng baseline, đủ 12 file, phân biệt dữ kiện với nguồn đang chờ. |
-| W10-RP01 | RP-01 · FIX-01, xác minh FIX-12 | P0/P1 | Mục đích bắt buộc, khóa sau xác nhận, chống trùng chéo. Lịch sử báo cáo được và không tạo chứng từ kho hoặc phát sinh nhu cầu. |
+| W10-RP01 | RP-01 · FIX-01, rà soát FIX-12 | P0/P1 | Đã sửa FIX-01 trên source 19.0.11.0.0, chờ nghiệm thu và triển khai DEV. Lịch sử có luồng xác nhận riêng, chống trùng chéo và bảo toàn tồn kho. FIX-12 vẫn mở ngoài phạm vi thay đổi logic xuất bán. |
 | W10-CORE01 | RP-02, RC-05 · FIX-03/04 | P0 | Công thức đã chốt, không trừ lặp, đủ số liệu riêng để đối chiếu, không thay công thức Inventory chuẩn. |
 | W10-RC01 | RC-01, RC-04 · FIX-02 và một phần FIX-11 | P0/P1 | Tách đủ các nghĩa vụ, không đóng sớm, giữ hàng đạt đi riêng, mỗi hoạt động kho có căn cứ. |
 | W10-RP02 | RP-03 · FIX-05 | P0 | DW có check trước xuất, FEFO/HSD, bàn giao và dấu vết, không mở rộng vai trò. |

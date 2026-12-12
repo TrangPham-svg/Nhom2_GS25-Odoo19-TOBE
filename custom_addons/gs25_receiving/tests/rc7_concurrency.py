@@ -59,6 +59,7 @@ def run(env):
             content += f"{tag},1,{now},{product.default_code},5\n"
             other = db["gs25.pos.sale.import"].with_user(manager).create({
                 "file_name": "rc7.csv", "file_data": base64.b64encode(content.encode()),
+                "purpose": "stock",
             })
             other.action_check_data()
             assert other.line_ids.state == "valid", other.line_ids.message

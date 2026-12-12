@@ -16,14 +16,16 @@
                 <field name="line_count"/>
                 <field name="error_count" optional="show"/>
                 <field name="duplicate_count" optional="show"/>
-                <field name="total_quantity"/>
+                <field name="purpose"/>
+                <field name="done_count"/>
+                <field name="quantity_summary"/>
                 <field name="picking_id" optional="show"/>
 
                 <field name="state"
                        widget="badge"
                        decoration-muted="state == 'draft'"
                        decoration-info="state == 'checked'"
-                       decoration-success="state == 'done'"
+                       decoration-success="state in ('done', 'historical_done')"
                        decoration-danger="state == 'cancelled'"/>
 
             </list>
@@ -48,14 +50,21 @@
                             type="object"
                             string="Kiểm tra dữ liệu"
                             class="btn-primary"
-                            invisible="state != 'draft'"/>
+                            invisible="state != 'draft' or not purpose"/>
+
+                    <button name="action_confirm_historical"
+                            groups="gs25_replenishment.group_gs25_replenishment_manager"
+                            type="object"
+                            string="Xác nhận dữ liệu lịch sử"
+                            class="btn-primary"
+                            invisible="state != 'checked' or purpose != 'historical'"/>
 
                     <button name="action_process_stock"
                             groups="gs25_replenishment.group_gs25_replenishment_manager"
                             type="object"
                             string="Cập nhật tồn kho"
                             class="btn-primary"
-                            invisible="state != 'checked'"
+                            invisible="state != 'checked' or purpose != 'stock'"
                             confirm="Hệ thống sẽ tạo phiếu xuất bán và trừ tồn kho theo các dòng hợp lệ. Chỉ tiếp tục nếu các giao dịch này chưa được ghi nhận xuất kho trên Odoo. Tiếp tục?"/>
 
                     <button name="action_reset_draft"
@@ -75,7 +84,14 @@
                     <field name="state"
                            widget="statusbar"
                            readonly="1"
+                           invisible="purpose == 'historical'"
                            statusbar_visible="draft,checked,done"/>
+
+                    <field name="state"
+                           widget="statusbar"
+                           readonly="1"
+                           invisible="purpose != 'historical'"
+                           statusbar_visible="draft,checked,historical_done"/>
 
                 </header>
 
@@ -105,7 +121,15 @@
                         receipt_ref, line_no (không bắt buộc), sale_datetime,
                         product_code (mã vạch hoặc mã nội bộ), quantity.
                         Ví dụ: <code>HD0001,1,2026-11-27 08:15:00,8934588012228,2</code>
-                        Chỉ import giao dịch POS bên ngoài chưa được ghi nhận xuất kho trên Odoo.
+                        Chọn <strong>Dữ liệu lịch sử</strong> nếu giao dịch đã phản ánh
+                        trong tồn kho và chỉ cần báo cáo. Chọn <strong>Cần cập nhật tồn kho</strong>
+                        nếu giao dịch chưa ghi nhận xuất kho.
+
+                    </div>
+
+                    <div class="alert alert-warning" role="alert"
+                         invisible="purpose or state not in ('draft', 'checked')">
+                        Chọn mục đích dữ liệu trước khi kiểm tra hoặc xác nhận phiếu.
 
                     </div>
 
@@ -115,9 +139,14 @@
                          invisible="state != 'checked' or (error_count == 0 and duplicate_count == 0)">
 
                         <strong>Có dòng lỗi hoặc trùng.</strong>
-                        Các dòng này sẽ không được ghi nhận tồn kho.
+                        Các dòng này không được xác nhận hoặc tính vào báo cáo sản lượng.
                         Vui lòng kiểm tra lại dữ liệu POS nếu cần.
 
+                    </div>
+
+                    <div class="alert alert-success" role="alert"
+                         invisible="state != 'historical_done'">
+                        Đã xác nhận dữ liệu lịch sử để báo cáo. Tồn kho được giữ nguyên.
                     </div>
 
                     <div class="alert alert-success"
@@ -136,6 +165,9 @@
                         <group>
 
                             <field name="name" readonly="1"/>
+
+                            <field name="purpose"
+                                   readonly="state not in ('draft', 'checked') or (state == 'checked' and purpose)"/>
 
                             <field name="warehouse_id"
                                    readonly="state != 'draft'"
@@ -163,11 +195,11 @@
 
                             <field name="processed_by_id"
                                    readonly="1"
-                                   invisible="state != 'done'"/>
+                                   invisible="state not in ('done', 'historical_done')"/>
 
                             <field name="processed_date"
                                    readonly="1"
-                                   invisible="state != 'done'"/>
+                                   invisible="state not in ('done', 'historical_done')"/>
 
                         </group>
 
@@ -186,7 +218,7 @@
                         <group>
                             <field name="error_count"/>
                             <field name="duplicate_count"/>
-                            <field name="total_quantity"/>
+                            <field name="quantity_summary"/>
                         </group>
 
                     </group>
@@ -230,7 +262,7 @@
                         <page string="Ghi chú" name="note">
 
                             <field name="note"
-                                   readonly="state in ('done', 'cancelled')"
+                                   readonly="state in ('done', 'historical_done', 'cancelled')"
                                    placeholder="Ghi chú về ca bán, máy POS, ..."/>
 
                         </page>
@@ -257,6 +289,7 @@
 
                 <field name="name"/>
                 <field name="file_name"/>
+                <field name="purpose"/>
                 <field name="line_ids" string="Mã hóa đơn"
                        filter_domain="[('line_ids.receipt_ref', 'ilike', self)]"/>
 
@@ -266,6 +299,12 @@
                         domain="[('state', '=', 'checked')]"/>
                 <filter name="done" string="Đã cập nhật tồn kho"
                         domain="[('state', '=', 'done')]"/>
+                <filter name="historical_done" string="Đã xác nhận lịch sử"
+                        domain="[('state', '=', 'historical_done')]"/>
+                <filter name="pending" string="Chưa hoàn tất"
+                        domain="[('state', 'in', ('draft', 'checked'))]"/>
+                <filter name="unclassified" string="Chưa phân loại"
+                        domain="[('purpose', '=', False), ('state', 'in', ('draft', 'checked'))]"/>
                 <filter name="cancelled" string="Đã hủy"
                         domain="[('state', '=', 'cancelled')]"/>
 
@@ -277,6 +316,8 @@
                 <group>
                     <filter name="group_by_state" string="Trạng thái"
                             context="{'group_by': 'state'}"/>
+                    <filter name="group_by_purpose" string="Mục đích dữ liệu"
+                            context="{'group_by': 'purpose'}"/>
                     <filter name="group_by_date" string="Ngày import"
                             context="{'group_by': 'import_date:day'}"/>
                 </group>
@@ -301,8 +342,11 @@
                 <field name="line_no" optional="hide"/>
                 <field name="sale_datetime"/>
                 <field name="product_id"/>
-                <field name="quantity" sum="Tổng"/>
-                <field name="uom_id" optional="hide"/>
+                <field name="product_categ_id" optional="hide"/>
+                <field name="quantity"/>
+                <field name="uom_id"/>
+                <field name="purpose"/>
+                <field name="is_processed"/>
                 <field name="state" widget="badge"
                        decoration-danger="state == 'error'"
                        decoration-warning="state == 'duplicate'"
@@ -332,14 +376,26 @@
             <search string="Tìm kiếm dòng bán hàng">
                 <field name="receipt_ref"/>
                 <field name="product_id"/>
+                <field name="product_categ_id"/>
+                <field name="purpose"/>
                 <field name="import_id"/>
                 <filter name="processed" string="Đã ghi nhận tồn kho"
                         domain="[('is_processed', '=', True)]"/>
+                <filter name="historical" string="Đã xác nhận lịch sử"
+                        domain="[('is_historical_confirmed', '=', True)]"/>
                 <filter name="filter_sale_date" string="Thời gian bán"
                         date="sale_datetime"/>
                 <group>
                     <filter name="group_by_product" string="Sản phẩm"
                             context="{'group_by': 'product_id'}"/>
+                    <filter name="group_by_category" string="Nhóm sản phẩm"
+                            context="{'group_by': 'product_categ_id'}"/>
+                    <filter name="group_by_purpose" string="Mục đích dữ liệu"
+                            context="{'group_by': 'purpose'}"/>
+                    <filter name="group_by_processed" string="Đã ghi nhận tồn kho"
+                            context="{'group_by': 'is_processed'}"/>
+                    <filter name="group_by_uom" string="Đơn vị"
+                            context="{'group_by': 'uom_id'}"/>
                     <filter name="group_by_sale_date" string="Ngày bán"
                             context="{'group_by': 'sale_datetime:day'}"/>
                 </group>
@@ -360,8 +416,7 @@
                 Import file CSV dữ liệu bán hàng xuất từ máy POS
             </p>
             <p>
-                Hệ thống kiểm tra dữ liệu, loại bỏ dòng trùng
-                và trừ tồn kho cửa hàng theo số lượng đã bán.
+                Chọn mục đích dữ liệu để xác nhận lịch sử hoặc cập nhật tồn kho.
             </p>
         </field>
     </record>
@@ -373,7 +428,8 @@
         <field name="res_model">gs25.pos.sale.line</field>
         <field name="view_mode">pivot,list</field>
         <field name="search_view_id" ref="view_gs25_pos_sale_line_search"/>
-        <field name="context">{'search_default_processed': 1}</field>
+        <field name="context">{}</field>
+        <field name="domain">[('state', '=', 'done'), '|', ('is_processed', '=', True), ('is_historical_confirmed', '=', True)]</field>
     </record>
 
     <menuitem

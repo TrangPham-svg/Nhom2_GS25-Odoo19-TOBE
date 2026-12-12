@@ -27,6 +27,7 @@ class TestReceivingPosShelf(ShelfFixture, TransactionCase):
         )
         record = self.env["gs25.pos.sale.import"].with_user(self.manager).create({
             "warehouse_id": self.nvt.id, "file_name": "rc11.csv", "file_data": b64encode(text.encode()),
+            "purpose": "stock",
         })
         record.action_check_data()
         return record

@@ -18,7 +18,10 @@ Hướng đã thống nhất không đồng nghĩa với phê duyệt thay đổ
 - POS-007/008 là lịch sử, không được trừ tồn lần nữa. Giữ chứng từ và lịch sử đã hoàn thành. W10-INIT không chuyển trạng thái hoặc mục đích của batch cũ.
 - Báo cáo phân biệt dữ liệu lịch sử đã xác nhận với dữ liệu đã cập nhật tồn.
 
-**PENDING_DETAIL** — Chốt biểu diễn trạng thái xác nhận, khóa trùng giữa hai loại, cách xử lý dòng/batch đã tồn tại và phương án đưa POS-007/008 vào luồng mới. Cần có phương án nâng cấp và quyền thao tác batch cũ trước khi áp dụng trên DEV.
+**IMPLEMENTED trên source · Chưa triển khai DEV.** Phiếu mới không có mục đích mặc định. Phiếu đã kiểm tra và đã phân loại phải đặt lại Nháp để đổi mục đích. Phiếu cũ đã kiểm tra nhưng chưa phân loại được chọn mục đích lần đầu. Sau khi xác nhận, khóa mục đích và nội dung.
+
+- Xác nhận lịch sử đặt trạng thái riêng, ghi người và thời điểm xác nhận, không tạo chứng từ kho. Báo cáo sản lượng chỉ lấy dòng hợp lệ đã xác nhận của cả hai luồng. Nhu cầu bổ sung vẫn dùng dữ liệu đã ghi tồn như trước.
+- Migration nhận diện phiếu đã cập nhật tồn qua trạng thái và phiếu xuất bán thực tế. Khi triển khai DEV được phê duyệt, kiểm tra POS-007/008 đang chờ phân loại, chọn **Dữ liệu lịch sử – Đã phản ánh trong tồn kho**, đối chiếu mã và mốc 169/207, 173/196, rồi chọn **Xác nhận dữ liệu lịch sử**. Thực hiện trước khi mở lại thao tác POS cho người dùng.
 
 ## RP-02 · Tồn đủ điều kiện và nhu cầu đặt bổ sung
 
