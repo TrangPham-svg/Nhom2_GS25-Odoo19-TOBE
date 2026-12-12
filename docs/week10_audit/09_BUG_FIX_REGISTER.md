@@ -14,7 +14,24 @@ AUDIT-02/03/04 mở các mục dưới đây. Mức ưu tiên được giữ ngu
 | FIX-08 | P1 | SEC-01/04/05 · Purchase/POS/Product; A03-12, AUDIT-04 C | PARTIAL | W10-SEC | Backend GS25 chỉ cấp luồng POS CSV cho quản lý và chặn vai trò tác nghiệp sửa dữ liệu gốc sản phẩm. | Purchase/POS chuẩn chưa cài trong DB cách ly. Quyền hiệu lực của tài khoản thật chờ xác minh khi triển khai. |
 | FIX-09 | P1 | DC-01/03, SEC-05 · DC/OdooBot | TESTED ISOLATED | W10-DC | ORM xác minh người phụ trách, liên kết phiếu và chống nhắc lịch trùng | Chờ nghiệm thu DEV. |
 | FIX-10 | P1 | DC-02/04, SEC-04 · DC/Inventory | TESTED ISOLATED | W10-DC | Cùng tổng 10 nhưng lệch theo vị trí; giữ phiên bản và mã; đối soát stock move hoàn tất từ điều chuyển nội bộ hoặc Inventory Adjustment chuẩn | Chờ nghiệm thu DEV; rà ma trận quyền toàn hệ thống tại W10-SEC. |
-| FIX-11 | P1 | RC-02, SEC-05 · RC/attachment/chatter | **PARTIAL** | W10-RC02 và W10-SEC | Bảo vệ tệp theo chứng từ nguồn; chặn tạo token công khai; chặn truy cập trao đổi và thông báo sai quyền. Kiểm URL POS qua sáu phiên. | Hồi quy Receiving, kiểm tệp Date Check ở backend. Chưa kiểm lại trực tiếp toàn bộ URL video Receiving và tệp Date Check trên phiên Chrome sáu vai trò. |
+| FIX-11 | P1 | RC-02, SEC-05 · RC/attachment/chatter | **TESTED ISOLATED** | W10-RC02, W10-SEC và W10-TEST | Kiểm HTTP sáu vai trò và ẩn danh cho video Receiving trước/sau chuyển hồ sơ và tệp Date Check. Hồi quy giữ quyền chứng từ nguồn, chặn token công khai và thông báo sai quyền. | Chờ nghiệm thu với tài khoản thật trên DEV. |
 | FIX-12 | P1 | RP-02, RC-05 · RP/RC/POS | IMPLEMENTED, TESTED ISOLATED | W10-CORE01; W10-DC/TEST hồi quy | CORE01 A/F/G; FEFO cả có/không có kệ, hết hạn, thiếu HSD, cách ly và lượng chờ loại bỏ | Quy tắc mới của DC phải đi qua logic chung. |
 
 Trạng thái FIX-02 chỉ chuyển sau khi xử lý và kiểm đủ cả hai nhánh. FIX-05 đã kiểm thử cách ly theo phạm vi DW – NVT và chờ nghiệm thu.
+
+### Đối chiếu W10-TEST
+
+| FIX | Trạng thái sau kiểm thử | Căn cứ |
+| --- | --- | --- |
+| FIX-01 | TESTED ISOLATED | Hồi quy đủ, tải lịch sử 1.000–50.000, chống trùng checksum và giao dịch không tăng/giảm tồn. POS-007/008 thật vẫn chờ phân loại. |
+| FIX-02 | PARTIAL | INT-01 giữ đúng lượng trung chuyển. Race hiệu chỉnh xuất ghi thừa PASS. Nhánh xác nhận thất thoát vẫn BLOCKED về chính sách vị trí và thẩm quyền. |
+| FIX-03 | TESTED ISOLATED | INT-01 kích hoạt Min–Max từ số bán và kiểm forecast sau QC. Hồi quy CORE01 qua reservation và cách ly. |
+| FIX-04 | TESTED ISOLATED | Hồi quy quy tắc kệ, batch snapshot và RC9 200 định mức. |
+| FIX-05 | TESTED ISOLATED | DW/OUT, NVT/IN, bàn giao đồng thời và các ca backorder. |
+| FIX-06 | PARTIAL | Hồi quy kiểm kê, xuất dữ liệu, cấm ghi tồn trực tiếp và cấm vượt tuyến chứng từ. Còn nghiệm thu các lối đi Inventory chuẩn trên DEV. |
+| FIX-07 | TESTED ISOLATED | DW kiêm nhóm Date Check bị chặn qua ORM, dashboard và URL tệp. Fixture DC-023 trong baseline diễn tập giữ nguyên. |
+| FIX-08 | PARTIAL | Quyền model native xác minh trong bản có cài Purchase/POS. Inventory User có quyền đọc PO/POS chuẩn. Nhóm kiêm nhiệm mới cấp tạo tương ứng. POS CSV vẫn chỉ quản lý GS25. Nhóm hiệu lực trên tài khoản thật chờ nghiệm thu. |
+| FIX-09 | TESTED ISOLATED | Hồi quy Date Check nhắc lịch, OdooBot, chống gửi lặp. |
+| FIX-10 | TESTED ISOLATED | Kiểm đếm theo vị trí và giữ phiên bản/điều chỉnh chuẩn. INT-01 và race kiểm giữ chỗ trước khi cách ly. |
+| FIX-11 | TESTED ISOLATED | Ma trận HTTP và hồi quy quyền chứng từ nguồn. |
+| FIX-12 | TESTED ISOLATED | POS chỉ xuất từ kệ khi có cấu hình. Bộ hồi quy đủ và ca POS/kệ/Date Check trên PostgreSQL. |

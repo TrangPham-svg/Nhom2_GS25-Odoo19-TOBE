@@ -172,3 +172,21 @@ W10-UX để trong working tree trên `feature/week10-improvements` để nghi�
 | `docs/week10_audit/` | `05_BUSINESS_DECISIONS.md`, `10_IMPLEMENTATION_LOG.md`, `11_TESTING_RESULTS.md` |
 
 Khi có phê duyệt triển khai, thêm `gs25_dashboard` vào addons path. Cài dependency và cập nhật ba Add-on bằng một tiến trình CLI trong cửa sổ bảo trì. Lệnh tương ứng đã dùng trên bản cách ly là `-i gs25_dashboard -u gs25_replenishment,gs25_receiving,gs25_date_check --no-http --max-cron-threads=0 --stop-after-init`.
+
+## 13/12/2026 · W10-TEST
+
+- Checkpoint W10-REPORT `db1ef58a76937266024a5eb0a95cf79f5a6ae5ce`, gồm đúng 23 file. Đối chiếu SHA-256 của 157 file Python, XML, CSV, JS và SCSS cho bốn Add-on trong container sau chuẩn hóa xuống dòng. Trùng source tại checkout.
+- Giữ phiên bản Replenishment `19.0.17.0.0`, Receiving `19.0.24.0.0`, Date Check `19.0.14.0.0`, Dashboard `19.0.1.0.0`. W10-TEST sửa tài liệu và kịch bản thử ngoài repository. Source nghiệp vụ và cấu hình giữ nguyên.
+- Môi trường dùng Odoo/PostgreSQL cách ly. `gs25_w10_rp01_week7` chạy hồi quy, INT-01, concurrency, tải POS và Chrome. `gs25_w10_test_upgrade` diễn tập từ source 7b196b0, `gs25_w10_test_restore` nhận bản phục hồi trước nâng cấp và `gs25_w10_test_native_acl` kiểm quyền Purchase/POS chuẩn. DEV/DEMO không được sử dụng. [Bảng kết quả](11_TESTING_RESULTS.md#w10-test)
+- Ghi nhận giới hạn POS 20.000 dòng/tệp. Ca tải 50.000 dòng dùng ba tệp hợp lệ sau khi xác minh tệp vượt giới hạn bị từ chối. Khi nghiệm thu, dùng hướng dẫn chia tệp.
+
+### Đánh giá W10-DEPLOY
+
+**CONDITIONAL GO.** Điều kiện đã đạt trên bản cách ly gồm registry, assets, luồng liên Add-on, kiểm quyền, bảo toàn fixture legacy và khôi phục từ backup database + filestore. FIX-02 nhánh thất thoát vận chuyển giữ blocker đã duyệt và nằm ngoài phạm vi triển khai. FIX-06 và FIX-08 còn nghiệm thu quyền hiệu lực trên tài khoản thật. UX-STD giữ PARTIAL. Chưa mở cửa sổ triển khai DEV.
+
+1. Trước khi triển khai, xác nhận cửa sổ bảo trì, phiên bản đang chạy, hash source chứa đủ bốn Add-on, image, addons path và dependency. Đóng phiên ghi và dừng riêng Odoo. Backup DB và filestore cùng mốc, giữ source/image và cấu hình tương ứng. Kiểm định dạng dump, đối chiếu checksum, kiểm đường dẫn filestore và ghi baseline chứng từ, Sequence, tồn và quyền.
+2. Cho tiến trình CLI duy nhất nạp source đích. Cài mới `gs25_dashboard` và cập nhật đồng thời bằng `-i gs25_dashboard -u gs25_replenishment,gs25_receiving,gs25_date_check --no-http --max-cron-threads=0 --stop-after-init`. Odoo nạp registry theo dependency. Receiving vẫn phụ thuộc Replenishment, Date Check độc lập với hai Add-on nghiệp vụ kia.
+3. Khi registry hoặc hậu kiểm thất bại, giữ Odoo trong bảo trì. Khôi phục DB và filestore cùng mốc, nạp source/image/cấu hình cũ và đối chiếu registry, tệp, fingerprint, HTTP cùng trạng thái Cron trước khi mở lại. Đã thử khôi phục sang database cách ly, chưa thử trên DEV.
+4. Nghiệm thu DEV khi được duyệt. Kiểm phiên bản, registry, assets và dashboard bằng quản lý/nhân viên/DW/Admin. Đối chiếu KPI và drill-down, trật tự focus sau Escape, mở URL minh chứng đúng người, đổi công ty nếu có tài khoản kiêm nhiệm và kiểm các nhóm Inventory/Purchase/POS thực tế. Xác minh mã, lịch sử legacy, lô/HSD, chứng từ, Sequence, Min–Max, định mức kệ và trạng thái Cron. Chỉ quan sát nghiệp vụ có sẵn trong smoke. Mọi thao tác ghi cần ca nghiệm thu được phê duyệt.
+
+File cập nhật trong W10-TEST gồm `09_BUG_FIX_REGISTER.md`, `10_IMPLEMENTATION_LOG.md` và `11_TESTING_RESULTS.md`. Dừng để duyệt trước khi stage hoặc commit W10-TEST.

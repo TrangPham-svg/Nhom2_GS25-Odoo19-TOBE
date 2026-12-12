@@ -15,6 +15,7 @@
 | W10-UX | Hồi quy, quyền, nâng cấp và giao diện | TESTED ISOLATED trong phạm vi bên dưới | 191 ORM PASS. Chạy lại 4 ca xem trước bổ sung kệ sau chỉnh bố cục cuối. |
 | W10-UX-CLOSEOUT | Locale, bàn phím, kích thước cửa sổ và luồng từ lịch sử Receiving | TESTED ISOLATED trong phạm vi bên dưới | 16 ORM PASS sau hai chỉnh sửa hiển thị. |
 | W10-REPORT | Dashboard, KPI, quyền và hiệu năng | TESTED ISOLATED trong phạm vi bên dưới | 31 ORM đạt lượt phối hợp và 34 ORM Receiving đạt lượt cuối. |
+| W10-TEST | Hồi quy tổng thể, tích hợp, tải POS và nâng cấp | Kiểm thử cách ly | 192 ca ORM đạt. Các ca độc lập và giới hạn ghi ở mục W10-TEST. |
 
 ## W10-UX
 
@@ -76,6 +77,72 @@ Các ca chạy trên database `gs25_w10_rp01_week7` cách ly, múi giờ Việt 
 Các lỗi bản nháp đã được sửa và chạy lại. SQL View tỷ lệ QC thay phần cộng thô mà nguồn gốc chặn. SCSS tránh phép `min()` trộn đơn vị làm compiler Odoo lỗi. Bộ chọn ngày dùng component chuẩn Odoo để hiển thị DD/MM/YYYY. Lần Chrome ngắt CDP trước đó được kiểm lại ở phiên khác.
 
 Ảnh cuối nằm ngoài repository tại `%TEMP%\gs25-w10-report-final-chrome-_js3e0gt`. Thư mục có màn tổng quan, các mục con, ảnh mở báo cáo chi tiết và trạng thái rỗng/lỗi. Không có ca W10-REPORT còn FAIL hoặc BLOCKED. Trạng thái các FIX giữ nguyên.
+
+## W10-TEST
+
+Checkpoint `db1ef58a76937266024a5eb0a95cf79f5a6ae5ce`. Odoo 19 và PostgreSQL chạy trong network nội bộ cách ly. Nguồn hồi quy dùng Replenishment `19.0.17.0.0`, Receiving `19.0.24.0.0`, Date Check `19.0.14.0.0` và Dashboard `19.0.1.0.0`. Mọi số liệu chứng từ bên dưới là fixture.
+
+Tổng **249 ca độc lập**, gồm **244 PASS, 0 FAIL, 2 PARTIAL, 1 BLOCKED và 2 NOT TESTED**. Số PASS gồm 192 ca ORM và 52 ca chuyên biệt. Các nhóm bằng chứng có ca chạy lại được tính một lần theo kết quả cuối. Ghi riêng **18 lượt thực thi chẩn đoán báo lỗi** trước kết quả cuối.
+
+| Ca | Trạng thái | Bằng chứng |
+| --- | --- | --- |
+| ORM-RP | 56 PASS | Đủ 56 phương thức Replenishment trong log `/tmp/gs25-w10-test-full-orm.log`. Có POS, Min–Max CORE01, DX, phân quyền và cung ứng. |
+| ORM-RC | 114 PASS | Đủ 114 phương thức Receiving trong log trên. Có DW bàn giao, backorder 30/25/23, đếm và QC, SLA/ngoại lệ, cách ly, trả/giao bù, bổ sung kệ, FEFO, quyền qua Inventory chuẩn và so số liệu đọc kệ theo lô. |
+| ORM-DC | 22 PASS | Đủ 22 phương thức Date Check trong log trên. Bao gồm cấp mã, cảnh báo, kiểm theo vị trí, bảo toàn reservation, Scrap, báo cáo và dữ liệu nguồn cách ly. |
+| INT-01 | PASS | POS-777 xuất 3 từ kệ. Tồn bán 8 → 5 kích hoạt Min–Max 7/18, DX-922 đề xuất 13. DW/OUT giao 11 lô đạt và 2 lô QC, NVT nhận 12 với thiếu 1. QC phân 10 đạt và 2 tách cách ly. Xác minh NVT/IN, NVT/STOR, điều chuyển cách ly và bổ sung kệ Done; tồn bán tăng lên 15. Sau khi fixture chuyển mốc HSD, DC-158 cách ly và Scrap đủ 15. Còn 2 lô QC tại cách ly Receiving và 1 ở trung chuyển. Giữ liên kết DX trên move; không có quant âm hoặc reservation thừa. Rollback fixture sau ca. |
+| CON-01 | PASS | Hai giao dịch PostgreSQL PID 1297/1298. Xác minh bằng `pg_blocking_pids` khi ghi cách ly chờ khóa quant. Sau commit giữ 4 đã reserve, ghi 6 vào cách ly và còn 4 chưa ghi. Chỉ có một chứng từ cách ly Done. |
+| CON-02 | PASS | Hai giao dịch cùng xác nhận lịch sử trên một khóa bán. Một hoàn tất, một nhận lỗi trùng. Chỉ một dòng xác nhận và không có picking. |
+| CON-03–06 | 4 PASS | Chạy lại ca hiệu chỉnh xuất ghi thừa, bàn giao DW, gửi SL và xác nhận QC đồng thời bằng các kịch bản tuần 10 hiện hành. Hiệu chỉnh đưa đúng 2 về DW, NVT giữ 11. Bàn giao và hồ sơ chỉ thực thi một lần theo hậu kiểm. |
+| CON-07–11 | 5 PASS | RC-3 ghi nhập lặp, cạnh tranh với kiểm đếm lại, QC lại, ghi cách ly lặp và thay đổi cấu hình cách ly khi wizard đã mở. |
+| CON-12–18 | 7 PASS | RC-4 cạnh tranh giữa phản hồi, thống nhất với xem xét lại, trả, kết thúc tiến độ, Scrap với giải phóng, phần giao nhau SL–KĐ và giao bù. |
+| CON-19–22 | 4 PASS | Kệ lập lặp, xác nhận lặp, đọc tồn thay đổi và xác nhận khi cấu hình vừa đổi. |
+| CON-23–25 | 3 PASS | Tác vụ nhắc SLA, cách ly và kệ cạnh tranh. Mỗi mốc chỉ sinh một thông báo và tồn không đổi. |
+| CON-26–28 | 3 PASS | POS cập nhật tồn cạnh tranh với một POS khác trong ba trường hợp giành tồn, trùng tệp và trùng khóa bán. Mỗi ca chỉ ghi bán 6 đơn vị. |
+| CON-29–30 | 2 PASS | POS và bổ sung kệ tranh cùng lô với luồng cách ly/Scrap Date Check. Quan sát khóa PostgreSQL, tác vụ thua làm mới tồn rồi bị từ chối. Chỉ có một Scrap đúng 5 mỗi ca. |
+| CON-31–34 | 4 PASS | Hai thao tác trên cùng phiếu Date Check cho từng bước gửi, ghi cách ly, quyết định và xác nhận Scrap. Mỗi cặp hai PID, đúng một thành công. |
+| CON-35 | PASS | Hai wizard cùng xác nhận kiểm đếm lại đã xác minh. Một lần đếm mới và một sự kiện, lịch sử phiên bản 1 còn đủ. |
+| CRON-01–03 | 3 PASS | Chạy riêng từng tác vụ nhắc SLA, cách ly và kệ theo user cấu hình trong database cách ly. Tác vụ vẫn tắt sau khi kích hoạt thử bằng tay. |
+| UI-01 | PASS | Cùng một phiên Chrome quản lý chuyển công ty 51 → 532 → 51. Công ty 532 có đúng một lô hết hạn và một định mức cần bổ sung kệ. Drill đúng lô của công ty 532. Qua RPC, tài khoản công ty 51 bị từ chối đọc trực tiếp lô 532. |
+| UI-02 | PASS | Date Check có hai phiếu Done đúng kỳ. Danh sách mở từ KPI đủ hai dòng, Pivot và Graph tải trên Odoo 19. Không có lỗi JavaScript ở lượt chốt. |
+| SEC-01 | PASS | Kiểm trực tiếp qua HTTP bằng sáu tài khoản và phiên ẩn danh. Chủ phiếu, quản lý hoặc admin có quyền phiếu đọc minh chứng DC. Hai nhân viên khác và DW kiêm Date Check nhận 404. DW đọc được video trên hồ sơ đã chuyển và nhận 404 với video vẫn gắn picking nguồn. Admin fixture thiếu nhóm nghiệp vụ Receiving không đọc được cả hai video. |
+| SEC-02 | PASS | Trên `gs25_w10_test_native_acl` có cài Purchase/POS thật, Inventory User đọc được cả hai model chuẩn theo ACL Odoo và không có quyền tạo mặc định. Gán thêm Purchase User hoặc POS User cho fixture chỉ tăng quyền tạo model tương ứng. Quản lý GS25 được đọc POS CSV; các vai trò khác bị chặn dù có nhóm chuẩn kiêm nhiệm. Đây là kiểm quyền cấp model trên fixture. |
+| MIG-01 | PASS | Cài baseline bản chốt tuần 7 trên `gs25_w10_test_upgrade`, tạo 8/8 phiếu legacy ở các trạng thái cùng hồ sơ mô phỏng DC-023, 1 Scrap, 1 tệp vật lý. Sau một lượt CLI cài dashboard và cập nhật ba Add-on, registry nạp đủ phiên bản. 10/10 fingerprint khớp, gồm phiếu DC, chatter, lô, quant, các bảng chứng từ, 5 Sequence GS25 và tệp. |
+| MIG-02 | PASS | Dump PostgreSQL custom format, lưu filestore và kiểm SHA-256. Restore vào `gs25_w10_test_restore` trên PostgreSQL cách ly, mở registry bằng source tuần 7. Phiên bản rollback và 10/10 fingerprint khớp, đọc lại được tệp đính kèm. Backup ngoài repo ở `%TEMP%\gs25-w10-test-rollback-2e4f9b5b`. |
+| PERF-POS-01–05 | 5 PASS | Năm mức bên dưới. Tệp 50.000 bị từ chối như thiết kế và ba tệp chia hợp lệ xử lý đủ 50.000 dòng. |
+| PERF-RPT-01 | PASS | KPI kỳ gần 5 năm, domain drill-down, đối chiếu nhóm theo sản phẩm/UoM sau khi nạp 50.000 dòng. |
+| PERF-UI-01 | PASS | Thời gian từ điều hướng đến khi thẻ KPI hiển thị trên Chrome, số đo bên dưới. |
+| SEC-03 | PARTIAL | Đã kiểm các chốt Inventory chuẩn có ca ORM và RPC. Chờ xác nhận các lối thao tác còn lại và phân công thực tế trên DEV. |
+| SEC-04 | PARTIAL | Đã kiểm quyền theo nhóm chuẩn và GS25 trên fixture. Quyền hiệu lực theo tài khoản thật còn chờ nghiệm thu DEV. |
+| OPS-01 | BLOCKED | Ghi giảm thất thoát đã xác minh chưa có quyết định về vị trí tổn thất và thẩm quyền. Giữ FIX-02 PARTIAL. |
+| UAT-01 | NOT TESTED | Khôi phục focus sau khi đóng wizard trên Chrome có cửa sổ thuộc nghiệm thu DEV. |
+| DEP-01 | NOT TESTED | Triển khai và hậu kiểm DEV, DEMO ngoài phạm vi. |
+
+### Tải POS lịch sử
+
+Các thời gian từ lúc tạo phiếu, kiểm CSV và xác nhận lần đầu, đo bằng Odoo Shell. Báo cáo đo riêng. Cột SQL chỉ tính ba bước đầu. CPU là giây CPU của tiến trình Odoo trong ba bước. RSS là đỉnh của tiến trình Odoo trong ca, gồm cả lần nhập lặp. Docker snapshot PostgreSQL trước ca từ khoảng 176 đến 204 MiB và 0,2–1,1% CPU. Snapshot không phản ánh mức đỉnh PostgreSQL trong từng câu lệnh. Kết quả là số đo fixture, không áp dụng ngưỡng SLA tự đặt.
+
+| Dòng | Xác nhận lần đầu | Replay dữ liệu đã xác nhận · hợp lệ/lỗi/trùng | Nạp + kiểm + xác nhận | Kiểm replay | SQL | CPU Odoo | RSS đỉnh | Kết quả |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1.000 | 1.000 | 0/1/999 | 1,01 s | 0,66 s | 135 | 0,51 s | 132 MiB | PASS |
+| 5.000 | 5.000 | 0/1/4.999 | 4,89 s | 3,11 s | 299 | 2,49 s | 149 MiB | PASS |
+| 10.000 | 10.000 | 0/1/9.999 | 8,39 s | 6,46 s | 504 | 4,04 s | 167 MiB | PASS |
+| 20.000 | 20.000 | 0/1/19.999 | 18,68 s | 12,89 s | 914 | 9,32 s | 212 MiB | PASS |
+| 50.000 | 50.000 qua ba tệp | 0/3/49.997 | 47,22 s | 36,95 s | 2.213 | 23,26 s | 243 MiB | PASS với chia tệp. Một tệp 50.000 bị chặn đúng giới hạn 20.000. |
+
+Các mức 1.000–20.000 cũng kiểm upload lại cùng checksum, nhận lỗi trước khi tạo dòng. Mỗi tệp hợp lệ có 0 lỗi và 0 trùng ở lần đầu. Dữ liệu replay khác checksum bị chặn ở xác nhận. Hash của quant, giữ chỗ, lot, move, move line, picking và Scrap đều khớp trước/sau ở cùng công ty. Bảng POS tăng đúng số dòng fixture và sản lượng 2 đơn vị/dòng. Tất cả phép tải rollback sau đối chiếu. Log thực thi và số liệu từng bước ở `%TEMP%\gs25-w10-test-pos-results.txt` và `%TEMP%\gs25-w10-test-pos-multi-year.txt`.
+
+### Dashboard
+
+- Kỳ 13/12/2021 đến 12/12/2026 trên fixture sau khi xác nhận thêm 50.000 dòng lịch sử. Dashboard RP cho 50.345 dòng toàn phạm vi, đếm từ domain drill-down khớp. Nhóm theo sản phẩm/UoM của riêng fixture có đúng 50.000 dòng và 100.000 đơn vị. Dashboard 168 ms/47 SQL, nhóm dữ liệu Pivot 147 ms/1 SQL. Lượt benchmark nhỏ từ 4,7 đến 28,2 ms cho phép nhóm 1.000–20.000 dòng.
+- Hồi quy RC9 đọc hai bộ lọc, sắp xếp và đếm 200 định mức, cùng ca so snapshot đọc theo lô với từng định mức trên hai sản phẩm có tồn giữ chỗ. Ràng buộc hiện hành chỉ cho một cấu hình lưu trữ/kệ trên một kho NVT. Kiểm kho của hai công ty riêng, giữ giới hạn nghiệp vụ hiện có.
+- Ảnh Chrome ở `%TEMP%\gs25-w10-test-company-chrome-52be7iin`, gồm chuyển công ty, nhu cầu kệ, drill lô và ba kiểu báo cáo Date Check.
+- Thời gian Chrome từ khi điều hướng đến khi thẻ KPI hiện là 5,01 s Replenishment, 1,90 s Receiving và 1,66 s Date Check. Lượt đầu có tải assets, hai lượt sau dùng lại trình duyệt. Số đo gồm cả cầu HTTP cách ly và chu kỳ thăm dò DOM. Ảnh tại `%TEMP%\gs25-w10-test-timing-chrome-w7kffand`.
+
+### Lỗi thực thi và xử lý
+
+- 18 lượt gồm 10 lỗi ở harness cạnh tranh đời trước, hai lần dựng INT-01, hai lần dựng race giữ chỗ, hai lần giả định sai quyền của URL/tình trạng tệp đã đổi chứng từ nguồn, một lần giả định sai ACL Purchase chuẩn và một lần dùng cột `stock.move.name` đã bỏ trong Odoo 19 ở công cụ fingerprint.
+- Chỉnh script thử bên ngoài repository rồi chạy lại theo quy trình hiện hành. Các ca cũ dựa vào POS lấy trực tiếp từ lưu trữ hoặc quản lý xác nhận Scrap chuẩn đã được thay bằng W10-SEC, RC11 và Date Check qua cách ly. Các lượt chẩn đoán không cộng vào ca nghiệp vụ. Source, ACL, record rules và giới hạn 20.000 dòng/tệp giữ nguyên.
+- Log bằng chứng PostgreSQL ở container cách ly trong các tệp `/tmp/gs25-w10-test-*race*.log`, `/tmp/gs25-w10-test-rc*-adjusted.log` và `/tmp/gs25-w10-test-rc7-current-confirmed.log`.
 
 ## W10-SEC
 
