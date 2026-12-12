@@ -126,3 +126,26 @@
 - `docs/week10_audit/11_TESTING_RESULTS.md`
 
 </details>
+
+## 12/12/2026 · W10-UX
+
+- Checkpoint W10-SEC `b8d218195b99419a2fbf45611c110c08e4dbd318`. Baseline 191 ORM PASS, Chrome và JSON-RPC PASS với sáu tài khoản fixture, upgrade smoke PASS. FIX-07 giữ TESTED ISOLATED. FIX-06, FIX-08, FIX-11 giữ PARTIAL.
+- Replenishment `19.0.16.0.0`. POS hiển thị hệ quả của mục đích đã chọn trước khi xác nhận. Dòng DX làm rõ tồn khả dụng NVT, nguồn DW và thiếu nguồn. Phiếu đã đặt hàng hướng dẫn đối chiếu lượng thực xuất/thực nhận theo chứng từ. Tab bàn giao phân biệt bước checklist với bước xác nhận xuất.
+- Receiving `19.0.23.0.0`. Mở rộng cột sản phẩm và lô ở danh sách đếm, phân biệt thực xuất với thực đếm, nhóm lại hộp thoại xem trước theo số lượng và vị trí. Chuẩn hóa tên hiển thị các báo cáo hiện có theo UX-RPT-03.
+- Date Check `19.0.13.0.0`. Hiển thị đơn vị tính của lượng đếm, cảnh báo lô hết hạn và phần cách ly chưa ghi sổ. Nút khai cách ly chỉ xuất hiện sau khi đã đếm đủ vị trí. Nhãn lịch sử và tham chiếu phiếu trên wizard rõ hơn. Điều kiện backend và luồng legacy tiếp tục áp dụng.
+- Baseline đã có tìm mã/tên/barcode và chọn nhiều dòng DX, phân luồng POS, quy trình bàn giao, kiểm đếm theo phiên bản, video, QC, bố cục chi tiết phương án và các mốc xử lý ngoại lệ, cùng lịch và lịch sử Date Check. Đợt này tái sử dụng các màn hình đó. Chuẩn hóa báo cáo chỉ sửa nhãn của dữ liệu hiện có.
+
+| Phạm vi | File thay đổi |
+| --- | --- |
+| `custom_addons/gs25_replenishment/` | `__manifest__.py`, `views/pos_sale_import_views.xml`, `views/replenishment_proposal_views.xml`, `views/stock_picking_views.xml` |
+| `custom_addons/gs25_receiving/` | `__manifest__.py`, `models/shelf_stock.py`, `views/receiving_views.xml`, `views/receiving_report_views.xml`, `wizard/shelf_preview_views.xml` |
+| `custom_addons/gs25_date_check/` | `__manifest__.py`, `models/weekly_inspection.py`, `views/weekly_inspection_views.xml` |
+| `docs/week10_audit/` | `05_BUSINESS_DECISIONS.md`, `07_IMPLEMENTATION_PLAN.md`, `08_TESTING_PLAN.md`, `10_IMPLEMENTATION_LOG.md`, `11_TESTING_RESULTS.md` |
+
+W10-UX để trong working tree trên `feature/week10-improvements` để nghiệm thu. Hai tài liệu ERD có sẵn nằm ngoài phạm vi thay đổi. FIX-02 về thất thoát vận chuyển tiếp tục BLOCKED. Chi tiết nâng cấp, hồi quy, phân quyền và Chrome nằm trong [kết quả kiểm thử](11_TESTING_RESULTS.md#w10-ux).
+
+### 12/12/2026 · W10-UX-CLOSEOUT
+
+- Rà toàn bộ 16 file W10-UX trước closeout theo checkpoint W10-SEC. Giữ ba bản manifest, XML ID, luồng nghiệp vụ, quyền và nguồn báo cáo. Thêm `models/shelf_stock.py` vào phạm vi vì dòng FEFO của wizard dùng định dạng số `%g`. Dùng formatter Odoo theo locale tài khoản và độ chính xác `Product Unit`, cùng độ chính xác với trường Số lượng đề xuất chuyển. Dữ liệu phân bổ và phép tính FEFO giữ nguyên.
+- Trong view phiếu Date Check, đổi nhãn Barcode và Tổng tồn snapshot thành Mã vạch và Tổng tồn lúc chụp. Ngày giờ tiếp tục dùng widget ngày giờ chuẩn theo locale và múi giờ tài khoản.
+- Nâng cấp cách ly hai Add-on có thay đổi closeout và chạy lại các ca liên quan. Registry nạp thành công, 16/16 ca ORM đạt. Các phiên bản giữ nguyên vì gói W10-UX đang chờ nghiệm thu. [Bảng kiểm thử closeout](11_TESTING_RESULTS.md#w10-ux-closeout)

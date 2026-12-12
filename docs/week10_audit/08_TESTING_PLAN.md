@@ -18,6 +18,12 @@ Các kịch bản dưới đây là đề xuất. Chạy trên môi trường c�
 | W10-REPORT | RPT-01 quy chuẩn ngày/UoM/KPI; RPT-02 Dashboard RP và báo cáo chi tiết; RPT-03 Dashboard RC và 8 báo cáo; RPT-04 Dashboard DC và ba tên báo cáo cũ. | Lọc, drill-down, xuất, quyền theo SEC-05; nhãn trạng thái, OWL và biểu đồ Odoo 19. Đối chiếu nguồn theo kỳ và snapshot, giữ XML ID. |
 | W10-TEST và W10-DEPLOY | INT-01: POS → Min–Max → DX → DW/OUT → NVT/IN → NVT/STOR/cách ly → kệ → DC. Hồi quy CORE01 sau cách ly DC; nâng cấp, đối chiếu và diễn tập rollback. | Cùng source/image và vai trò, kiểm DEV/DEMO theo phê duyệt riêng. Smoke DEV theo phạm vi được giao; không tạo chứng từ mới chỉ để lấy bằng chứng. |
 
+### W10-TEST · Tải POS lịch sử
+
+- Dùng CSV tổng hợp ở các cỡ **1.000, 5.000, 10.000, 20.000 và 50.000 dòng** trên database cách ly. Giữ riêng mẫu hợp lệ và mẫu có dòng trùng trong từng cỡ để đối chiếu.
+- Đo thời gian nạp, kiểm tra, xác nhận, chạy lại để kiểm chống trùng và mở báo cáo. Ghi nhận tài nguyên Odoo/PostgreSQL, số lượng bản ghi xác nhận và số dòng bị chặn.
+- Đối chiếu tồn kho, reservation và chứng từ trước/sau xác nhận POS lịch sử. Ca tải thuộc W10-TEST.
+
 Trong hồi quy CORE01 sau W10-DC, kiểm hàng gần hạn còn hợp lệ, hết hạn, bị giữ, thiếu HSD, hàng cách ly, cam kết loại bỏ và lượng đồng thời thuộc nhiều điều kiện. Đối chiếu incoming/outgoing/reservation/DX, UoM, nguồn DW, Min/Target và forecast chuẩn. Kiểm lại lúc đặt hoặc chuyển kệ và tranh chấp POS/kệ/DC trên cùng lượng.
 
 Ghi từng ca với ID, dữ liệu, actor, kỳ vọng, thực tế, trạng thái `PASS`, `FAIL`, `BLOCKED` hoặc `NOT_RUN` và bằng chứng. Khi chạy lại, liên kết về lần cũ và báo cáo kết quả cuối của ca, không cộng các lần chạy trùng. Chỉ đưa bằng chứng đã kiểm tra không chứa thông tin xác thực vào hồ sơ.

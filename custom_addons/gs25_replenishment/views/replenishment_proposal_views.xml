@@ -232,6 +232,10 @@
                         <!-- 5. A05-A08. DANH SÁCH SẢN PHẨM ĐỀ XUẤT -->
                         <page string="Sản phẩm đề xuất" name="lines">
 
+                            <p class="text-muted mb-2" invisible="state != 'ordered'">
+                                Lượng đặt hàng lấy theo số lượng đã duyệt. Xem các chứng từ cung ứng để đối chiếu lượng xuất và nhận từng chuyến.
+                            </p>
+
                             <field name="line_ids" widget="gs25_proposal_lines"
                                    options="{'delete': [('can_remove_lines', '=', True)]}"
                                    readonly="not can_edit_draft and not can_review">
@@ -247,7 +251,8 @@
                                     <field name="on_hand_qty"/>
                                     <field name="qualified_snapshot" column_invisible="1"/>
                                     <field name="eligible_on_hand_qty" invisible="not qualified_snapshot"/>
-                                    <field name="eligible_available_qty" invisible="not qualified_snapshot" optional="hide"/>
+                                    <field name="eligible_available_qty" string="Tồn khả dụng NVT"
+                                           invisible="not qualified_snapshot" optional="show"/>
                                     <field name="ineligible_on_hand_qty" invisible="not qualified_snapshot" optional="hide"/>
                                     <field name="incoming_qty" optional="show"/>
                                     <field name="outgoing_qty" optional="hide"/>
@@ -256,8 +261,8 @@
                                     <field name="max_qty"/>
                                     <field name="avg_daily_sales"/>
                                     <field name="pack_qty" optional="hide"/>
-                                    <field name="source_available_qty" readonly="1"/>
-                                    <field name="source_shortage_qty" invisible="not qualified_snapshot"/>
+                                    <field name="source_available_qty" string="Nguồn DW khả dụng" readonly="1"/>
+                                    <field name="source_shortage_qty" string="Thiếu nguồn DW" invisible="not qualified_snapshot"/>
                                     <field name="suggested_qty"/>
 
                                     <field name="approved_qty"
@@ -536,7 +541,7 @@
     <record id="action_gs25_replenishment_proposal_lines"
             model="ir.actions.act_window">
         <field name="group_ids" eval="[(4, ref('group_gs25_replenishment_user'))]"/>
-        <field name="name">Tổng hợp đề xuất theo sản phẩm</field>
+        <field name="name">Phân tích đề xuất đặt bổ sung</field>
         <field name="res_model">gs25.replenishment.proposal.line</field>
         <field name="view_mode">list,pivot</field>
         <field name="search_view_id" ref="view_gs25_replenishment_proposal_line_search"/>
@@ -563,7 +568,7 @@
 
     <menuitem
         id="menu_gs25_replenishment_proposal_lines"
-        name="Tổng hợp đề xuất"
+        name="Phân tích đề xuất đặt bổ sung"
         parent="menu_gs25_replenishment_reporting"
         action="action_gs25_replenishment_proposal_lines"
         groups="gs25_replenishment.group_gs25_replenishment_user"

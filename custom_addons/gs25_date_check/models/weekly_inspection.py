@@ -30,6 +30,7 @@ class DateCheckInspection(models.Model):
                                                   compute="_compute_inspection", string="Kiểm đếm hiện hành")
     snapshot_total = fields.Float(compute="_compute_inspection", string="Tổng tồn snapshot")
     counted_total = fields.Float(compute="_compute_inspection", string="Tổng thực đếm")
+    inspection_uom_name = fields.Char(related="product_id.uom_id.name", string="Đơn vị kiểm đếm")
     inspection_status = fields.Selection([
         ("new", "Chưa chụp tồn"), ("pending", "Chưa đếm đủ"), ("matched", "Khớp tồn theo vị trí"),
         ("difference", "Có sai lệch cần xác minh"),
@@ -312,6 +313,7 @@ class DateCheckInspectionLine(models.Model):
     company_id = fields.Many2one(related="record_id.company_id", store=True)
     location_id = fields.Many2one("stock.location", required=True, readonly=True, ondelete="restrict", string="Vị trí")
     location_name = fields.Char(related="location_id.complete_name", string="Vị trí")
+    inspection_uom_name = fields.Char(related="record_id.inspection_uom_name", string="Đơn vị")
     revision = fields.Integer(required=True, readonly=True, string="Lần kiểm đếm")
     system_qty = fields.Float(readonly=True, string="Tồn hệ thống")
     counted_qty = fields.Float(string="Lượng thực đếm")

@@ -69,8 +69,11 @@
                             <field name="gs25_check_ready" readonly="not gs25_dispatch_operator or gs25_dispatch_progress not in ('preparing', 'checked')"/>
                         </group>
                     </group>
-                    <div class="text-muted" invisible="gs25_dispatch_progress not in ('preparing', 'checked')">
-                        Kiểm tra số lượng thực tế và lô tại tab Hoạt động. Xác nhận kiểm tra trước khi xác nhận xuất và bàn giao.
+                    <div class="text-muted" invisible="not gs25_dispatch_operator or gs25_dispatch_progress != 'preparing'">
+                        Kiểm tra số lượng thực tế và lô tại tab Hoạt động. Hoàn tất checklist rồi chọn Xác nhận kiểm tra.
+                    </div>
+                    <div class="text-muted" invisible="not gs25_dispatch_operator or gs25_dispatch_progress != 'checked'">
+                        Hàng đã được kiểm tra. Xác nhận phiếu xuất khi bàn giao thực tế cho đơn vị vận chuyển.
                     </div>
                 </page>
             </xpath>

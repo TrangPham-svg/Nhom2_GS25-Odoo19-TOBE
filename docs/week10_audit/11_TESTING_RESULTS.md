@@ -12,6 +12,47 @@
 | W10-RC02 | Kiểm đếm, video SL, QC ba nhóm và quyền minh chứng | TESTED ISOLATED | 180 ORM PASS, 0 FAIL; hai ca PostgreSQL và nâng cấp cách ly PASS. |
 | W10-DC | Lịch, kiểm đếm, cách ly, thực hiện và báo cáo | TESTED ISOLATED, upgrade smoke | 187 ORM PASS; 5 kịch bản PostgreSQL PASS; Chrome PASS trong phạm vi bên dưới. |
 | W10-SEC | Quyền, tích hợp và kiểm kê | TESTED ISOLATED trong phạm vi bên dưới | 191 ORM PASS, 0 FAIL, 0 lỗi. Chrome PASS với sáu tài khoản fixture. |
+| W10-UX | Hồi quy, quyền, nâng cấp và giao diện | TESTED ISOLATED trong phạm vi bên dưới | 191 ORM PASS. Chạy lại 4 ca xem trước bổ sung kệ sau chỉnh bố cục cuối. |
+| W10-UX-CLOSEOUT | Locale, bàn phím, kích thước cửa sổ và luồng từ lịch sử Receiving | TESTED ISOLATED trong phạm vi bên dưới | 16 ORM PASS sau hai chỉnh sửa hiển thị. |
+
+## W10-UX
+
+- Nâng cấp phối hợp ba Add-on trên `gs25_w10_rp01_week7`, registry nạp Replenishment `19.0.16.0.0`, Receiving `19.0.23.0.0` và Date Check `19.0.13.0.0`. Ba chứng từ 1791, 2426, 2766 còn Done. Hai phiếu DC 280 và 311 còn Done, mỗi phiếu giữ hai chứng từ cách ly và một Scrap. Trạng thái Cron khớp checkpoint.
+- **191 ORM PASS, 0 FAIL, 0 lỗi**, gồm hồi quy nghiệp vụ và ma trận quyền W10-SEC. Log `/tmp/gs25-w10-ux-regression.log`. Sau chỉnh chiều rộng bảng lô trong wizard bổ sung kệ, chạy lại **4/4 ca PASS**. Log `/tmp/gs25-w10-ux-shelf-final.log`. Hai log ở container cách ly.
+- Kiểm tra cú pháp 4 file Python và 7 XML. Đối chiếu XML ID, menu cha, action, domain và bộ lọc với checkpoint. Nút cách ly DC bám điều kiện đếm đủ của backend. ACL, record rules, nguồn báo cáo, JS và SCSS giữ nguyên.
+
+| Chrome trên database cách ly | Kết quả | Ảnh trong thư mục tạm Windows ngoài repository |
+| --- | --- | --- |
+| POS và DX. Kiểm hai cảnh báo POS, Pivot lazy load, lọc từ hai dòng còn một và tổng phiếu giữ nguyên. DX ở 1280 × 800. | PASS | `gs25-w10-ux-sec-chrome-1_75xvob` · `anh-pos_record.png`, `anh-pos_live.png`, `hoai-dx-tim-san-pham-1280.png` |
+| DW. Kiểm hai hướng dẫn theo trạng thái, checklist, bàn giao và liên kết phiếu nhận. | PASS | `gs25-w10-ux-dw-chrome-r7f3360c` |
+| Receiving. Tìm barcode, đếm 10, tải WebM, quản lý phát video, chuyển SL cho DW, ghi QC 7 đạt / 2 không đạt / 1 chờ xác minh và gửi KĐ. | PASS | `gs25-w10-ux-rc02-chrome-8mfenrx9`, `gs25-w10-ux-qc-chrome-v9easnvy` |
+| Receiving. Mở trực tiếp từng form dòng KĐ, ghi cách ly vật lý, nhập phần đạt và xác nhận lưu kho trên phiếu fixture 5753. | PASS qua URL form dòng | `gs25-w10-ux-intake-chrome-1adovasv` · `08-nhap-va-cach-ly.png`, `09-da-nhap-phan-dat.png`. Kịch bản bấm từ danh sách lịch sử hết thời gian chờ, chưa xác minh lại đường dẫn đó. |
+| Receiving. Wizard bổ sung kệ ở 1280 × 800, xác nhận và mở đúng phiếu điều chuyển. | PASS | `gs25-w10-ux-shelf-chrome-xvs0o2jv` · `hoai-xem-truoc-bo-sung-ke.png`, `hoai-phieu-bo-sung-ke.png` |
+| Date Check. Lịch, lượt bình thường, đếm và cách ly theo hai vị trí, quản lý duyệt và xác nhận Scrap. | PASS | `gs25-w10-ux-dc-chrome-ywhsszis` · `03a-huong-dan-kiem-dem.png`, `03-dem-va-cach-ly-theo-vi-tri.png`, `05-scrap-da-xac-nhan.png` |
+| Phân quyền bằng sáu tài khoản fixture tương ứng quản trị, quản lý NVT, ba nhân viên NVT và nhân viên DW. Kiểm menu, thao tác trực tiếp bằng JSON-RPC, phạm vi kho và quyền minh chứng. | PASS | `gs25-w10-ux-sec-chrome-1_75xvob` |
+
+Lượt Chrome ban đầu dùng tài khoản fixture en_US. Lượt kiểm tiếp theo dùng vi_VN và ba độ rộng dưới đây. Đối chiếu fingerprint toàn bộ hồ sơ legacy và kiểm tải POS lịch sử thuộc [kế hoạch W10-TEST](08_TESTING_PLAN.md).
+
+## W10-UX-CLOSEOUT
+
+Chrome chạy trên `gs25_w10_rp01_week7`, dùng tài khoản fixture `vi_VN` và múi giờ `Asia/Ho_Chi_Minh`. Kích thước viewport 1280 × 850, 1024 × 850 và 768 × 850. Kết quả closeout ghi riêng với baseline 191 ca.
+
+| Ca | Trạng thái | Kết quả |
+| --- | --- | --- |
+| UX-C01 · Rà soát scope và nâng cấp cách ly | PASS | 5 Python, 7 XML đạt kiểm tra cú pháp. Ba manifest chỉ thay version so với W10-SEC. XML ID, quyền menu/action, domain và nguồn báo cáo khớp checkpoint. Registry nạp thành công. |
+| UX-C02 · Hồi quy bị ảnh hưởng | PASS | 16/16 ORM, 0 lỗi. Gồm TestReceivingShelfPreview, TestReceivingUX và TestWeeklyInspection. Log `/tmp/gs25-w10-ux-closeout-regression.log` trên container cách ly. |
+| UX-C03 · Locale vi_VN | PASS | Số lượng đề xuất và dòng FEFO cùng hiển thị `1.234,50 Đơn vị` trên wizard kệ. Date Check hiển thị `10,00`, `Đơn vị`, nhãn `Mã vạch`, `Tổng tồn lúc chụp`. HSD fixture 23/11 lúc 08:30 UTC hiện `15:30 23 thg 11` theo widget Odoo. |
+| UX-C04 · Receiving từ danh sách lịch sử | PASS | Chờ list lịch sử nạp xong, mở đúng hai dòng theo lượng 2 và 1. Phiếu fixture 5763 ghi 7 vào lưu trữ, 2 vào tồn cách ly và giữ vật lý 1 chờ xác minh. NVT/IN/00028, NVT/STOR/00005 và NVT/INT/00011 đều Done. Kịch bản cũ bấm trước khi list ổn định. |
+| UX-C05 · Tab, Shift+Tab và Escape | PASS | Wizard bổ sung kệ, cách ly và duyệt phương án Date Check lấy focus khi mở. Tab đi theo thứ tự nhập liệu đến nút xác nhận, Shift+Tab quay lại, Escape đóng wizard. |
+| UX-C06 · Khôi phục focus sau Escape | PARTIAL | Trong Chrome headless, focus về `BODY` sau khi đóng wizard, dù đã đặt focus vào nút mở trước khi thao tác. Chưa kiểm lại trên Chrome có cửa sổ và chưa tùy biến cơ chế focus chuẩn của Odoo. |
+| UX-C07 · DEV, thiết bị thật và phạm vi ngoài closeout | NOT TESTED | Chưa nghiệm thu DEV, thiết bị cảm ứng hoặc trình đọc màn hình. W10-REPORT và tải W10-TEST chưa chạy. |
+| UX-C08 · Nhánh xử lý thất thoát vận chuyển của FIX-02 | BLOCKED | Giữ quyết định nghiệp vụ hiện hành về vị trí tổn thất và thẩm quyền ghi giảm. FIX-02 tổng thể giữ PARTIAL. |
+| UX-C09 · Enter | PASS | Enter trên nút xác nhận lập phiếu kệ mở đúng phiếu điều chuyển. Date Check xác nhận cách ly, duyệt phương án và báo kết quả bằng Enter, rồi hoàn tất Scrap trên fixture 511 qua vai trò quản lý. |
+| UX-C10 · Giao diện ở 1280, 1024 và 768 px | PASS | Cảnh báo POS, form DX, danh sách kiểm đếm và lịch sử Receiving, wizard bổ sung kệ, phiếu và hai wizard Date Check mở được cả ba cỡ. Wizard kệ và DC giữ nút xác nhận trong vùng nhìn ở 768 px. Các bảng nhiều cột cần cuộn ngang. Ở cửa sổ hẹp, truy cập các smart button Receiving đã thu gọn qua mục Thêm. |
+
+Hai lỗi công cụ đã được tái kiểm gồm chuỗi assertion tiếng Việt bị lỗi mã hóa PowerShell và phím Enter qua CDP thiếu sự kiện nhập ký tự. Timeout khi mở action ở cửa sổ hẹp được kiểm riêng vì Odoo có thể gom smart button vào mục Thêm.
+
+Ảnh Chrome ngoài repository tại `%TEMP%\gs25-w10-ux-closeout-shelf-glx2fndg` (POS, DX và wizard kệ), `%TEMP%\gs25-w10-ux-closeout-dc-d7t5m84q` (hai wizard và kết quả Scrap), `%TEMP%\gs25-w10-ux-closeout-intake-06t8svfl` (từ danh sách lịch sử đến nhập và lưu kho), `%TEMP%\gs25-w10-ux-closeout-rc-widths-t3ambv0a` (sáu ảnh kiểm đếm và lịch sử Receiving).
 
 ## W10-SEC
 

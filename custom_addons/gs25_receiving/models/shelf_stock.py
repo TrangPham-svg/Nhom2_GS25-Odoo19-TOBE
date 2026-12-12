@@ -1,6 +1,6 @@
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
-from odoo.tools import format_datetime
+from odoo.tools import format_datetime, formatLang
 
 from .receipt_stock import _lock_stock_records, _native_execution, _stock_execution
 from .receiving_exception import ROLE
@@ -24,8 +24,8 @@ def _shelf_unit_label(env, unit):
 
 def _shelf_lot_label(env, lot, qty, unit):
     expiry = lot.expiration_date if lot else False
-    return "%s · %g %s · HSD: %s" % (
-        lot.name or "Không quản lý lô", qty, _shelf_unit_label(env, unit),
+    return "%s · %s %s · HSD: %s" % (
+        lot.name or "Không quản lý lô", formatLang(env, qty, dp="Product Unit"), _shelf_unit_label(env, unit),
         format_datetime(env, expiry) if expiry else "Chưa có HSD",
     )
 

@@ -133,6 +133,16 @@
 
                     </div>
 
+                    <div class="alert alert-info" role="status"
+                         invisible="purpose != 'historical' or state not in ('draft', 'checked')">
+                        Xác nhận để đưa các dòng hợp lệ vào báo cáo bán hàng. Phiếu này không tạo chứng từ xuất kho.
+                    </div>
+                    <div class="alert alert-warning" role="alert"
+                         invisible="purpose != 'stock' or state not in ('draft', 'checked')">
+                        Cập nhật tồn kho sẽ tạo phiếu xuất bán và giảm tồn khả dụng. Hãy chọn mục đích này
+                        khi giao dịch chưa được ghi nhận xuất kho.
+                    </div>
+
                     <!-- CẢNH BÁO DÒNG LỖI / TRÙNG -->
                     <div class="alert alert-warning"
                          role="alert"
@@ -425,7 +435,7 @@
     <record id="action_gs25_pos_sale_lines"
             model="ir.actions.act_window">
         <field name="group_ids" eval="[(6, 0, [ref('group_gs25_replenishment_manager')])]"/>
-        <field name="name">Sản lượng bán POS</field>
+        <field name="name">Phân tích bán hàng</field>
         <field name="res_model">gs25.pos.sale.line</field>
         <field name="view_mode">pivot,list</field>
         <field name="search_view_id" ref="view_gs25_pos_sale_line_search"/>
@@ -444,7 +454,7 @@
 
     <menuitem
         id="menu_gs25_pos_sale_lines"
-        name="Sản lượng bán POS"
+        name="Phân tích bán hàng"
         parent="menu_gs25_replenishment_reporting"
         action="action_gs25_pos_sale_lines"
         groups="gs25_replenishment.group_gs25_replenishment_manager"

@@ -5,15 +5,20 @@
         <field name="arch" type="xml">
             <form string="Lập phiếu bổ sung lên kệ" create="false" edit="false" delete="false">
                 <group>
-                    <field name="product_id" options="{'no_open': True}"/>
-                    <field name="transfer_qty"/>
-                    <field name="uom_label"/>
-                    <field name="storage_id" options="{'no_open': True}"/>
-                    <field name="shelf_id" options="{'no_open': True}"/>
+                    <group string="Mặt hàng và số lượng">
+                        <field name="product_id" options="{'no_open': True}"/>
+                        <field name="transfer_qty"/>
+                        <field name="uom_label"/>
+                    </group>
+                    <group string="Vị trí điều chuyển">
+                        <field name="storage_id" string="Từ khu lưu trữ" options="{'no_open': True}"/>
+                        <field name="shelf_id" string="Đến kệ bán hàng" options="{'no_open': True}"/>
+                    </group>
                 </group>
-                <group string="Lô, số lượng và hạn sử dụng dự kiến">
-                    <field name="lot_preview" nolabel="1"/>
-                </group>
+                <separator string="Lô, số lượng và hạn sử dụng dự kiến"/>
+                <div class="w-100">
+                    <field name="lot_preview" nolabel="1" class="w-100"/>
+                </div>
                 <footer>
                     <button name="action_confirm" type="object" string="Xác nhận lập phiếu" class="btn-primary"/>
                     <button string="Đóng" special="cancel" class="btn-secondary"/>

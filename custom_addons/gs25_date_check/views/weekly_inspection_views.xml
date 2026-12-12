@@ -6,14 +6,15 @@
             <list editable="bottom" create="false" delete="false" decoration-warning="is_difference">
                 <field name="editable" column_invisible="True"/>
                 <field name="is_difference" column_invisible="True"/>
-                <field name="location_name"/>
-                <field name="system_qty"/>
-                <field name="counted_qty" readonly="not editable"/>
-                <field name="counted" readonly="not editable"/>
+                <field name="location_name" width="270px"/>
+                <field name="system_qty" string="Tồn hệ thống"/>
+                <field name="counted_qty" string="Thực đếm" readonly="not editable"/>
+                <field name="counted" string="Đã đếm" readonly="not editable"/>
                 <field name="hold_editable" column_invisible="True"/>
-                <field name="hold_input_qty" readonly="not hold_editable"/>
-                <field name="hold_post_qty" optional="show"/>
+                <field name="hold_input_qty" string="Tách cách ly" readonly="not hold_editable"/>
+                <field name="hold_post_qty" string="Đã ghi sổ" optional="show"/>
                 <field name="difference_qty"/>
+                <field name="inspection_uom_name" optional="show"/>
                 <field name="snapshot_at"/>
             </list>
         </field>
@@ -32,7 +33,7 @@
                         groups="gs25_date_check.group_gs25_date_check_manager"
                         invisible="not inspection_revision or state not in ('waiting', 'approved')"/>
                 <button name="action_gs25_open_quarantine" type="object" string="Xác nhận cách ly vật lý"
-                        invisible="not inspection_revision or quarantine_reported_at or state not in ('draft','waiting','approved') or create_uid != uid"/>
+                        invisible="not inspection_revision or inspection_status in ('new','pending') or quarantine_reported_at or state not in ('draft','waiting','approved') or create_uid != uid"/>
                 <button name="action_gs25_post_quarantine" type="object" string="Ghi sổ cách ly"
                         groups="gs25_date_check.group_gs25_date_check_manager"
                         invisible="quarantine_unposted_qty &lt;= 0 or state not in ('waiting','approved','cancelled')"/>
@@ -56,10 +57,22 @@
             </xpath>
             <xpath expr="//sheet" position="inside">
                 <field name="create_uid" invisible="1"/>
+                <div class="alert alert-danger" role="alert"
+                     invisible="not inspection_required or expiry_status != 'expired' or state in ('done','cancelled')">
+                    Lô đã hết hạn. Tách hàng khỏi khu vực bán và ghi nhận cách ly sau khi kiểm đếm đủ các vị trí.
+                </div>
+                <div class="alert alert-info" role="status"
+                     invisible="not inspection_required or inspection_status != 'pending' or state != 'draft' or create_uid != uid">
+                    Mở Kiểm đếm theo vị trí. Đánh dấu Đã đếm cả khi lượng thực tế bằng 0.
+                </div>
+                <div class="alert alert-warning" role="alert"
+                     invisible="not inspection_required or quarantine_unposted_qty &lt;= 0">
+                    Còn hàng đã tách vật lý nhưng chưa ghi sổ. Kiểm tra tồn khả dụng, lượng giữ chỗ và sai lệch vị trí trước khi ghi sổ phần còn lại.
+                </div>
                 <group string="Kiểm tra toàn bộ lô" invisible="not inspection_required">
                     <group>
                         <field name="inspection_required" invisible="1"/>
-                        <field name="barcode"/>
+                        <field name="barcode" string="Mã vạch"/>
                         <field name="expiry_status" widget="badge"/>
                         <field name="expiry_remaining_days" invisible="not expiration_date"/>
                         <field name="schedule_id" readonly="not can_edit_draft" options="{'no_create': True}"/>
@@ -67,8 +80,9 @@
                     <group>
                         <field name="inspection_revision"/>
                         <field name="inspection_status" widget="badge"/>
-                        <field name="snapshot_total"/>
+                        <field name="snapshot_total" string="Tổng tồn lúc chụp"/>
                         <field name="counted_total"/>
+                        <field name="inspection_uom_name"/>
                         <field name="recount_reason" groups="gs25_date_check.group_gs25_date_check_manager"
                                invisible="not inspection_revision or state not in ('waiting','approved')"/>
                     </group>
@@ -102,12 +116,12 @@
                         <field name="reconciliation_note"/>
                     </group>
                 </group>
-                <group string="Lịch sử snapshot" invisible="not inspection_revision">
+                <group string="Lịch sử kiểm đếm theo vị trí" invisible="not inspection_revision">
                     <field name="inspection_line_ids" nolabel="1">
                         <list create="false" delete="false" decoration-warning="is_difference">
                             <field name="is_difference" column_invisible="True"/>
                             <field name="revision"/>
-                            <field name="location_name"/>
+                            <field name="location_name" width="240px"/>
                             <field name="system_qty"/>
                             <field name="counted_qty"/>
                             <field name="counted"/>
@@ -128,7 +142,7 @@
         <field name="arch" type="xml">
             <form>
                 <group>
-                    <field name="record_id"/>
+                    <field name="record_id" string="Phiếu kiểm tra"/>
                     <field name="revision" invisible="1"/>
                     <field name="action"/>
                     <field name="quantity"/>
@@ -148,7 +162,7 @@
         <field name="arch" type="xml">
             <form>
                 <group>
-                    <field name="record_id"/>
+                    <field name="record_id" string="Phiếu kiểm tra"/>
                     <field name="operation" invisible="1"/>
                     <field name="revision" invisible="1"/>
                     <field name="kind" invisible="operation != 'quarantine'" required="operation == 'quarantine'"/>

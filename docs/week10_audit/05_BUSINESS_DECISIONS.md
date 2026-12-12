@@ -155,6 +155,8 @@ Ma trận mục tiêu đã duyệt tại SEC-02/04. Quyền hiện hành theo c�
 
 **APPROVED DESIGN · PARTIAL.** Việt hóa nhãn, dùng giao diện chuẩn Odoo, ít tầng menu và wizard khi có thể. Tự điền dữ liệu sẵn có. Nút và bước tiếp theo bám vai trò/trạng thái; chỉ bắt lý do tại mốc cần truy vết. Cảnh báo nêu vấn đề và cách tiếp tục. Hỗ trợ tìm/lọc/chọn nhiều khi phù hợp. Cột sản phẩm, mã hàng, lô và lượng dễ đọc, ẩn tên kỹ thuật. Ưu tiên desktop và kiểm soát tràn bảng ở màn hình nhỏ. Danh sách công việc dùng lại action/filter theo vai trò. Chrome kiểm bằng tài khoản nghiệp vụ, song song với quyền backend. UI đã có từ các đợt trước là baseline; W10-UX chỉ xử lý khoảng trống còn lại.
 
+W10-UX đạt **TESTED ISOLATED** trong phạm vi màn hình đã kiểm. Closeout đã kiểm tài khoản `vi_VN`, bàn phím trong wizard và ba độ rộng. UX-STD tổng thể giữ **PARTIAL**. Xác minh khôi phục focus sau khi đóng wizard trên Chrome có cửa sổ thuộc nghiệm thu DEV. [Kết quả kiểm thử](11_TESTING_RESULTS.md#w10-ux-closeout)
+
 ## UX-RPT-01 · Quy chuẩn báo cáo
 
 **APPROVED DESIGN · PENDING.** Mỗi Add-on có một Dashboard Tổng quan. Tận dụng List/Pivot/Graph chuẩn, ưu tiên OWL và ORM/RPC nội bộ. Custom controller và API ngoài nằm ngoài phạm vi. Dùng màu Odoo `#714B67`; xanh lá hợp lệ/hoàn thành, vàng chờ, đỏ lỗi/hết hạn, xanh dương đang xử lý và xám nháp/hủy, kèm nhãn trạng thái. Ngày DD/MM/YYYY. Lọc và mở chi tiết theo quyền. Tách KPI snapshot và KPI theo kỳ. Kiểm UoM trước tổng hợp, dùng công thức backend và dữ liệu thật trong phạm vi, kiểm thư viện biểu đồ với Odoo 19.

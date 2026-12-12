@@ -236,17 +236,17 @@
                 <field name="revision"/>
                 <field name="dispatch_id" optional="hide"/>
                 <field name="expected_product_code" optional="show"/>
-                <field name="expected_product_id"/>
-                <field name="actual_product_id" readonly="id and not can_edit"/>
-                <field name="source_lot_id"/>
+                <field name="expected_product_id" width="235px"/>
+                <field name="actual_product_id" width="235px" readonly="id and not can_edit"/>
+                <field name="source_lot_id" width="165px"/>
                 <field name="source_expiration" optional="show"/>
                 <field name="ordered_qty" optional="show"/>
-                <field name="shipped_qty"/>
+                <field name="shipped_qty" string="Thực xuất DW"/>
                 <field name="dx_unshipped_qty" optional="show"/>
                 <field name="expected_uom_id" optional="hide"/>
-                <field name="counted_qty" readonly="id and not can_edit"/>
+                <field name="counted_qty" string="Lượng thực đếm" readonly="id and not can_edit"/>
                 <field name="uom_id"/>
-                <field name="is_counted" readonly="id and not can_edit"/>
+                <field name="is_counted" string="Đã đếm" readonly="id and not can_edit"/>
                 <field name="difference_qty"/>
                 <field name="result" widget="badge"/>
                 <field name="counted_at" optional="show"/>
