@@ -312,8 +312,7 @@ class TestReceivingStock(ReceivingStockFixture, TransactionCase):
         receipt = proposal.picking_ids.filtered("gs25_receipt_scope")
         original_store = proposal.picking_ids.filtered(lambda p: p.picking_type_id == self.nvt.store_type_id)
         dispatch.action_assign()
-        dispatch.move_ids.picked = True
-        dispatch.with_context(skip_sms=True, skip_backorder=True).button_validate()
+        self._handover_dispatch(dispatch)
         receipt = self._start(receipt)
         self._count(receipt, 10)
         receipt.action_gs25_confirm_count()

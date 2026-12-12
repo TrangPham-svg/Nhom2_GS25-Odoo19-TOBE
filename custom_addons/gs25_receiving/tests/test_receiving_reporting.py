@@ -63,8 +63,7 @@ class TestReceivingReporting(ShelfFixture, TransactionCase):
             with self.assertRaises(AccessError):
                 delivery.with_user(actor).button_validate()
         dispatch = delivery.with_user(central)
-        dispatch.move_ids.picked = True
-        dispatch.with_context(skip_sms=True, skip_backorder=True).button_validate()
+        self._handover_dispatch(dispatch)
         self.assertEqual(dispatch.state, "done")
         self.assertFalse(proposal.with_user(self.warehouse_user).has_access("read"))
         receipt = self._start(receipt)

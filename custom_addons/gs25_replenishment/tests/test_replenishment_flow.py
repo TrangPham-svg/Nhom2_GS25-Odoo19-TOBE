@@ -233,7 +233,15 @@ class TestGS25Replenishment(TransactionCase):
             receiving_step()
             moves = picking.move_ids
         else:
-            moves.picked = True
+            if picking in picking._gs25_regular_dispatches():
+                picking.action_gs25_receive_dispatch()
+                picking.write({
+                    "gs25_check_items": True, "gs25_check_lots": True,
+                    "gs25_check_packaging": True, "gs25_check_ready": True,
+                })
+                picking.action_gs25_check_dispatch()
+            else:
+                moves.picked = True
             picking.with_context(skip_sms=True).button_validate()
         self.assertEqual(picking.state, "done")
         self.assertEqual(set(moves.mapped("state")), {"done"})

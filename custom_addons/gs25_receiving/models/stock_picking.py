@@ -402,6 +402,76 @@ class StockPicking(models.Model):
             body=message, author_id=self.env.user.partner_id.id, subtype_xmlid="mail.mt_note",
         )
 
+    def _gs25_regular_dispatches(self):
+        return super()._gs25_regular_dispatches().filtered(
+            lambda picking: not picking.sudo().gs25_resolution_plan_id
+        )
+
+    def _gs25_split_dispatch_move(self, move, quantity, origins):
+        values = move._split(quantity)
+        if len(values) != 1:
+            raise ValidationError("Không thể tách lượng chưa bàn giao theo đơn vị của dòng kho.")
+        values[0].update(move_orig_ids=[Command.set(origins.ids)], move_dest_ids=[Command.clear()])
+        copy = move.create(values)
+        copy._action_confirm(merge=False, create_proc=False)
+        return copy
+
+    def _gs25_split_partial_dispatch_receipts(self):
+        self.ensure_one()
+        dispatch = self._gs25_stock_environment()
+        remaining_dispatch = dispatch.backorder_ids.filtered(lambda pick: pick.state not in ("done", "cancel"))
+        if not remaining_dispatch:
+            return
+        future = remaining_dispatch.move_ids.filtered(lambda move: move.state not in ("done", "cancel"))
+        shipped = dispatch.move_ids.filtered(lambda move: move.state == "done")
+        receipts = (future | shipped).move_dest_ids.picking_id.filtered(lambda pick: pick._gs25_receiving_sources())
+        locks = self.env["stock.warehouse"]
+        locks._gs25_lock_stock_rows(receipts, exclusive=True)
+        for receipt in receipts.sorted("id"):
+            if receipt.gs25_received_at or receipt.state in ("done", "cancel"):
+                raise ValidationError("Phiếu NVT đã tiếp nhận. Không thể tách phần chưa bàn giao.")
+            moves = receipt.move_ids.filtered(lambda move: move.state != "cancel")
+            locks._gs25_lock_stock_rows(moves, exclusive=True)
+            stores = receipt._gs25_store_moves(receipt.picking_type_id.warehouse_id)
+            locks._gs25_lock_stock_rows(stores.picking_id, exclusive=True)
+            locks._gs25_lock_stock_rows(stores, exclusive=True)
+            later_in = moves.browse()
+            later_store = stores.browse()
+            for move in moves:
+                origins = move.move_orig_ids.filtered(lambda origin: origin.state != "cancel")
+                next_origins = origins & future
+                if not next_origins:
+                    continue
+                done_origins = origins & shipped
+                if origins != (done_origins | next_origins):
+                    raise ValidationError("Dòng nhận ghép nhiều chuyến. Cần đối chiếu trước khi tách.")
+                store = stores.filtered(lambda row: move in row.move_orig_ids)
+                if len(store) > 1 or (store and store.move_orig_ids != move):
+                    raise ValidationError("Dòng lưu kho ghép nhiều nguồn. Cần đối chiếu trước khi tách.")
+                if not done_origins:
+                    later_in |= move
+                    later_store |= store
+                    continue
+                unit = move.product_id.uom_id
+                later_qty = sum(next_origins.mapped("product_qty"))
+                if unit.compare(later_qty + sum(done_origins.mapped("product_qty")), move.product_qty):
+                    raise ValidationError("Lượng đặt và lượng tách chuyến không khớp dòng nhận.")
+                split = self._gs25_split_dispatch_move(move, later_qty, next_origins)
+                move.write({"move_orig_ids": [Command.set(done_origins.ids)]})
+                later_in |= split
+                if store and unit.compare(store.product_qty, later_qty) > 0:
+                    later_store |= self._gs25_split_dispatch_move(store, later_qty, split)
+                elif store:
+                    # An unreserved push with zero planned quantity is rebuilt on actual intake.
+                    if not unit.is_zero(store.product_qty):
+                        raise ValidationError("Lượng lưu kho không khớp lượng tách chuyến.")
+            if later_in and later_in != moves:
+                receipt._create_backorder(backorder_moves=later_in)
+            for store_picking in later_store.picking_id:
+                pending = later_store.filtered(lambda move: move.picking_id == store_picking)
+                if pending != store_picking.move_ids.filtered(lambda move: move.state != "cancel"):
+                    store_picking._create_backorder(backorder_moves=pending)
+
     def _gs25_notify_dispatch(self, dispatch):
         self.ensure_one()
         self.flush_recordset()
@@ -418,13 +488,20 @@ class StockPicking(models.Model):
         if not users:
             return
         action = self.env.ref("gs25_receiving.action_receiving_picking")
+        dispatch_message = (
+            "Kho tổng đã bàn giao %s cho %s, đơn vị vận chuyển %s."
+            % (dispatch.name, self.gs25_receipt_dx, dispatch.gs25_dispatch_carrier)
+            if dispatch.gs25_dispatch_handed_at else
+            "Kho tổng đã xuất %s cho đề xuất %s." % (dispatch.name, self.gs25_receipt_dx)
+        )
         self.sudo().with_context(mail_notify_force_send=False).message_notify(
             partner_ids=users.partner_id.ids, author_id=self.env.ref("base.partner_root").id,
-            subject="GS25 - Kho tổng đã xuất hàng",
+            subject="GS25 - Kho tổng đã bàn giao hàng" if dispatch.gs25_dispatch_handed_at else
+                    "GS25 - Kho tổng đã xuất hàng",
             body=Markup(
-                '<p>Kho tổng đã xuất %s cho đề xuất %s.</p>'
+                '<p>%s</p>'
                 '<p><a href="/odoo/action-%s/%s">Xem phiếu tiếp nhận %s</a></p>'
-            ) % (dispatch.name, self.gs25_receipt_dx, action.id, self.id, self.name),
+            ) % (dispatch_message, action.id, self.id, self.name),
         )
         self._gs25_write_receipt({"gs25_notified_dispatch_ids": [Command.link(dispatch.id)]})
 
@@ -437,6 +514,8 @@ class StockPicking(models.Model):
         pending = self.filtered(lambda picking: picking.state not in ("done", "cancel"))
         result = super()._action_done()
         for dispatch in pending.filtered(lambda picking: picking.state == "done"):
+            if dispatch.gs25_dispatch_handed_at:
+                dispatch._gs25_split_partial_dispatch_receipts()
             for receipt in dispatch.sudo().move_ids.move_dest_ids.picking_id.sorted("id"):
                 if receipt._gs25_receiving_sources() & dispatch:
                     receipt._gs25_notify_dispatch(dispatch)

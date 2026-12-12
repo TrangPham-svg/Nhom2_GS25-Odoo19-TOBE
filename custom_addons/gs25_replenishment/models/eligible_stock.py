@@ -78,7 +78,7 @@ class StockWarehouse(models.Model):
             )
             records.invalidate_recordset()
 
-    def _gs25_qualified_stock(self, products, *, locations=None, supply=False, lock=False):
+    def _gs25_qualified_stock(self, products, *, locations=None, supply=False, lock=False, own_reservation=None):
         """Return warehouse quantities in each product's inventory UoM."""
         self.ensure_one()
         physical_locations, eligible_locations = self._gs25_eligible_stock_locations()
@@ -103,6 +103,7 @@ class StockWarehouse(models.Model):
         }
 
         now = fields.Datetime.now()
+        own_reservation = dict(own_reservation or {})
         minimum = {p.id: self._gs25_supply_minimum_days(p) for p in products} if supply else {}
         # Allocate a warehouse-wide hold once, in stable location order. Draft
         # Scrap or another whole-bucket exclusion can satisfy the same lot hold.
@@ -144,7 +145,10 @@ class StockWarehouse(models.Model):
                 row["reasons"].add((lot.name or "Không quản lý lô", reason))
             row["physical"] += quantity
             row["eligible"] += qualified
-            free = qualified - quant.reserved_quantity
+            key = (quant.location_id.id, product.id, lot.id or False)
+            credit = min(own_reservation.get(key, 0.0), max(0.0, quant.reserved_quantity))
+            own_reservation[key] = own_reservation.get(key, 0.0) - credit
+            free = qualified - quant.reserved_quantity + credit
             row["available"] += free if qualified else 0.0
             if qualified or free > 0:
                 row["rows"].append((quant, qualified, free))

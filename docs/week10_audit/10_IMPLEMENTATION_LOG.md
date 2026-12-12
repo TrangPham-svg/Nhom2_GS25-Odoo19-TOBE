@@ -49,3 +49,11 @@
 - Giữ quyền nhóm hiện hành. Nhân viên DW có cả vai trò phản hồi Receiving và vai trò Kho tổng hiện có của Replenishment thực hiện chứng từ với quyền Inventory kế thừa. Quản lý NVT thống nhất phương án và đóng hồ sơ khi đủ điều kiện. Không thêm ACL, trạng thái hay menu.
 - Giới hạn hiệu chỉnh ở tuyến có vị trí trả thuộc DW xác định, nguồn lô phân bổ rõ và tồn trung chuyển khả dụng. Các phân bổ nguồn không rõ, hàng có chủ sở hữu/kiện, hoặc chứng từ hiệu chỉnh còn mở phải được đối chiếu riêng. Chứng từ gốc hoàn tất và HSD giữ nguyên.
 - Thất thoát đã xác minh tiếp tục **BLOCKED**; Scrap chỉ được khảo sát trên fixture, chính sách tiêu hủy hàng cách ly hiện tại không cấp thẩm quyền ghi giảm thất thoát trung chuyển. Chưa rõ nguyên nhân vẫn giữ nghĩa vụ mở.
+
+## 12/12/2026 · W10-RP02
+
+- Checkpoint RC01B `8258bf2e8bf9e4684fdaec346dae891a7faf8e3b`. Giữ FIX-02 PARTIAL; đề xuất đưa ghi giảm thất thoát ra khỏi phạm vi triển khai tuần 10.
+- Replenishment `19.0.13.0.0`; Receiving `19.0.19.0.0`; Date Check giữ `19.0.10.0.0`. RP02 để working tree trên nhánh feature.
+- Tiếp nhận, checklist, người kiểm, người bàn giao và Samsung SDS được ghi trên DW/OUT. Xác nhận xuất dùng chuyển kho chuẩn. Dòng thao tác kho giữ số lượng thực tế, lô và UoM. NVT tiếp tục kiểm đếm, QC và lưu kho độc lập.
+- Kiểm FEFO lúc xác nhận từ cùng dịch vụ tồn CORE01, chỉ cộng lại lượng phiếu đang giữ khi đối chiếu khả dụng. Bản kiểm tra gắn với nội dung dòng soạn. Nếu lượng, lô, HSD hoặc tình trạng đủ điều kiện đổi, kiểm lại trước khi xuất.
+- Backorder chuẩn và NVT/IN cho phần chưa gửi được liên kết riêng. NVT nhận được phần đã gửi ngay, thông báo một lần theo chuyến và quyền đọc. Chuyển giao bù của hồ sơ ngoại lệ, hiệu chỉnh xuất ghi thừa, tồn bán và ba bước Receiving tiếp tục dùng workflow đã có.

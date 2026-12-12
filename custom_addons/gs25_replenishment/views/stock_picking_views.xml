@@ -1,15 +1,78 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <record id="view_stock_picking_search_gs25_dispatch" model="ir.ui.view">
+        <field name="name">stock.picking.search.gs25.dispatch</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_internal_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <separator groups="gs25_replenishment.group_gs25_replenishment_central"/>
+                <filter name="gs25_dispatch_new" string="DW chờ tiếp nhận"
+                        groups="gs25_replenishment.group_gs25_replenishment_central"
+                        domain="[('gs25_proposal_id', '!=', False), ('picking_type_code', '=', 'outgoing'), ('picking_type_id.warehouse_id.gs25_central_scope', '=', True), ('state', 'not in', ('done', 'cancel')), ('gs25_dispatch_received_at', '=', False)]"/>
+                <filter name="gs25_dispatch_preparing" string="DW đang chuẩn bị"
+                        groups="gs25_replenishment.group_gs25_replenishment_central"
+                        domain="[('gs25_dispatch_received_at', '!=', False), ('state', 'not in', ('done', 'cancel'))]"/>
+                <filter name="gs25_dispatch_handed" string="DW đã bàn giao"
+                        groups="gs25_replenishment.group_gs25_replenishment_central"
+                        domain="[('gs25_dispatch_handed_at', '!=', False)]"/>
+            </xpath>
+        </field>
+    </record>
     <record id="view_stock_picking_form_gs25_replenishment" model="ir.ui.view">
         <field name="name">stock.picking.form.gs25.replenishment</field>
         <field name="model">stock.picking</field>
         <field name="inherit_id" ref="stock.view_picking_form"/>
         <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_gs25_receive_dispatch" type="object" string="Tiếp nhận yêu cầu"
+                        class="btn-primary" invisible="not gs25_dispatch_operator or gs25_dispatch_progress != 'request'"/>
+                <button name="action_gs25_check_dispatch" type="object" string="Xác nhận kiểm tra"
+                        invisible="not gs25_dispatch_operator or gs25_dispatch_progress not in ('preparing', 'checked')"/>
+                <button name="action_gs25_reserve_dispatch" type="object" string="Soạn lại theo FEFO"
+                        confirm="Tính lại lô và số lượng khả dụng theo yêu cầu cung ứng? Checklist hiện tại sẽ được xóa."
+                        invisible="not gs25_dispatch_operator or gs25_dispatch_progress not in ('preparing', 'checked')"/>
+            </xpath>
+            <xpath expr="//button[@name='button_validate'][1]" position="attributes">
+                <attribute name="invisible" add="(gs25_dispatch_workflow and (not gs25_dispatch_operator or gs25_dispatch_progress != 'checked'))" separator=" or "/>
+            </xpath>
+            <xpath expr="//button[@name='button_validate'][2]" position="attributes">
+                <attribute name="invisible" add="(gs25_dispatch_workflow and (not gs25_dispatch_operator or gs25_dispatch_progress != 'checked'))" separator=" or "/>
+            </xpath>
             <xpath expr="//field[@name='origin']" position="after">
+                <field name="gs25_dispatch_workflow" invisible="1"/>
+                <field name="gs25_dispatch_operator" invisible="1"/>
+                <field name="gs25_dispatch_needs_lots" invisible="1"/>
                 <field name="gs25_proposal_id"
                        readonly="1"
                        invisible="not gs25_proposal_id"
                        options="{'no_create': True, 'no_open': True}"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page name="gs25_dispatch" string="Cung ứng và bàn giao" invisible="not gs25_dispatch_workflow">
+                    <group>
+                        <group string="Tiến độ cung ứng">
+                            <field name="gs25_dispatch_progress" widget="badge"/>
+                            <field name="gs25_dispatch_received_by"/>
+                            <field name="gs25_dispatch_received_at"/>
+                            <field name="gs25_dispatch_checked_by"/>
+                            <field name="gs25_dispatch_checked_at"/>
+                            <field name="gs25_dispatch_handed_by"/>
+                            <field name="gs25_dispatch_handed_at"/>
+                            <field name="gs25_dispatch_carrier"/>
+                        </group>
+                        <group string="Kiểm tra thực tế">
+                            <field name="gs25_check_items" readonly="not gs25_dispatch_operator or gs25_dispatch_progress not in ('preparing', 'checked')"/>
+                            <field name="gs25_check_lots" invisible="not gs25_dispatch_needs_lots"
+                                   readonly="not gs25_dispatch_operator or gs25_dispatch_progress not in ('preparing', 'checked')"/>
+                            <field name="gs25_check_packaging" readonly="not gs25_dispatch_operator or gs25_dispatch_progress not in ('preparing', 'checked')"/>
+                            <field name="gs25_check_ready" readonly="not gs25_dispatch_operator or gs25_dispatch_progress not in ('preparing', 'checked')"/>
+                        </group>
+                    </group>
+                    <div class="text-muted" invisible="gs25_dispatch_progress not in ('preparing', 'checked')">
+                        Kiểm tra số lượng thực tế và lô tại tab Hoạt động. Xác nhận kiểm tra trước khi xác nhận xuất và bàn giao.
+                    </div>
+                </page>
             </xpath>
         </field>
     </record>

@@ -291,6 +291,7 @@
                                     <field name="location_id"/>
                                     <field name="location_dest_id"/>
                                     <field name="scheduled_date"/>
+                                    <field name="gs25_dispatch_progress" widget="badge"/>
                                     <field name="state" widget="badge"/>
                                 </list>
                             </field>

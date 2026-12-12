@@ -8,6 +8,22 @@
 | W10-INIT | Backend, quyền, đồng thời, Chrome, upgrade | NOT_RUN | Phạm vi W10-INIT chỉ cho phép khởi tạo nhánh và tài liệu. |
 | W10-CONSOLIDATE | Rà source, tài liệu, checkpoint và bằng chứng | Đã rà tài liệu | Dùng lại kết quả cách ly RP01/CORE01/RC01, không chạy thêm ca Odoo. |
 | W10-RC01B | Chứng từ hiệu chỉnh xuất ghi thừa và khảo sát thất thoát | PARTIAL | Hiệu chỉnh và hồi quy đã kiểm trên bản cách ly. Ghi giảm thất thoát vẫn BLOCKED. |
+| W10-RP02 | DW soạn hàng, kiểm tra, bàn giao và NVT tiếp nhận từng chuyến | TESTED ISOLATED | 178 ORM PASS, 0 FAIL. Đồng thời, Chrome và nâng cấp cách ly PASS. |
+
+## W10-RP02
+
+Các lượt ORM dùng chung bộ ca, bảng chỉ ghi tổng của lượt cuối. Toàn bộ ca dùng Odoo 19 và PostgreSQL cách ly `gs25_w10_rp01_week7`.
+
+| Kiểm thử | Kết quả | Bằng chứng |
+|---|---|---|
+| ORM và hồi quy ba Add-on | 178 PASS, 0 FAIL | Luồng DW và người nhận OdooBot; HSD hết hạn, thiếu HSD và dưới ngưỡng; FEFO nhiều lô; giữ chỗ và hàng chờ loại bỏ; chặn sửa lượng trên chứng từ đã hoàn tất. Bao gồm RP01, CORE01, RC01, RC01B, Date Check và bổ sung lên kệ. |
+| Chuyến tách 30/25/23 | PASS | Một DW/OUT backorder 5 và một NVT/IN tương ứng. Chuyến đầu đếm 23 trên lượng bàn giao 25, sinh SL đúng 2; 5 chưa cung ứng giữ riêng. |
+| Tiếp nhận chuyến thứ hai | PASS | Chuyến backorder giao/nhận 5/5 và kết thúc nghĩa vụ cung ứng gốc. Tồn DW / trung chuyển / NVT là 0 / 2 / 28; 2 sai lệch chuyến đầu còn trung chuyển. Giao dịch kiểm thử rollback. |
+| Đồng thời PostgreSQL | PASS | PID 969 và 970 cùng xác nhận phiếu 2426. Sau commit chỉ có một bàn giao, một backorder DW, một phiếu nhận chờ tương ứng và một thông báo cho chuyến đầu. |
+| Chrome | PASS | NVT xem phiếu xuất mà không có nút xác nhận DW. DW tiếp nhận, đánh dấu checklist, bấm xác nhận và thấy Samsung SDS. Nhân viên NVT mở được phiếu nhận đã sẵn sàng. |
+| Upgrade cách ly từ RC01B | PASS | RP `19.0.12.0.0` → `19.0.13.0.0`, RC `19.0.18.0.0` → `19.0.19.0.0`, DC giữ `19.0.10.0.0`. Đối chiếu chứng từ hiệu chỉnh 1791 vẫn Done, liên kết move nguồn, phương án và lượng thực hiện 2 còn nguyên. |
+
+Log trong container cách ly gồm `/tmp/gs25-w10-rp02-final.log`, `/tmp/gs25-w10-rp02-race.log`, `/tmp/gs25-w10-rp02-followup.log`, `/tmp/gs25-w10-rp02-browser.log` và `/tmp/gs25-w10-rp02-versions.log`. Ảnh trong `%TEMP%/gs25-w10-rp02-chrome-nfusei_5`.
 
 ## W10-RC01B
 

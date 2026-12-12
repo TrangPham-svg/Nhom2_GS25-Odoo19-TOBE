@@ -88,10 +88,21 @@ class ReceivingFixture:
         dispatch.action_assign()
         self.assertEqual(out_move.quantity, shipped)
         if dispatch_now:
-            out_move.picked = True
-            dispatch.with_context(skip_backorder=True, skip_sms=True).button_validate()
+            self._handover_dispatch(dispatch)
             self.assertEqual(dispatch.state, "done")
         return dispatch, receipt, in_move
+
+    def _check_dispatch(self, dispatch):
+        dispatch.action_gs25_receive_dispatch()
+        dispatch.write({
+            "gs25_check_items": True, "gs25_check_lots": True,
+            "gs25_check_packaging": True, "gs25_check_ready": True,
+        })
+        dispatch.action_gs25_check_dispatch()
+
+    def _handover_dispatch(self, dispatch):
+        self._check_dispatch(dispatch)
+        return dispatch.with_context(skip_backorder=True, skip_sms=True).button_validate()
 
     def _start(self, picking, actor=None):
         actor = actor or self.employee
@@ -117,6 +128,106 @@ class ReceivingFixture:
 
 @tagged("post_install", "-at_install")
 class TestReceiving(ReceivingFixture, TransactionCase):
+    def test_w10_rp02_partial_native_backorder_and_trip_shortage(self):
+        dispatch, receipt, _move = self._chain([(30, None)], dispatch_now=False)
+        self.warehouse_user.group_ids = [Command.link(
+            self.env.ref("gs25_replenishment.group_gs25_replenishment_central").id,
+        )]
+        dw = dispatch.with_user(self.warehouse_user)
+        with self.assertRaises(AccessError):
+            dispatch.with_user(self.manager).action_gs25_receive_dispatch()
+        with self.assertRaises(AccessError):
+            dw.write({"gs25_dispatch_handed_at": fields.Datetime.now()})
+        with self.assertRaises(ValidationError):
+            dw.with_context(skip_backorder=True).button_validate()
+        dw.move_ids.quantity = 25
+        self._check_dispatch(dw)
+        button = dw.with_context(skip_sms=True).button_validate()
+        self.assertEqual(button["res_model"], "stock.backorder.confirmation")
+        self.env[button["res_model"]].with_user(self.warehouse_user).with_context(
+            **button["context"]
+        ).create({}).process()
+        self.assertEqual((dispatch.state, dispatch.gs25_dispatch_carrier), ("done", "Samsung SDS"))
+        self.assertEqual(dispatch.gs25_dispatch_handed_by, self.warehouse_user)
+        self.assertEqual(len(dispatch.backorder_ids), 1)
+        self.assertEqual(dispatch.backorder_ids.move_ids.product_uom_qty, 5)
+        self.assertFalse(dispatch.backorder_ids.gs25_dispatch_received_at)
+        self.assertTrue(receipt.gs25_dispatch_ready)
+        self.assertEqual(dispatch.backorder_ids.move_ids.move_dest_ids.picking_id, receipt.backorder_ids)
+        self.assertEqual(receipt.backorder_ids.move_ids.product_uom_qty, 5)
+        self.assertEqual(receipt.gs25_notified_dispatch_ids, dispatch)
+        receiving = self._start(receipt)
+        count = self._count(receiving, 23)
+        receiving.action_gs25_confirm_count()
+        self.assertEqual((count.ordered_qty, count.shipped_qty, count.counted_qty, count.dx_unshipped_qty),
+                         (30, 25, 23, 5))
+        self.assertEqual(receiving.gs25_exception_ids.filtered(lambda case: case.kind == "sl").line_ids.quantity, 2)
+        receiving.action_gs25_prepare_quality()
+        receiving._gs25_current_quality().write(self._qc_values(23))
+        receiving.action_gs25_confirm_quality()
+        receiving.action_gs25_finalize_receipt()
+        receiving.action_gs25_store_accepted()
+        self.assertEqual(receipt.backorder_ids.state, "waiting")
+        with self.assertRaises(AccessError):
+            dw.move_line_ids.write({"quantity": 26})
+        with self.assertRaises(ValidationError):
+            dw.action_gs25_receive_dispatch()
+        dw.button_validate()
+        self.assertEqual(len(dispatch.backorder_ids), 1)
+
+    def test_w10_rp02_rechecks_expiry_and_policy_at_issue(self):
+        dispatch, _, _ = self._chain([(2, self.lots[0])], product=self.tracked, dispatch_now=False)
+        self._check_dispatch(dispatch)
+        policy = self.env["gs25.receiving.expiry.policy"].create({
+            "company_id": self.company.id, "product_id": self.tracked.id, "minimum_days": 30,
+        })
+        with self.assertRaisesRegex(ValidationError, "ngưỡng"):
+            dispatch.with_context(skip_backorder=True).button_validate()
+        self.assertFalse(dispatch.gs25_dispatch_handed_at)
+        policy.minimum_days = 0
+        self.lots[0].expiration_date = fields.Datetime.now() - timedelta(days=1)
+        with self.assertRaisesRegex(ValidationError, "Hết hạn"):
+            dispatch.with_context(skip_backorder=True).button_validate()
+        self.lots[0].expiration_date = False
+        with self.assertRaisesRegex(ValidationError, "Thiếu HSD"):
+            dispatch.with_context(skip_backorder=True).button_validate()
+        self.assertFalse(dispatch.gs25_dispatch_handed_at)
+
+    def test_w10_rp02_refresh_fefo_ignores_reserved_and_excluded_stock(self):
+        later, earlier, excluded = self.lots
+        dispatch, _, _ = self._chain([(4, later)], product=self.tracked, dispatch_now=False)
+        dispatch.action_gs25_receive_dispatch()
+        now = fields.Datetime.now()
+        later.removal_date = now + timedelta(days=8)
+        earlier.removal_date = now + timedelta(days=3)
+        excluded.removal_date = now + timedelta(days=1)
+        quant = self.env["stock.quant"]
+        quant._update_available_quantity(self.tracked, self.dw.lot_stock_id, 3, lot_id=earlier)
+        quant._update_available_quantity(self.tracked, self.dw.lot_stock_id, 4, lot_id=excluded)
+        self.env["stock.scrap"].create({
+            "company_id": self.company.id, "location_id": self.dw.lot_stock_id.id,
+            "product_id": self.tracked.id, "lot_id": excluded.id, "scrap_qty": 1,
+        })
+        competing = self.env["stock.move"].create({
+            "company_id": self.company.id, "product_id": self.tracked.id, "product_uom": self.tracked.uom_id.id,
+            "product_uom_qty": 1, "location_id": self.dw.lot_stock_id.id, "location_dest_id": self.transit.id,
+        })
+        competing._action_confirm()
+        competing._do_unreserve()
+        self.dw._gs25_reserve_qualified_move(competing, [(self.dw.lot_stock_id.id, earlier.id, 1)])
+        dispatch.action_gs25_reserve_dispatch()
+        actual = {row.lot_id.id: row.quantity for row in dispatch.move_line_ids}
+        self.assertEqual(actual, {earlier.id: 2, later.id: 2})
+        self.assertFalse(dispatch.gs25_check_ready)
+        dispatch.write({
+            "gs25_check_items": True, "gs25_check_lots": True,
+            "gs25_check_packaging": True, "gs25_check_ready": True,
+        })
+        dispatch.action_gs25_check_dispatch()
+        dispatch.with_context(skip_backorder=True, skip_sms=True).button_validate()
+        self.assertEqual(dispatch.state, "done")
+        self.assertEqual(competing.quantity, 1)
+
     def test_application_and_roles(self):
         self.assertEqual(self.env.ref("gs25_receiving.menu_receiving_root").name, "GS25 Nhập kho và kiểm đếm")
         self.assertTrue(self.manager.has_group("gs25_receiving.group_receiving_user"))
@@ -139,17 +250,18 @@ class TestReceiving(ReceivingFixture, TransactionCase):
             receipt.with_user(self.warehouse_user).action_gs25_start_receiving()
         notifications = self.env["mail.message"].search([
             ("model", "=", "stock.picking"), ("res_id", "=", receipt.id),
-            ("subject", "=", "GS25 - Kho tổng đã xuất hàng"),
+            ("subject", "=", "GS25 - Kho tổng đã bàn giao hàng"),
         ])
         self.assertEqual(len(notifications), 1)
         self.assertEqual(notifications.partner_ids, (self.employee | self.manager).partner_id)
         self.assertEqual(notifications.author_id, self.env.ref("base.partner_root"))
         self.assertIn(f"/{receipt.id}", notifications.body)
         self.assertIn(receipt.gs25_proposal_id.name, notifications.body)
+        self.assertIn("Samsung SDS", notifications.body)
         receipt._gs25_notify_dispatch(dispatch)
         self.assertEqual(self.env["mail.message"].search_count([
             ("model", "=", "stock.picking"), ("res_id", "=", receipt.id),
-            ("subject", "=", "GS25 - Kho tổng đã xuất hàng"),
+            ("subject", "=", "GS25 - Kho tổng đã bàn giao hàng"),
         ]), 1)
 
     def test_outside_scope_remains_standard_inventory(self):
@@ -358,8 +470,7 @@ class TestReceiving(ReceivingFixture, TransactionCase):
         with self.assertRaises(ValidationError):
             self._start(receipt)
         dispatch.action_assign()
-        dispatch.move_ids.picked = True
-        dispatch.with_context(skip_sms=True, skip_backorder=True).button_validate()
+        self._handover_dispatch(dispatch)
         receipt = self._start(receipt)
         self.assertEqual(receipt.gs25_dispatch_ids, dispatch)
         self.assertEqual(receipt._gs25_current_count().shipped_qty, 10)

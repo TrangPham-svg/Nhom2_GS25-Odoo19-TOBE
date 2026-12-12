@@ -44,14 +44,14 @@ Mỗi mục dưới đây ghi lại thiết kế đã duyệt. Trạng thái tri
 
 ## RP-03 · Soạn và xuất hàng tại DW
 
-**APPROVED DESIGN · PARTIAL**
+**APPROVED DESIGN · TESTED ISOLATED (W10-RP02)**
 
 - Tận dụng DW/OUT. Ghi nhận tiếp nhận yêu cầu, người thực hiện, thời điểm và bàn giao vận chuyển Samsung SDS.
 - Chọn hàng theo FEFO và ngưỡng HSD tiếp nhận. Kiểm sản phẩm, lượng, lô, HSD, bao bì và đóng gói trước xuất.
 - Tách lượng đặt, thực xuất và thực nhận. Không tạo vai trò quản lý DW mới, module vận tải hoặc tích hợp API vận tải.
 - Ghi người chuẩn bị, người bàn giao, thời điểm và thông tin chuyến hoặc minh chứng phù hợp. Phân biệt thiếu cung ứng với sai lệch theo chuyến. Samsung SDS chỉ là đơn vị vận chuyển. Quản trị nội bộ DW nằm ngoài phạm vi.
 
-CORE01 đã kiểm và giữ nguồn lúc đặt. W10-RP02 còn kiểm trước xuất, checklist, tiếp nhận yêu cầu, bàn giao, xử lý thiếu nguồn hoặc nhiều lô trong cùng chuyến.
+CORE01 kiểm và giữ nguồn lúc đặt. W10-RP02 bổ sung tiến độ ngay trên DW/OUT, checklist thực tế, soạn lại theo FEFO, kiểm lại dữ liệu dưới khóa lúc xuất, và ghi bàn giao Samsung SDS cùng chứng từ chuẩn. Phần chưa giao tiếp tục bằng backorder; NVT xử lý phần thực giao bằng phiếu nhận riêng. Chuyến giao bù hồ sơ SL giữ workflow riêng của Receiving.
 
 ## RC-01 · Đối soát sai lệch số lượng
 
