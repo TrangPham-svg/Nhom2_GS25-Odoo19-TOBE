@@ -13,3 +13,5 @@ Nguồn là AUDIT-03 đọc `gs25_mis_dev` ngày 12/12/2026, khoảng 01:55–02
 | Tự động hóa | Hai Cron Date Check bật. Một Cron Replenishment và ba Cron Receiving tắt ở mốc AUDIT-03/04. Không suy ra mốc Cron hiện tại từ tài liệu này. |
 
 Không cần nhập lại SOH, POS lịch sử, danh mục, tồn đầu hoặc lô hàng chỉ để phục vụ baseline. Nếu cần dữ liệu cho một ca kiểm thử tuần 10, dùng fixture có nguồn trong môi trường cách ly đã được phê duyệt. Không suy ra dữ liệu mô phỏng là giao dịch thực tế của GS25.
+
+W10-CONSOLIDATE giữ bảng trên như snapshot lịch sử và chuyển việc còn mở vào [backlog DATA](06_IMPROVEMENT_BACKLOG.md#data-và-cấu-hình). POS-007/008 chỉ phân loại lịch sử sau triển khai được duyệt. GS25-0007 chờ đối chiếu SOH và route. DC cũ, Min–Max, route, SL-00001, các hồ sơ mở và Cron không được cập nhật trong gói này.

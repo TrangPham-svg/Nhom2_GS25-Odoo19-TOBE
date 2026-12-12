@@ -1,18 +1,29 @@
 # Kế hoạch triển khai tuần 10
 
-| Thứ tự | Đợt | Phạm vi hoặc cổng quyết định |
+## Checkpoint đã có
+
+| Đợt | Trạng thái | Căn cứ |
+| --- | --- | --- |
+| W10-INIT | IMPLEMENTED · tài liệu | Nhánh tuần 10 xuất phát từ baseline tuần 7. |
+| W10-RP01 | TESTED ISOLATED | Chống ghi lặp tồn POS lịch sử. |
+| W10-CORE01 | TESTED ISOLATED | Dự báo, nguồn DW, kệ và POS cùng đọc điều kiện tồn. |
+| W10-RC01 | PARTIAL · TESTED ISOLATED phần đã sửa | Mở lại đếm, giữ nghĩa vụ gốc và phân quyền thực hiện theo hồ sơ. Hai nhánh FIX-02 còn BLOCKED. |
+
+## Thứ tự tiếp theo
+
+| Thứ tự | Gói | Đầu ra và điều kiện bắt đầu |
 | ---: | --- | --- |
-| 1 | W10-INIT | Nhánh và tài liệu. Dừng sau bàn giao để chờ xác nhận. |
-| 2 | W10-RP01 | An toàn POS CSV. Chốt biểu diễn mục đích, trạng thái, khóa trùng và xử lý batch cũ. |
-| 3 | W10-CORE01 | Tồn đủ điều kiện và nhu cầu RP/kệ. Chốt công thức và phụ thuộc trước khi sửa. |
-| 4 | W10-RC01 | Đối soát thiếu và thực thi ngoại lệ. Chốt chứng từ theo căn cứ, giữ nghĩa vụ chuyến gốc. |
-| 5 | W10-RP02 | Tiếp nhận yêu cầu, kiểm tra và bàn giao DW. Tận dụng DW/OUT. |
-| 6 | W10-RC02 | Kiểm đếm, QC và chứng cứ. Chốt video, dữ liệu ba nhóm lượng và quy tắc áp dụng với hồ sơ cũ. |
-| 7 | W10-UX01 | Hoàn thiện thao tác, nhãn và bố cục theo UX-STD. |
-| 8 | Date Check | Chờ quyết định còn mở, không tự triển khai DC-02–DC-05. |
-| 9 | Phân quyền tổng thể | Chờ thống nhất quyền chuẩn, phạm vi kho, điều chỉnh tồn và thẩm quyền ngoại lệ. |
-| 10 | Kiểm thử tích hợp, triển khai DEV và nghiệm thu | Cần môi trường cách ly và phê duyệt triển khai riêng. |
+| 1 | W10-CONSOLIDATE | Checkpoint RC01, đồng bộ thiết kế, mã và bằng chứng trong hồ sơ. |
+| 2 | W10-RC01B | Khảo sát hai nhánh FIX-02: chứng từ xuất thừa và thất thoát. Ưu tiên Inventory chuẩn. Chỉ đề xuất cách xử lý, chứng từ, vị trí, chứng cứ, quyền và kiểm thử. Chuyển sang triển khai khi chủ dự án duyệt đủ căn cứ. |
+| 3 | W10-RP02 | Hoàn thiện tiếp nhận yêu cầu, kiểm và bàn giao DW trên DW/OUT. Dùng điều kiện nguồn CORE01. Tách nghiệp vụ bàn giao khỏi trách nhiệm/bồi thường vận chuyển. |
+| 4 | W10-RC02 | Hoàn thiện kiểm đếm, video, chứng cứ, QC theo nhóm lượng và hỗ trợ bàn phím. Tận dụng phiên bản, cách ly và hồ sơ RC01. |
+| 5 | W10-DC | Chia theo phụ thuộc: DC-02/03 chốt dữ liệu và quyết định; DC-04 tích hợp cách ly/thực thi; DC-01 lịch và thông báo; DC-05 dựng nguồn báo cáo và liên thông. Các phần lịch/cảnh báo độc lập có thể chuẩn bị sớm cùng hợp đồng dữ liệu. |
+| 6 | W10-SEC | Kiểm và áp ma trận bằng đúng vai trò thật trên môi trường cách ly. Giữ Inventory cần thiết; kiểm chéo giao diện, backend, thao tác chuẩn và chứng cứ. |
+| 7 | W10-UX | Rà thao tác nghiệp vụ còn vướng sau khi chốt workflow và quyền. Dùng action/filter sẵn có. |
+| 8 | W10-REPORT | Dashboard và báo cáo dựa trên dữ liệu đã xác minh và quyền UX-RPT-01–04. |
+| 9 | W10-TEST | Kiểm thử đầu cuối, giành tồn, chống trùng, migration và hồi quy CORE01 sau DC. Diễn tập rollback ở môi trường cách ly. |
+| 10 | W10-DEPLOY | Chờ phê duyệt riêng để backup, nâng cấp phối hợp, smoke và nghiệm thu DEV. Chuẩn bị DEMO theo phê duyệt riêng. |
 
-Receiving ở baseline phụ thuộc Replenishment. Vị trí kệ và ngoại lệ có logic ở Receiving, tình trạng chờ loại bỏ có logic ở Date Check. Không giả định Replenishment có thể khai báo phụ thuộc ngược vào Receiving. Khi phát hiện phụ thuộc mới hoặc vòng, báo cáo phương án và tác động trước khi đổi thứ tự hay kiến trúc.
+Đặt RC01B trước RP02 để chốt ranh giới sai lệch ở chuyến gốc. Nếu chưa có quyết định ghi sổ, RP02 vẫn có thể triển khai checklist và bàn giao độc lập, ghi rõ blocker còn mở. Trong W10-DC, cần hợp đồng dữ liệu lượng, vị trí và phương án trước khi nối cách ly, lịch và báo cáo. Receiving phụ thuộc Replenishment như hiện nay. CORE01 đang đọc quyết định loại bỏ DC hiện hữu; kiểm thay đổi dependency và tránh phụ thuộc vòng trước khi nối cách ly mới.
 
-Giữ commit và module tuần 7 làm điểm so sánh. Khi được phép triển khai, xác minh backup database và filestore cùng mốc, source/image, quy trình rollback, phép đối chiếu dữ liệu, chứng từ và Sequence. Nâng cấp ba module phối hợp khi được phê duyệt. Kiểm tra registry, quyền, HTTP/assets và các dữ liệu đại diện. W10-INIT không tạo môi trường, chạy upgrade hoặc thay cấu hình.
+Khi W10-DEPLOY được duyệt, kiểm backup database/filestore cùng mốc, source/image, rollback, registry, HTTP/assets, quyền, dữ liệu và Sequence. Dùng trạng thái DEPLOYED DEV sau nâng cấp và ACCEPTED DEV sau nghiệm thu. Không suy ra hai trạng thái này từ PASS cách ly.

@@ -15,3 +15,16 @@ Nguồn là bản AUDIT-04 đầy đủ. Kết quả dựa trên ACL, rule, sour
 AUDIT-04 ghi nhận 11 phép đọc đối chiếu không thấy sai lệch trong các điều kiện đã kiểm và 433 ràng buộc trên bảng `gs25_*` đã được PostgreSQL xác thực. Điều đó không thay thế kiểm thử quyền thực tế, rollback hoặc mọi tranh chấp liên Add-on.
 
 Căn cứ theo từng nhóm ở [rule Inventory/Receiving](../../custom_addons/gs25_receiving/security/security.xml), [rule Date Check](../../custom_addons/gs25_date_check/security/security.xml) và [chốt xuất DW](../../custom_addons/gs25_replenishment/models/stock_picking.py).
+
+## Ma trận tài khoản mục tiêu đã duyệt
+
+| Tài khoản | Vai trò mục tiêu | Xác minh tại W10-SEC |
+| --- | --- | --- |
+| Quỳnh Trang | Admin | Dữ liệu gốc, kỹ thuật và điều chỉnh kiểm kê DW theo thẩm quyền hiện có. Các điều kiện nghiệp vụ tiếp tục áp dụng. |
+| Quỳnh Anh | Quản lý NVT | Quyết định/thẩm quyền NVT, báo cáo và cấu hình nghiệp vụ trong kho. |
+| Việt Hoài | Nhân viên NVT | Quyền tác nghiệp thường lệ và ghi đếm trong phạm vi. |
+| Kim Liên | Nhân viên NVT | Rà quyền POS dư thừa theo nhiệm vụ thực tế. |
+| Kiều Linh | Nhân viên NVT | Rà quyền quản lý sản phẩm dư thừa theo nhiệm vụ thực tế. |
+| Trịnh Điệp | Nhân viên DW | Rà Date Check User tại NVT, bảo toàn hồ sơ và lịch sử DC-023. |
+
+Ma trận trên là **APPROVED DESIGN**, chưa áp vào tài khoản. Phạm vi đọc chéo chỉ phục vụ dữ liệu khả dụng hay chứng từ liên quan. Hai nhánh FIX-02 dùng thẩm quyền thích hợp sau khảo sát chứng từ, không thêm cấp Admin bắt buộc. Điều chỉnh kiểm kê DW nằm ở SEC-04. Các kiểm soát của W10-SEC gồm quyền kế thừa, đi vòng Inventory, attachment/chatter, RPC và phân quyền báo cáo. RC01 đã kiểm thử vai trò chuẩn bị/trả hàng, không đại diện toàn bộ ma trận.

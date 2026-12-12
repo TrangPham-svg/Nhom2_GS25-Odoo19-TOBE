@@ -7,7 +7,9 @@ Dự án Phân tích và cải tiến quy trình quản lý hàng hóa tại GS2
 | Baseline tuần 7 | develop · 7b196b054ac24cc05fed6d3dc0bd42b370c5151e |
 | Commit message | feat: finalize GS25 Odoo modules for week 7 |
 | Nhánh phát triển | feature/week10-improvements, tạo cục bộ từ baseline |
-| Add-on | Replenishment 19.0.10.0.0, Receiving 19.0.15.0.0, Date Check 19.0.10.0.0 |
+| Phiên bản baseline tuần 7 | Replenishment 19.0.10.0.0, Receiving 19.0.15.0.0, Date Check 19.0.10.0.0 |
+| Source checkpoint RC01 | Replenishment 19.0.12.0.0, Receiving 19.0.17.0.0, Date Check 19.0.10.0.0 |
+| Checkpoint RC01 | `4f89da2c4075304e29203af70165500bf90d7a41` · đã kiểm thử cách ly, FIX-02 còn PARTIAL |
 | Mốc khởi tạo | 12/12/2026 |
 
 | Tài liệu | Vai trò |
@@ -24,4 +26,4 @@ Dự án Phân tích và cải tiến quy trình quản lý hàng hóa tại GS2
 | [10_IMPLEMENTATION_LOG.md](10_IMPLEMENTATION_LOG.md) | Nhật ký hành động thực tế theo đợt. |
 | [11_TESTING_RESULTS.md](11_TESTING_RESULTS.md) | Kết quả tuần 10 và nguồn kiểm thử lịch sử. |
 
-Dùng các mã quyết định, task và FIX hiện có khi bổ sung tài liệu. W10-INIT khởi tạo nhánh và hồ sơ. Các thay đổi nghiệp vụ, kiểm thử và triển khai DEV thuộc các đợt được phê duyệt sau.
+Dùng 23 nhóm quyết định đã duyệt và mã FIX hiện có. Đọc [backlog](06_IMPROVEMENT_BACKLOG.md) để đối chiếu quyết định, gói triển khai, phụ thuộc và bằng chứng. [Kế hoạch](07_IMPLEMENTATION_PLAN.md) đặt W10-RC01B sau CONSOLIDATE, chờ khởi động riêng. Gói này chỉ lưu checkpoint và đồng bộ tài liệu. Triển khai và nghiệm thu DEV/DEMO có phê duyệt riêng.

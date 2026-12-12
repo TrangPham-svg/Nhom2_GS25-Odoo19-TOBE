@@ -6,7 +6,8 @@
 | --- | --- | --- | --- |
 | W10-INIT | Kiểm tra khởi tạo | Đã kiểm tra Git, manifest và bộ tài liệu. Đây là kiểm tra hành chính, không phải bộ test Odoo. | [Nhật ký](10_IMPLEMENTATION_LOG.md) |
 | W10-INIT | Backend, quyền, đồng thời, Chrome, upgrade | NOT_RUN | Phạm vi W10-INIT chỉ cho phép khởi tạo nhánh và tài liệu. |
-| Các đợt sau W10-RC01 | Các ca trong kế hoạch | NOT_RUN | Ngoài phạm vi. |
+| W10-CONSOLIDATE | Rà source, tài liệu, checkpoint và bằng chứng | Đã rà tài liệu | Dùng lại kết quả cách ly RP01/CORE01/RC01, không chạy thêm ca Odoo. |
+| W10-RC01B trở đi | Các ca trong kế hoạch | NOT_RUN | Hai ca ghi sổ RC01B vẫn BLOCKED nghiệp vụ. Việc khảo sát và các gói khác chờ đợt riêng. |
 
 ## W10-RP01
 

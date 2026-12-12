@@ -35,3 +35,9 @@
 - Nhân viên phụ trách chuẩn bị trả hàng và ghi kiểm tra lại. Quản lý xác nhận các chứng từ vật lý theo thẩm quyền hiện hành. Chuyến ngoại lệ lấy nguồn đủ điều kiện DW qua phần chung W10-CORE01. Các nguồn và chứng từ đã hoàn tất được giữ.
 - Danh sách phương án có nút mở chi tiết rõ ràng, kiểm quyền đọc cả phương án và hồ sơ tại backend. Form hiện theo vai trò và trạng thái.
 - Không đổi ACL/record rules. Phạm vi Inventory chung chuyển W10-SEC. Không tạo cách ghi sổ riêng cho mất hàng hoặc sửa chứng từ đã hoàn tất.
+
+## 12/12/2026 · W10-CONSOLIDATE
+
+- HEAD đầu đợt là CORE01 `7e3f34ee22fa6909ade6ef299779eea19bebc202`. Lưu riêng RC01 tại `4f89da2c4075304e29203af70165500bf90d7a41` trên `feature/week10-improvements`.
+- Đối chiếu 12 tài liệu và source. Ghi 23 thiết kế đã duyệt, ma trận quyền mục tiêu, liên kết FIX/DATA/IMP/NEW, kế hoạch và ca nghiệm thu. Giữ FIX-02 và FIX-05 PARTIAL; FUTURE-01 DEFERRED; nguồn TO-BE và AUDIT-01 còn PENDING_SOURCE.
+- Commit tổng hợp chỉ gồm tài liệu trong `docs/week10_audit/`. Dùng lại bằng chứng kiểm thử hiện có. DEV, DEMO và các tài khoản nằm ngoài phạm vi; W10-RC01B chờ đợt riêng.
