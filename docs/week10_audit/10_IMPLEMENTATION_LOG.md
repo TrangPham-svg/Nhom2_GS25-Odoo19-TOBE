@@ -57,3 +57,11 @@
 - Tiếp nhận, checklist, người kiểm, người bàn giao và Samsung SDS được ghi trên DW/OUT. Xác nhận xuất dùng chuyển kho chuẩn. Dòng thao tác kho giữ số lượng thực tế, lô và UoM. NVT tiếp tục kiểm đếm, QC và lưu kho độc lập.
 - Kiểm FEFO lúc xác nhận từ cùng dịch vụ tồn CORE01, chỉ cộng lại lượng phiếu đang giữ khi đối chiếu khả dụng. Bản kiểm tra gắn với nội dung dòng soạn. Nếu lượng, lô, HSD hoặc tình trạng đủ điều kiện đổi, kiểm lại trước khi xuất.
 - Backorder chuẩn và NVT/IN cho phần chưa gửi được liên kết riêng. NVT nhận được phần đã gửi ngay, thông báo một lần theo chuyến và quyền đọc. Chuyển giao bù của hồ sơ ngoại lệ, hiệu chỉnh xuất ghi thừa, tồn bán và ba bước Receiving tiếp tục dùng workflow đã có.
+
+## 12/12/2026 · W10-RC02
+
+- Checkpoint RP02 `de7d72df4bf692b81646fb390706fd481a8cfbb5`. Receiving lên `19.0.20.0.0`. RC02 để working tree trên nhánh feature.
+- Danh sách kiểm đếm mở từ phiếu nhận dùng tìm kiếm, bộ lọc và chỉnh dòng chuẩn Odoo. Phiên bản hiện hành là bộ lọc mặc định. Chưa đếm và đã đếm nhận 0 vẫn hiển thị riêng.
+- Tái sử dụng wizard tiếp nhận, `ir.attachment`, filestore và phục vụ tệp chuẩn Odoo. Sau khi gửi SL/KĐ, bằng chứng phù hợp thuộc hồ sơ để áp quyền DW sau khi chuyển. Phiếu và dòng nguồn giữ liên kết đến cùng attachment. Lịch sử xác nhận lưu ID tệp.
+- QC giữ tổng ngoại lệ cũ để tương thích, bổ sung lượng chờ xác minh tường minh và phân bổ nguyên nhân theo nhóm. Di trú thay khóa duy nhất theo dòng nguồn/phiên bản để cho phép tách nhóm KĐ và chờ xác minh. Báo cáo dùng số phân loại mới khi có, áp quy tắc cũ cho lịch sử.
+- Fixture 11/10 phân loại 7 đạt, 2 không đạt, 1 chờ xác minh. Có SL thiếu 1 và KĐ riêng theo nhóm. Nhập 7 vào tồn bán, 2 vào cách ly, giữ 1 vật lý chờ xác minh. Phần SL và phần chờ chưa đủ căn cứ vẫn nằm tại trung chuyển trên Odoo. FIX-02 và nhánh thất thoát giữ trạng thái RC01B.

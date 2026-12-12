@@ -25,6 +25,7 @@ class TestReceivingReporting(ShelfFixture, TransactionCase):
             "code": "gs25.receiving.sl", "prefix": "SL-RC6-%s-" % self.company.id,
         })
         case.line_ids.write({"reason": "Biên bản đối soát RC6"})
+        self._attach_count_video(case.picking_id)
         case.action_submit()
         case.with_user(self.manager).action_confirm()
         case.with_user(self.manager).action_forward()

@@ -22,6 +22,7 @@ class TestReceivingResolution(ReceivingStockFixture, TransactionCase):
                              "prefix": "RC4-%s-%s-" % (self.company.id, kind)})
         if kind == "sl":
             case.line_ids.write({"reason": "Đã ghi biên bản bàn giao fixture"})
+            self._attach_count_video(case.picking_id)
         case.action_submit()
         case.with_user(self.manager).action_confirm()
         case.with_user(self.manager).action_forward()

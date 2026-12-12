@@ -283,7 +283,14 @@ class StockPicking(models.Model):
         }
 
     def action_gs25_count_lines(self):
-        return self._gs25_open_lines("gs25.receiving.count.line", "Dòng kiểm đếm")
+        action = self._gs25_open_lines("gs25.receiving.count.line", "Dòng kiểm đếm")
+        action.update(
+            search_view_id=[self.env.ref("gs25_receiving.view_receiving_count_search").id, "Tìm dòng kiểm đếm"],
+            views=[(self.env.ref("gs25_receiving.view_receiving_count_list").id, "list"),
+                   (self.env.ref("gs25_receiving.view_receiving_count_form").id, "form")],
+        )
+        action["context"].update(search_default_gs25_current=1, gs25_count_revision=self.gs25_count_revision)
+        return action
 
     def action_gs25_quality_lines(self):
         return self._gs25_open_lines("gs25.receiving.quality.line", "Kết quả chất lượng")

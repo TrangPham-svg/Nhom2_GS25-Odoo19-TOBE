@@ -157,7 +157,7 @@ class QualityReport(models.Model):
     _depends = {
         "gs25.receiving.report.receipt": [],
         "gs25.receiving.quality.line": ["count_line_id", "picking_id", "checked_at", "revision", "accepted_qty",
-                                       "rejected_qty", "lot_check"],
+                                       "rejected_qty", "lot_check", "explicit_split", "explicit_verification_qty"],
         "gs25.receiving.count.line": ["actual_product_id", "uom_id", "revision", "result"],
         "gs25.receiving.exception.line": ["exception_id", "quality_line_id", "revision"],
     }
@@ -188,14 +188,16 @@ class QualityReport(models.Model):
                             AND c.revision = p.gs25_count_revision) AS is_current,
                    c.actual_product_id AS product_id, c.uom_id,
                    q.accepted_qty + q.rejected_qty AS inspected_qty, q.accepted_qty,
-                   CASE WHEN flags.pending THEN 0 ELSE q.rejected_qty END AS rejected_qty,
-                   CASE WHEN flags.pending THEN q.rejected_qty ELSE 0 END AS pending_qty, history.exception_id AS case_id
+                   q.rejected_qty - flags.pending_qty AS rejected_qty,
+                   flags.pending_qty, history.exception_id AS case_id
               FROM gs25_receiving_quality_line q
               JOIN gs25_receiving_count_line c ON c.id = q.count_line_id
               JOIN gs25_receiving_report_receipt r ON r.id = q.picking_id
               JOIN stock_picking p ON p.id = q.picking_id
               CROSS JOIN LATERAL (
-                   SELECT q.lot_check IN ('pending', 'wrong', 'missing') OR c.result IN ('wrong', 'extra') AS pending
+                   SELECT CASE WHEN q.explicit_split THEN q.explicit_verification_qty
+                               WHEN q.lot_check IN ('pending', 'wrong', 'missing') OR c.result IN ('wrong', 'extra')
+                               THEN q.rejected_qty ELSE 0 END AS pending_qty
               ) flags
               LEFT JOIN LATERAL (
                    SELECT l.exception_id FROM gs25_receiving_exception_line l

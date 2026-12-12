@@ -38,15 +38,19 @@ class StockPicking(models.Model):
         for line in lines.filtered("rejected_qty"):
             count = line.count_line_id
             verified = line.lot_check == "match" and line.lot_id.sudo().product_id == line.product_id
-            values.append({
+            base = {
                 "count_line_id": count.id, "quality_line_id": line.id, "kind": "quality",
-                "product_id": line.product_id.id, "uom_id": line.uom_id.id, "quantity": line.rejected_qty,
+                "product_id": line.product_id.id, "uom_id": line.uom_id.id,
                 "lot_id": line.lot_id.id if verified else False, "observed_lot": line.observed_lot,
                 "expiration_snapshot": line.expiration_snapshot, "recorded_by": line.checked_by.id,
                 "recorded_at": line.checked_at, "source_note": line.note,
-                "hold_kind": line._gs25_hold_kind(),
                 "overlap_status": "pending" if count.result in ("excess", "wrong", "extra") else "none",
-            })
+            }
+            for kind, quantity in (("rejected", line.failed_qty), ("verify", line.verification_qty)):
+                if quantity:
+                    reasons = line.reason_allocation_ids.filtered(lambda item: item.bucket == kind).reason_id
+                    values.append(dict(base, quantity=quantity, hold_kind=kind,
+                                       split_quality_reason_ids=[(6, 0, reasons.ids)]))
         self.env["gs25.receiving.exception"]._gs25_sync(self, "kd", values)
 
     def _gs25_reopen_receiving(self, operation, reason):

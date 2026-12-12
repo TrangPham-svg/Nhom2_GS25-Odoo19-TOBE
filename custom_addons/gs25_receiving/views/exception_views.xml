@@ -149,10 +149,20 @@
                     <div class="alert alert-info" role="status" invisible="not can_submit or not missing_submission_reason">
                         Điền lý do cho từng dòng được đánh dấu thiếu trước khi gửi quản lý.
                     </div>
+                    <group string="Minh chứng kiểm đếm" invisible="kind != 'sl'">
+                        <div class="text-muted" colspan="2" invisible="not can_submit">
+                            Video là bắt buộc khi gửi SL. Có thể dùng video đã tải trên phiếu nhận hoặc bổ sung trên dòng ngoại lệ.
+                        </div>
+                        <field name="gs25_submitted_video_ids" widget="many2many_binary"/>
+                    </group>
+                    <group string="Minh chứng kiểm tra chất lượng" invisible="kind != 'kd' or not gs25_submitted_qc_ids">
+                        <field name="gs25_submitted_qc_ids" widget="many2many_binary"/>
+                    </group>
                     <field name="line_ids" class="gs25_exception_detail" readonly="1">
                         <list create="false" delete="false">
                             <field name="revision"/>
-                            <field name="kind"/>
+                            <field name="kind" column_invisible="parent.kind == 'kd'"/>
+                            <field name="hold_kind" string="Nhóm kết quả QC" column_invisible="parent.kind != 'kd'"/>
                             <field name="product_id" width="195px"/>
                             <field name="lot_id" width="120px"/>
                             <field name="quantity" width="75px"/>
@@ -179,6 +189,7 @@
             <list create="false" delete="false" class="gs25_exception_detail">
                 <field name="revision"/>
                 <field name="kind"/>
+                <field name="hold_kind" string="Nhóm kết quả QC" optional="show"/>
                 <field name="product_id" width="205px"/>
                 <field name="lot_id" width="140px"/>
                 <field name="quantity" width="75px"/>

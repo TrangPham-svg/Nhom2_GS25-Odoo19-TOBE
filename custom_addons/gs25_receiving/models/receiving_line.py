@@ -1,6 +1,6 @@
 from math import isclose, isfinite
 
-from odoo import api, fields, models
+from odoo import Command, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tools.float_utils import float_compare
 
@@ -66,6 +66,7 @@ class ReceivingCountLine(models.Model):
     source_lot_id = fields.Many2one("stock.lot", readonly=True, ondelete="restrict", string="Lô kho tổng xuất")
     source_expiration = fields.Datetime(readonly=True, string="HSD tại lúc tiếp nhận")
     expected_product_id = fields.Many2one("product.product", readonly=True, ondelete="restrict", string="Sản phẩm dự kiến")
+    expected_product_code = fields.Char(related="expected_product_id.default_code", string="Mã sản phẩm")
     actual_product_id = fields.Many2one("product.product", required=True, check_company=True, ondelete="restrict", string="Sản phẩm thực nhận")
     uom_id = fields.Many2one("uom.uom", readonly=True, required=True, ondelete="restrict", string="Đơn vị thực nhận")
     expected_uom_id = fields.Many2one("uom.uom", readonly=True, ondelete="restrict", string="Đơn vị dự kiến")
@@ -271,9 +272,14 @@ class ReceivingQualityLine(models.Model):
     storage = fields.Selection([("ok", "Đạt"), ("issue", "Có lỗi"), ("na", "Không áp dụng")], string="Điều kiện bảo quản")
     accepted_qty = fields.Float(digits="Product Unit", string="Số lượng đạt")
     rejected_qty = fields.Float(digits="Product Unit", string="Số lượng không đạt hoặc chờ xác minh")
-    failed_qty = fields.Float(compute="_compute_qc_quantity_split", digits="Product Unit", string="Không đạt")
-    verification_qty = fields.Float(compute="_compute_qc_quantity_split", digits="Product Unit", string="Chờ xác minh")
+    explicit_split = fields.Boolean(readonly=True)
+    explicit_verification_qty = fields.Float(readonly=True, digits="Product Unit")
+    failed_qty = fields.Float(compute="_compute_qc_quantity_split", readonly=False, digits="Product Unit", string="Không đạt")
+    verification_qty = fields.Float(compute="_compute_qc_quantity_split", readonly=False, digits="Product Unit",
+                                    string="Chờ xác minh")
     reason_ids = fields.Many2many("gs25.receiving.quality.reason", string="Nguyên nhân")
+    reason_allocation_ids = fields.One2many("gs25.receiving.quality.reason.allocation", "quality_id",
+                                           string="Phân bổ nguyên nhân")
     note = fields.Text(string="Ghi chú và bằng chứng quan sát")
     evidence_ids = fields.Many2many("ir.attachment", string="Tệp bằng chứng")
     checked_by = fields.Many2one("res.users", readonly=True, string="Người xác nhận")
@@ -287,6 +293,36 @@ class ReceivingQualityLine(models.Model):
         ("failed", "Không đạt toàn bộ"), ("verification", "Chờ xác minh"),
     ], compute="_compute_result_display", string="Kết quả")
     can_edit = fields.Boolean(compute="_compute_can_edit")
+    source_expiration = fields.Datetime(related="count_line_id.source_expiration", string="HSD lúc tiếp nhận")
+    expiry_status = fields.Selection([
+        ("ok", "Đủ điều kiện HSD"), ("expired", "Đã hết hạn"), ("short", "Dưới ngưỡng tiếp nhận"),
+        ("missing", "Thiếu HSD"), ("different", "HSD khác lúc tiếp nhận"), ("na", "Không áp dụng"),
+    ], compute="_compute_expiry_status", string="Điều kiện HSD")
+
+    def _gs25_expiry_assessment(self, now):
+        self.ensure_one()
+        product, lot = self.product_id.sudo(), self.lot_id.sudo()
+        expiry = lot.expiration_date
+        threshold = product._gs25_receiving_minimum_days(self.company_id)
+        today = fields.Date.context_today(self, timestamp=now)
+        days = (fields.Date.context_today(self, timestamp=expiry) - today).days if expiry else 0
+        if expiry and expiry <= now:
+            status = "expired"
+        elif (product.use_expiration_date or threshold) and not expiry:
+            status = "missing"
+        elif threshold and days < threshold:
+            status = "short"
+        elif expiry != self.source_expiration:
+            status = "different"
+        else:
+            status = "ok" if expiry else "na"
+        return status, expiry, threshold, days
+
+    @api.depends("lot_id.expiration_date", "product_id.use_expiration_date", "source_expiration")
+    def _compute_expiry_status(self):
+        now = fields.Datetime.now()
+        for line in self:
+            line.expiry_status = line._gs25_expiry_assessment(now)[0]
 
     def _gs25_hold_kind(self):
         self.ensure_one()
@@ -294,12 +330,15 @@ class ReceivingQualityLine(models.Model):
             return "verify"
         return "rejected"
 
-    @api.depends("rejected_qty", "lot_check", "count_line_id.result")
+    @api.depends("rejected_qty", "lot_check", "count_line_id.result", "explicit_split", "explicit_verification_qty")
     def _compute_qc_quantity_split(self):
         for line in self:
-            verification = line._gs25_hold_kind() == "verify"
-            line.verification_qty = line.rejected_qty if verification else 0
-            line.failed_qty = 0 if verification else line.rejected_qty
+            if line.explicit_split:
+                pending = line.explicit_verification_qty
+            else:
+                pending = line.rejected_qty if line._gs25_hold_kind() == "verify" else 0
+            line.verification_qty = pending
+            line.failed_qty = line.uom_id.round(line.rejected_qty - pending) if line.uom_id else 0
 
     _unique_revision = models.Constraint(
         "UNIQUE(count_line_id, revision)", "Dòng đã có kết quả chất lượng trong lần kiểm tra này.",
@@ -315,10 +354,10 @@ class ReceivingQualityLine(models.Model):
             else:
                 line.result = "partial" if line.accepted_qty else "failed"
 
-    @api.depends("result", "lot_check")
+    @api.depends("result", "verification_qty", "failed_qty")
     def _compute_result_display(self):
         for line in self:
-            line.result_display = "verification" if line.result == "failed" and line.lot_check == "pending" else line.result
+            line.result_display = "verification" if line.result == "failed" and not line.failed_qty else line.result
 
     def action_gs25_use_expected_lot(self):
         self.ensure_one()
@@ -351,12 +390,36 @@ class ReceivingQualityLine(models.Model):
     @api.model
     def _gs25_quality_fields(self):
         return {"lot_check", "observed_lot", "packaging", "seal", "condition", "storage",
-                "accepted_qty", "rejected_qty", "reason_ids", "note", "evidence_ids"}
+                "accepted_qty", "rejected_qty", "failed_qty", "verification_qty", "reason_ids",
+                "reason_allocation_ids", "note", "evidence_ids"}
+
+    def _gs25_split_quality_values(self, vals, unit):
+        if not {"failed_qty", "verification_qty"}.intersection(vals):
+            return vals
+        if "rejected_qty" in vals:
+            raise ValidationError("Nhập riêng lượng không đạt và chờ xác minh.")
+        vals = dict(vals)
+        failed = vals.pop("failed_qty", self.failed_qty if self else 0)
+        pending = vals.pop("verification_qty", self.verification_qty if self else 0)
+        _check_quantity(failed, unit)
+        _check_quantity(pending, unit)
+        return dict(vals, rejected_qty=unit.round(failed + pending), explicit_split=True,
+                    explicit_verification_qty=pending)
+
+    def _gs25_check_quality_evidence(self):
+        for line in self:
+            files = line.evidence_ids
+            files.check_access("read")
+            if any(file.res_model != self._name or file.res_id != line.id or file.public
+                   or file.access_token or file.type != "binary" for file in files):
+                raise AccessError("Chỉ đính kèm tệp riêng đã tải lên cho dòng QC hiện tại.")
 
     def _gs25_check_quality_quantities(self):
         for line in self:
             _check_quantity(line.accepted_qty, line.uom_id)
             _check_quantity(line.rejected_qty, line.uom_id)
+            _check_quantity(line.failed_qty, line.uom_id)
+            _check_quantity(line.verification_qty, line.uom_id)
             if float_compare(line.accepted_qty + line.rejected_qty, line.counted_qty,
                              precision_rounding=line.uom_id.rounding) > 0:
                 raise ValidationError("Tổng phân loại vượt số lượng thực nhận theo lô.")
@@ -374,6 +437,13 @@ class ReceivingQualityLine(models.Model):
             count = counts.browse(values.get("count_line_id")).exists()
             if not count:
                 raise ValidationError("Cần chọn dòng kiểm đếm.")
+            if {"failed_qty", "verification_qty"}.intersection(vals) and "rejected_qty" not in vals:
+                values.pop("rejected_qty", None)
+            for key in {"failed_qty", "verification_qty"} - vals.keys():
+                values.pop(key, None)
+            values = self._gs25_split_quality_values(values, count.uom_id)
+            if values.get("evidence_ids") or values.get("reason_allocation_ids"):
+                raise AccessError("Hãy lưu dòng QC trước khi bổ sung tệp hoặc phân bổ nguyên nhân.")
             for name in values.keys() & {"accepted_qty", "rejected_qty"}:
                 _check_quantity(values[name], count.uom_id)
             counts |= count
@@ -406,11 +476,23 @@ class ReceivingQualityLine(models.Model):
         self.invalidate_recordset()
         if any(not line._gs25_is_open() for line in self):
             raise ValidationError("Lần kiểm tra chất lượng đã khóa.")
+        if {"failed_qty", "verification_qty"}.intersection(vals) or "evidence_ids" in vals:
+            self.ensure_one()
+        if "evidence_ids" in vals and any(
+            command[0] not in (Command.LINK, Command.UNLINK, Command.CLEAR, Command.SET)
+            for command in vals["evidence_ids"]
+        ):
+            raise AccessError("Hãy dùng trường tải lên để bổ sung bằng chứng QC.")
+        vals = self._gs25_split_quality_values(vals, self.uom_id) if len(self) == 1 else vals
         for line in self:
             for name in vals.keys() & {"accepted_qty", "rejected_qty"}:
                 _check_quantity(vals[name], line.uom_id)
-        result = super().write(vals)
-        self._gs25_check_quality_quantities()
+        with self.env.cr.savepoint():
+            result = super().write(vals)
+            self._gs25_check_quality_quantities()
+            self.reason_allocation_ids._gs25_check_totals()
+            if "evidence_ids" in vals:
+                self._gs25_check_quality_evidence()
         pickings._gs25_write_receipt({"write_date": fields.Datetime.now()})
         return result
 
@@ -422,21 +504,27 @@ class ReceivingQualityLine(models.Model):
 
     def _gs25_validate_and_stamp_quality(self):
         now = fields.Datetime.now()
-        today = fields.Date.context_today(self, timestamp=now)
         self._gs25_check_quality_quantities()
         for line in self:
             count = line.count_line_id
             product = line.product_id.sudo()
             lot = line.lot_id.sudo()
-            expiry = lot.expiration_date
-            threshold = product._gs25_receiving_minimum_days(line.company_id)
-            days = (fields.Date.context_today(line, timestamp=expiry) - today).days if expiry else 0
+            status, expiry, threshold, days = line._gs25_expiry_assessment(now)
+            if line.explicit_split and line._gs25_hold_kind() == "verify" and line.failed_qty:
+                raise ValidationError("Lô chưa xác minh được phải đưa toàn bộ lượng ngoại lệ vào nhóm chờ xác minh.")
             if not all((line.packaging, line.seal, line.condition, line.storage)):
                 raise ValidationError("Cần kiểm tra bao bì, niêm phong, tình trạng và điều kiện bảo quản.")
             if not line.accepted_qty and not line.rejected_qty:
                 raise ValidationError("Dòng chất lượng phải phân loại số lượng thực nhận lớn hơn 0.")
-            if line.rejected_qty and not line.reason_ids:
+            automatic = ("expiry" if status in ("expired", "short", "missing", "different")
+                         else "lot" if line._gs25_hold_kind() == "verify" else False)
+            reasons = line.reason_ids | line.reason_allocation_ids.reason_id
+            if automatic and line.rejected_qty:
+                reasons |= self.env.ref("gs25_receiving.quality_reason_" + automatic)
+            if line.rejected_qty and not reasons:
                 raise ValidationError("Cần chọn nguyên nhân cho lượng không đạt hoặc chưa xác minh.")
+            if line.reason_allocation_ids:
+                line.reason_allocation_ids._gs25_check_totals(require_match=True)
             if "issue" in (line.packaging, line.seal, line.condition, line.storage) and not line.rejected_qty:
                 raise ValidationError("Tiêu chí có lỗi phải đi cùng lượng không đạt.")
             if line.lot_check in ("missing", "wrong", "pending") and not (line.note or line.observed_lot or line.evidence_ids):
@@ -449,11 +537,75 @@ class ReceivingQualityLine(models.Model):
                         raise ValidationError("Chỉ chấp nhận hàng có lô nguồn được xác minh.")
                 elif line.lot_check != "na":
                     raise ValidationError("Cần xác nhận kiểm tra lô không áp dụng cho sản phẩm này.")
-                if expiry and expiry <= now:
+                if status == "expired":
                     raise ValidationError("Hàng hết hạn không được đánh dấu đạt.")
-                if (product.use_expiration_date or threshold) and (not expiry or days < threshold):
+                if status in ("missing", "short"):
                     raise ValidationError("Hàng thiếu HSD hoặc dưới ngưỡng tiếp nhận không được đánh dấu đạt.")
+                if status == "different":
+                    raise ValidationError("HSD đã thay đổi so với lúc tiếp nhận. Giữ hàng chờ xác minh.")
+                if line.observed_lot and lot and line.observed_lot.strip() != lot.name:
+                    raise ValidationError("Mã lô quan sát khác lô chứng từ. Không được ghi hàng đạt.")
             super(ReceivingQualityLine, line.sudo()).write({
                 "checked_by": self.env.uid, "checked_at": now, "expiration_snapshot": expiry,
                 "minimum_shelf_life_days": threshold, "remaining_shelf_life_days": days,
+                "reason_ids": [Command.set(reasons.ids)],
             })
+
+
+class QualityReasonAllocation(models.Model):
+    _name = "gs25.receiving.quality.reason.allocation"
+    _description = "Phân bổ nguyên nhân kiểm tra chất lượng GS25"
+    _rec_name = "reason_id"
+
+    quality_id = fields.Many2one("gs25.receiving.quality.line", required=True, ondelete="restrict", index=True)
+    company_id = fields.Many2one(related="quality_id.company_id", store=True)
+    bucket = fields.Selection([("rejected", "Không đạt"), ("verify", "Chờ xác minh")],
+                              required=True, string="Nhóm kết quả")
+    reason_id = fields.Many2one("gs25.receiving.quality.reason", required=True, ondelete="restrict", string="Nguyên nhân")
+    quantity = fields.Float(required=True, digits="Product Unit", string="Số lượng")
+
+    _one_reason = models.Constraint("UNIQUE(quality_id, bucket, reason_id)", "Nguyên nhân đã có trong nhóm này.")
+
+    def _gs25_lock_parent(self, qualities):
+        qualities.check_access("write")
+        qualities.picking_id._gs25_lock_receiving()
+        qualities.invalidate_recordset()
+        if any(not quality._gs25_is_open() for quality in qualities):
+            raise ValidationError("Lần QC đã khóa, không được sửa phân bổ nguyên nhân.")
+
+    def _gs25_check_totals(self, require_match=False):
+        for quality in self.quality_id:
+            for bucket, limit in (("rejected", quality.failed_qty), ("verify", quality.verification_qty)):
+                rows = quality.reason_allocation_ids.filtered(lambda row: row.bucket == bucket)
+                for row in rows:
+                    _check_quantity(row.quantity, quality.uom_id)
+                    if quality.uom_id.compare(row.quantity, 0) <= 0:
+                        raise ValidationError("Lượng giải trình phải lớn hơn 0.")
+                difference = quality.uom_id.compare(sum(rows.mapped("quantity")), limit)
+                if difference > 0 or (require_match and rows and difference):
+                    raise ValidationError("Tổng lượng theo nguyên nhân phải khớp nhóm QC và không được tính trùng.")
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        defaults = self.default_get(["quality_id"])
+        qualities = self.env["gs25.receiving.quality.line"].browse([
+            vals.get("quality_id", defaults.get("quality_id")) for vals in vals_list
+        ]).exists()
+        self._gs25_lock_parent(qualities)
+        with self.env.cr.savepoint():
+            rows = super().create(vals_list)
+            rows._gs25_check_totals()
+        return rows
+
+    def write(self, vals):
+        if "quality_id" in vals:
+            raise AccessError("Không được chuyển phân bổ sang dòng QC khác.")
+        self._gs25_lock_parent(self.quality_id)
+        with self.env.cr.savepoint():
+            result = super().write(vals)
+            self._gs25_check_totals()
+        return result
+
+    def unlink(self):
+        self._gs25_lock_parent(self.quality_id)
+        return super().unlink()

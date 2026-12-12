@@ -9,9 +9,14 @@
                     <field name="operation"/>
                     <field name="handover" invisible="operation != 'start'" required="operation == 'start'"/>
                     <field name="note" string="Ghi chú" invisible="operation != 'start'"/>
-                    <field name="note" string="Lý do" invisible="operation == 'start'" required="operation != 'start'"/>
-                    <field name="attachment_ids" widget="many2many_binary" invisible="operation != 'start'"/>
+                    <field name="note" string="Lý do" invisible="operation in ('start', 'count_video')"
+                           required="operation in ('recount', 'quality')"/>
+                    <field name="attachment_ids" widget="many2many_binary" invisible="operation not in ('start', 'count_video')"
+                           required="operation == 'count_video'"/>
                 </group>
+                <p class="text-muted" invisible="operation != 'count_video'">
+                    Chọn video kiểm đếm của chuyến này ở định dạng MP4, MOV hoặc WebM.
+                </p>
                 <footer>
                     <button name="action_confirm" type="object" string="Xác nhận" class="btn-primary"/>
                     <button string="Đóng" special="cancel" class="btn-secondary"/>

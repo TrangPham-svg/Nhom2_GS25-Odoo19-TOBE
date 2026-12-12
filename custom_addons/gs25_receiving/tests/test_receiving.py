@@ -1,8 +1,18 @@
 from datetime import timedelta
+from base64 import b64decode
 
 from odoo import Command, fields
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import TransactionCase, tagged
+
+
+# Two VP8 frames rendered from solid colors for testing native attachment playback.
+COUNT_VIDEO = b64decode(
+    "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZ0DDFUmpZrAq17GDD0JARImIQI9AAAAAAABNgIxH"
+    "UzI1IGZpeHR1cmVXQYxHUzI1IGZpeHR1cmUWVK5rm66Z14EBc8WBAYOBAYaFVl9WUDjghrCBELqBEB9DtnXp54EAo7CBAA"
+    "CAkAEAnQEqEAAQAAFAJiWgAnS6AAOYAP7wUx/o+uEWRl/+xm/+ej/89H+oYACjsoEB9IDQAQCdASoQABAAAUAmJaACdLoB"
+    "+AADsAD++LUX/zNDPJR5cP/SbPE2eJs+AAAA"
+)
 
 class ReceivingFixture:
     @classmethod
@@ -117,6 +127,17 @@ class ReceivingFixture:
         lines = receipt._gs25_current_count()
         lines.write({"counted_qty": quantity, "is_counted": True})
         return lines
+
+    def _attach_count_video(self, receipt, contents=COUNT_VIDEO):
+        receipt = receipt.with_user(receipt.gs25_received_by)
+        action = receipt.action_gs25_add_count_video()
+        wizard = receipt.env[action["res_model"]].browse(action["res_id"])
+        file = receipt.env["ir.attachment"].create({
+            "name": "kiem-dem-fixture.webm", "raw": contents, "res_model": wizard._name, "res_id": wizard.id,
+        })
+        wizard.attachment_ids = [Command.link(file.id)]
+        wizard.action_confirm()
+        return file
 
     def _qc_values(self, accepted, rejected=0, lot_check="na"):
         return {

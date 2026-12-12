@@ -9,6 +9,41 @@ from .test_receiving import ReceivingFixture
 
 @tagged("post_install", "-at_install")
 class TestReceivingException(ReceivingFixture, TransactionCase):
+    def test_w10_rc02_video_gate_scope_and_immutable_submission(self):
+        sequences = self._exception_sequences()
+        _, receipt, _ = self._exception_receipt(13, 11)
+        case = receipt.gs25_exception_ids
+        line = case._gs25_current_lines()
+        line.reason = "Thiếu hai đơn vị khi kiểm đếm."
+        with self.assertRaisesRegex(ValidationError, "Cần video kiểm đếm"):
+            case.action_submit()
+        self.assertEqual((case.state, case.name, sequences[0].number_next_actual), ("draft", False, 1))
+        with self.assertRaisesRegex(ValidationError, "MP4"), self.env.cr.savepoint():
+            self._attach_count_video(receipt, b"Dong van ban gia lap ten tep video")
+
+        _, other_receipt, _ = self._exception_receipt(8, 7)
+        other = self._attach_count_video(other_receipt)
+        with self.assertRaises(AccessError):
+            line.evidence_ids = [Command.link(other.id)]
+        file = self._attach_count_video(receipt)
+        native_dw = self.warehouse_user
+        native_dw.group_ids = [Command.link(self.env.ref("stock.group_stock_user").id)]
+        self.assertFalse(file.with_user(native_dw).has_access("read"))
+        self.assertTrue(file.with_user(self.manager).has_access("read"))
+        case.action_submit()
+        self.assertEqual((file.res_model, file.res_id, file.mimetype), (case._name, case.id, "video/webm"))
+        self.assertEqual(case.submission_history[-1]["count_video_ids"], [file.id])
+        self.assertEqual(receipt.gs25_count_video_ids, file)
+        self.assertFalse(file.with_user(native_dw).has_access("read"))
+        with self.assertRaises(AccessError):
+            file.write({"public": True})
+        with self.assertRaises(AccessError):
+            file.unlink()
+        case.with_user(self.manager).action_confirm()
+        case.with_user(self.manager).action_forward()
+        self.assertTrue(file.with_user(native_dw).has_access("read"))
+        self.assertEqual(file.with_user(native_dw).raw, file.raw)
+
     def _exception_sequences(self):
         return self.env["ir.sequence"].create([{
             "name": "RC2 fixture " + kind, "code": "gs25.receiving." + kind.lower(),
@@ -30,6 +65,8 @@ class TestReceivingException(ReceivingFixture, TransactionCase):
 
     def _submit_sl(self, case, reason="Đối chiếu cùng biên bản giao hàng"):
         case._gs25_current_lines().write({"reason": reason})
+        if not (case.picking_id.gs25_count_video_ids or case.gs25_submitted_video_ids):
+            self._attach_count_video(case.picking_id)
         case.action_submit()
 
     def test_rc2_a_shortage_and_rejection_are_independent(self):

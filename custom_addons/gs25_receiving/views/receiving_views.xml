@@ -44,12 +44,15 @@
                 <header>
                     <field name="gs25_receipt_scope" invisible="1"/>
                     <field name="gs25_dispatch_ready" invisible="1"/>
+                    <field name="gs25_can_add_count_video" invisible="1"/>
                     <button name="action_gs25_start_receiving" type="object" string="Bắt đầu tiếp nhận" class="btn-primary"
                             groups="gs25_receiving.group_receiving_user"
                             invisible="not gs25_receipt_scope or not gs25_dispatch_ready or gs25_received_at or state in ('done', 'cancel')"/>
                     <button name="action_gs25_confirm_count" type="object" string="Xác nhận kiểm đếm" class="btn-primary"
                             groups="gs25_receiving.group_receiving_user"
                             invisible="not gs25_receipt_scope or not gs25_received_at or gs25_count_state == 'confirmed' or state in ('done', 'cancel')"/>
+                    <button name="action_gs25_add_count_video" type="object" string="Thêm video kiểm đếm"
+                            groups="gs25_receiving.group_receiving_user" invisible="not gs25_can_add_count_video"/>
                     <button name="action_gs25_prepare_quality" type="object" string="Lập dòng kiểm tra chất lượng"
                             groups="gs25_receiving.group_receiving_user"
                             invisible="not gs25_receipt_scope or not gs25_received_at or gs25_quality_state == 'confirmed' or state in ('done', 'cancel')"/>
@@ -118,6 +121,8 @@
                         <field name="gs25_handover"/>
                         <field name="gs25_receiving_note"/>
                         <field name="gs25_receipt_attachment_ids" widget="many2many_binary"/>
+                        <field name="gs25_count_video_ids" widget="many2many_binary"/>
+                        <field name="gs25_count_progress" groups="gs25_receiving.group_receiving_user"/>
                     </group>
                     <group string="Thông tin điều chuyển" invisible="not gs25_inventory_receipt_id">
                         <group>
@@ -206,22 +211,42 @@
         <field name="act_window_id" ref="action_receiving_dispatch"/>
     </record>
 
+    <record id="view_receiving_count_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.count.line.search</field>
+        <field name="model">gs25.receiving.count.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="actual_product_id" string="Sản phẩm, mã, barcode hoặc lô"
+                       filter_domain="['|', '|', '|', '|', '|', '|', ('expected_product_id.name', 'ilike', self), ('actual_product_id.name', 'ilike', self), ('expected_product_id.default_code', 'ilike', self), ('actual_product_id.default_code', 'ilike', self), ('expected_product_id.barcode', '=', self), ('actual_product_id.barcode', '=', self), ('source_lot_id.name', 'ilike', self)]"/>
+                <filter name="gs25_current" string="Phiên bản hiện hành"
+                        domain="[('revision', '=', context.get('gs25_count_revision'))]"/>
+                <separator/>
+                <filter name="not_counted" string="Chưa kiểm đếm" domain="[('is_counted', '=', False)]"/>
+                <filter name="counted" string="Đã kiểm đếm" domain="[('is_counted', '=', True)]"/>
+                <filter name="differs" string="Có sai lệch" domain="[('result', 'in', ('shortage', 'excess', 'wrong', 'extra'))]"/>
+            </search>
+        </field>
+    </record>
     <record id="view_receiving_count_list" model="ir.ui.view">
         <field name="name">gs25.receiving.count.line.list</field>
         <field name="model">gs25.receiving.count.line</field>
         <field name="arch" type="xml">
-            <list string="Dòng kiểm đếm" delete="false">
+            <list string="Dòng kiểm đếm" delete="false" editable="bottom" open_form_view="1">
+                <field name="can_edit" column_invisible="True"/>
                 <field name="revision"/>
-                <field name="dispatch_id"/>
+                <field name="dispatch_id" optional="hide"/>
+                <field name="expected_product_code" optional="show"/>
                 <field name="expected_product_id"/>
-                <field name="actual_product_id"/>
+                <field name="actual_product_id" readonly="id and not can_edit"/>
                 <field name="source_lot_id"/>
+                <field name="source_expiration" optional="show"/>
+                <field name="ordered_qty" optional="show"/>
                 <field name="shipped_qty"/>
                 <field name="dx_unshipped_qty" optional="show"/>
                 <field name="expected_uom_id" optional="hide"/>
-                <field name="counted_qty"/>
+                <field name="counted_qty" readonly="id and not can_edit"/>
                 <field name="uom_id"/>
-                <field name="is_counted"/>
+                <field name="is_counted" readonly="id and not can_edit"/>
                 <field name="difference_qty"/>
                 <field name="result" widget="badge"/>
                 <field name="counted_at" optional="show"/>
@@ -317,9 +342,8 @@
                         <group>
                             <field name="counted_qty"/>
                             <field name="accepted_qty" readonly="not can_edit"/>
-                            <field name="rejected_qty" readonly="not can_edit"/>
-                            <field name="failed_qty"/>
-                            <field name="verification_qty"/>
+                            <field name="failed_qty" readonly="not can_edit"/>
+                            <field name="verification_qty" readonly="not can_edit"/>
                             <field name="uom_id"/>
                             <field name="reason_ids" widget="many2many_tags" readonly="not can_edit"
                                    options="{'no_create': True}"/>
@@ -329,6 +353,8 @@
                                    decoration-warning="result_display in ('partial', 'verification')"
                                    decoration-danger="result_display == 'failed'" decoration-muted="result_display == 'pending'"/>
                             <field name="expiration_snapshot"/>
+                            <field name="source_expiration" invisible="checked_at"/>
+                            <field name="expiry_status" widget="badge"/>
                             <field name="remaining_shelf_life_days" invisible="not expiration_snapshot"/>
                             <field name="minimum_shelf_life_days" invisible="not checked_at"/>
                             <field name="checked_by"/>
@@ -338,6 +364,14 @@
                             <field name="gs25_unposted_qty"/>
                         </group>
                     </group>
+                    <separator string="Số lượng theo nguyên nhân"/>
+                    <field name="reason_allocation_ids" readonly="not can_edit" nolabel="1">
+                        <list editable="bottom">
+                            <field name="bucket"/>
+                            <field name="reason_id" options="{'no_create': True}"/>
+                            <field name="quantity"/>
+                        </list>
+                    </field>
                 </sheet>
             </form>
         </field>

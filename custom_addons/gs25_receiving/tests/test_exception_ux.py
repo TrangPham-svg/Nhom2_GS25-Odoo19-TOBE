@@ -26,6 +26,7 @@ class TestExceptionUX(ReceivingStockFixture, TransactionCase):
 
     def _send_manager(self, case):
         case._gs25_current_lines().write({"reason": "DW xuất 13, NVT đếm 11."})
+        self._attach_count_video(case.picking_id)
         case.action_submit()
         return case.with_user(self.manager)
 

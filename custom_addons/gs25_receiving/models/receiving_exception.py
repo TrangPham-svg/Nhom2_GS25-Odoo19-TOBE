@@ -265,6 +265,8 @@ class ReceivingException(models.Model):
         first = not self.first_submitted_at
         submission = {
             "revision": self.revision, "user_id": self.env.uid, "date": fields.Datetime.to_string(fields.Datetime.now()),
+            "count_video_ids": self.gs25_submitted_video_ids.ids,
+            "qc_evidence_ids": self.gs25_submitted_qc_ids.ids,
             "lines": [{
                 "id": line.id, "reason": line.reason, "note": line.note, "evidence_ids": line.evidence_ids.ids,
                 "plans": [{"method": plan.method, "quantity": plan.quantity, "note": plan.note}
@@ -419,7 +421,10 @@ class ReceivingExceptionLine(models.Model):
     quantity = fields.Float(required=True, readonly=True, digits="Product Unit", string="Số lượng ngoại lệ")
     recorded_by = fields.Many2one("res.users", readonly=True, string="Người ghi nhận kết quả nguồn")
     recorded_at = fields.Datetime(readonly=True, string="Thời điểm ghi nhận")
-    quality_reason_ids = fields.Many2many(related="quality_line_id.reason_ids", string="Lý do QC")
+    split_quality_reason_ids = fields.Many2many("gs25.receiving.quality.reason", readonly=True,
+                                                string="Nguyên nhân theo nhóm QC")
+    quality_reason_ids = fields.Many2many("gs25.receiving.quality.reason", compute="_compute_quality_reason_ids",
+                                           compute_sudo=True, string="Lý do QC")
     source_note = fields.Text(readonly=True, string="Ghi chú của kết quả nguồn")
     source_evidence_ids = fields.Many2many(related="quality_line_id.evidence_ids", string="Tệp bằng chứng QC")
     reason = fields.Char(string="Lý do hồ sơ")
@@ -461,8 +466,14 @@ class ReceivingExceptionLine(models.Model):
         for line in self:
             line.reason_missing = not (line.reason or "").strip() and not line.quality_reason_ids
 
-    _unique_source_revision = models.Constraint(
-        "UNIQUE(exception_id, revision, count_line_id)", "Dòng nguồn chỉ được ghi một lần trong phiên bản hồ sơ.",
+    @api.depends("split_quality_reason_ids", "quality_line_id.reason_ids")
+    def _compute_quality_reason_ids(self):
+        for line in self:
+            line.quality_reason_ids = line.split_quality_reason_ids or line.quality_line_id.reason_ids
+
+    _unique_source_bucket = models.UniqueIndex(
+        "(exception_id, revision, count_line_id, COALESCE(hold_kind, ''))",
+        "Một dòng nguồn chỉ được ghi một lần cho mỗi nhóm trong phiên bản hồ sơ.",
     )
 
     @api.depends("product_id.display_name", "kind")
@@ -537,8 +548,14 @@ class ReceivingExceptionLine(models.Model):
                 ids = command[2] if command[0] == Command.SET else [command[1]] if command[0] == Command.LINK else []
                 attachments = self.env["ir.attachment"].browse(ids)
                 attachments.check_access("read")
-                if any(a.res_model != self._name or a.res_id != self.id or a.public or a.access_token
-                       for a in attachments):
+                if any(
+                    a.public or a.access_token or not (
+                        (a.res_model == self._name and a.res_id == self.id)
+                        or (a in self.evidence_ids and a.gs25_count_video
+                            and a.res_model == self.exception_id._name and a.res_id == self.exception_id.id)
+                    )
+                    for a in attachments
+                ):
                     raise AccessError("Chỉ liên kết tệp riêng đã tải lên cho chính dòng hồ sơ này.")
         result = super().write(vals)
         cases._gs25_touch_receipt()
@@ -615,6 +632,10 @@ class ReceivingExceptionLine(models.Model):
                 excess = source.difference_qty if source.result == "excess" else source.counted_qty
                 minimum = max(0, self.quantity + excess - source.counted_qty)
                 maximum = min(self.quantity, excess)
+                others = (case._gs25_current_lines() - self).filtered(
+                    lambda line: line.count_line_id == source and line.overlap_status == "verified"
+                )
+                maximum = min(maximum, max(0, excess - sum(others.mapped("overlap_qty"))))
                 if (float_compare(overlap, minimum, precision_rounding=self.uom_id.rounding) < 0
                         or float_compare(overlap, maximum, precision_rounding=self.uom_id.rounding) > 0):
                     raise ValidationError("Lượng giao nhau giữa SL và KĐ không phù hợp số lượng thực đếm.")

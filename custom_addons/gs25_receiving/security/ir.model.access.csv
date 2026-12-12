@@ -7,6 +7,7 @@ access_rc_picking_user,receiving.picking.user,stock.model_stock_picking,group_re
 access_rc_picking_dw,receiving.picking.warehouse,stock.model_stock_picking,group_receiving_warehouse,1,0,0,0
 access_rc_count_user,receiving.count.user,model_gs25_receiving_count_line,group_receiving_user,1,1,1,1
 access_rc_quality_user,receiving.quality.user,model_gs25_receiving_quality_line,group_receiving_user,1,1,1,0
+access_rc_quality_reason_allocation,receiving.quality.reason.allocation,model_gs25_receiving_quality_reason_allocation,group_receiving_user,1,1,1,1
 access_rc_policy_manager,receiving.expiry.policy.manager,model_gs25_receiving_expiry_policy,group_receiving_manager,1,1,1,1
 access_rc_reason_user,receiving.quality.reason.user,model_gs25_receiving_quality_reason,group_receiving_user,1,0,0,0
 access_rc_reason_manager,receiving.quality.reason.manager,model_gs25_receiving_quality_reason,group_receiving_manager,1,1,1,0

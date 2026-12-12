@@ -243,7 +243,9 @@ class StockPicking(models.Model):
             raise ValidationError("QC tham chiếu một phiên bản kiểm đếm đã lỗi thời.")
         case = self.gs25_exception_ids.filtered(lambda c: c.kind == "kd" and c._gs25_source_current())
         exceptions = case._gs25_current_lines() if case else self.env["gs25.receiving.exception.line"]
-        kd_by_quality = {line.quality_line_id.id: line for line in exceptions}
+        kd_by_quality = defaultdict(lambda: self.env["gs25.receiving.exception.line"])
+        for exception in exceptions:
+            kd_by_quality[exception.quality_line_id.id] |= exception
         quality_by_count = {line.count_line_id.id: line for line in quality}
         result = []
         used_by_source = defaultdict(float)
@@ -267,16 +269,19 @@ class StockPicking(models.Model):
                      or (not source.lot_id and qc.product_id.tracking == "none" and qc.lot_check == "na"))
             )
             sold = held = 0.0
-            exception = kd_by_quality.get(qc.id)
+            qc_exceptions = kd_by_quality[qc.id]
+            exception = qc_exceptions.filtered(lambda line: line.hold_kind == "rejected")
             if known:
                 excess = max(0, round_uom.round(count.counted_qty - count.shipped_qty))
                 overlap = 0
                 if excess and qc.rejected_qty:
-                    if not exception or exception.overlap_status != "verified":
+                    if not qc_exceptions or any(line.overlap_status != "verified" for line in qc_exceptions):
                         raise ValidationError("Cần xác minh phần giao nhau giữa hàng thừa và hàng không đạt.")
-                    overlap = exception.overlap_qty
+                    overlap = sum(qc_exceptions.mapped("overlap_qty"))
+                    if round_uom.compare(overlap, excess) > 0:
+                        raise ValidationError("Tổng lượng trùng giữa các nhóm QC vượt lượng hàng thừa.")
                 sold = round_uom.round(qc.accepted_qty - (excess - overlap))
-                held = round_uom.round(qc.rejected_qty - overlap)
+                held = round_uom.round(qc.failed_qty - (exception.overlap_qty if exception else 0))
                 for value in (sold, held):
                     _check_quantity(value, round_uom)
                 if held and (not exception or exception.hold_kind != "rejected"

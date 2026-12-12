@@ -55,6 +55,51 @@ class ReceivingStockFixture(ReceivingFixture):
 
 @tagged("post_install", "-at_install")
 class TestReceivingStock(ReceivingStockFixture, TransactionCase):
+    def test_w10_rc02_mixed_quality_groups_and_distinct_reasons(self):
+        config = self._layout()
+        _, receipt, _ = self._chain([(11, self.lots[0])], product=self.tracked)
+        receipt = self._start(receipt)
+        self._count(receipt, 10)
+        receipt.action_gs25_confirm_count()
+        receipt.action_gs25_prepare_quality()
+        qc = receipt._gs25_current_quality()
+        qc.write({
+            "accepted_qty": 7, "failed_qty": 2, "verification_qty": 1, "lot_check": "match",
+            "packaging": "issue", "seal": "na", "condition": "ok", "storage": "na",
+        })
+        reasons = self.env["gs25.receiving.quality.reason.allocation"].with_user(self.employee)
+        packing = self.env.ref("gs25_receiving.quality_reason_packaging")
+        condition = self.env.ref("gs25_receiving.quality_reason_condition")
+        lot_reason = self.env.ref("gs25_receiving.quality_reason_lot")
+        with self.assertRaisesRegex(ValidationError, "không được tính trùng"):
+            reasons.create({"quality_id": qc.id, "bucket": "rejected", "reason_id": packing.id, "quantity": 3})
+        reasons.create([
+            {"quality_id": qc.id, "bucket": "rejected", "reason_id": packing.id, "quantity": 1},
+            {"quality_id": qc.id, "bucket": "rejected", "reason_id": condition.id, "quantity": 1},
+            {"quality_id": qc.id, "bucket": "verify", "reason_id": lot_reason.id, "quantity": 1},
+        ])
+        receipt.action_gs25_confirm_quality()
+        kd = self._exceptions(receipt, "kd")
+        fail = kd.line_ids.filtered(lambda line: line.hold_kind == "rejected")
+        pending = kd.line_ids.filtered(lambda line: line.hold_kind == "verify")
+        self.assertEqual((fail.quantity, pending.quantity), (2, 1))
+        self.assertEqual(fail.quality_reason_ids, packing | condition)
+        self.assertEqual(pending.quality_reason_ids, lot_reason)
+        self.assertEqual(self._exceptions(receipt, "sl").line_ids.quantity, 1)
+        with self.assertRaises(ValidationError):
+            qc.reason_allocation_ids[0].write({"quantity": 2})
+        fail._gs25_isolate(2, "Tách hàng rách", False, 0)
+        pending._gs25_isolate(1, "Giữ xác minh", False, 0)
+        receipt.action_gs25_finalize_receipt()
+        receipt.action_gs25_store_accepted()
+        self.assertEqual((qc.gs25_sale_qty, qc.gs25_quarantine_qty, qc.gs25_unposted_qty), (7, 2, 1))
+        self.assertEqual(self._quant(self.nvt.lot_stock_id, self.tracked, self.lots[0]), (7, 0))
+        self.assertEqual(self._quant(config.rejected_id, self.tracked, self.lots[0]), (2, 0))
+        self.assertEqual(self._quant(config.verification_id, self.tracked, self.lots[0]), (0, 0))
+        self.assertEqual(self._quant(self.transit, self.tracked, self.lots[0]), (2, 0))
+        report = self.env["gs25.receiving.report.quality"].search([("quality_id", "=", qc.id)])
+        self.assertEqual((report.accepted_qty, report.rejected_qty, report.pending_qty), (7, 2, 1))
+
     def test_w10_core_forecast_tracks_confirmed_count_and_quality(self):
         self._layout()
         _, receipt, _ = self._chain([(30, None)], demand=35)
@@ -131,6 +176,7 @@ class TestReceivingStock(ReceivingStockFixture, TransactionCase):
                                         "code": "gs25.receiving.sl", "prefix": "SL-RC3-"})
         case = self._exceptions(receipt, "sl")
         case.line_ids.write({"reason": "Thiếu khi nhận, tiếp tục đối soát"})
+        self._attach_count_video(case.picking_id)
         case.action_submit()
         case.with_user(self.manager).action_confirm()
         case.with_user(self.manager).action_forward()

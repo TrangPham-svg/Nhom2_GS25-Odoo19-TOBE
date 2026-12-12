@@ -9,6 +9,23 @@
 | W10-CONSOLIDATE | Rà source, tài liệu, checkpoint và bằng chứng | Đã rà tài liệu | Dùng lại kết quả cách ly RP01/CORE01/RC01, không chạy thêm ca Odoo. |
 | W10-RC01B | Chứng từ hiệu chỉnh xuất ghi thừa và khảo sát thất thoát | PARTIAL | Hiệu chỉnh và hồi quy đã kiểm trên bản cách ly. Ghi giảm thất thoát vẫn BLOCKED. |
 | W10-RP02 | DW soạn hàng, kiểm tra, bàn giao và NVT tiếp nhận từng chuyến | TESTED ISOLATED | 178 ORM PASS, 0 FAIL. Đồng thời, Chrome và nâng cấp cách ly PASS. |
+| W10-RC02 | Kiểm đếm, video SL, QC ba nhóm và quyền minh chứng | TESTED ISOLATED | 180 ORM PASS, 0 FAIL; hai ca PostgreSQL và nâng cấp cách ly PASS. |
+
+## W10-RC02
+
+| Kiểm tra | Kết quả | Bằng chứng |
+|---|---|---|
+| Hồi quy ORM | 180 PASS, 0 FAIL | Một lượt cuối trên Odoo 19 cách ly. Bao gồm RP01, CORE01, RC01, RC01B, RP02, POS, bổ sung kệ và Date Check. |
+| QC 7/2/1 | PASS | Cùng một lô: 7 vào tồn bán, 2 vào cách ly, 1 giữ vật lý chờ xác minh. SL thiếu 1 tách riêng. Báo cáo dùng 7/2/1 một lần theo dòng QC. |
+| Quyền và lịch sử minh chứng | PASS phạm vi RC02 | Tệp sai chuyến, video giả dạng và gửi thiếu video bị chặn. Sửa công khai hoặc xóa bị chặn. Quản lý NVT tải được tệp đúng hồ sơ, DW bị chặn qua URL và RPC trước khi chuyển, sau khi chuyển đọc được. Minh chứng QC qua ca ORM riêng có rollback. |
+| PostgreSQL đồng thời | 2 PASS | Hai PID độc lập cùng gửi SL và cùng chốt QC. Mỗi cặp chỉ có một thao tác thành công. Không có SL/KĐ hoặc lịch sử gửi trùng. |
+| Upgrade từ RP02 | PASS | Receiving `19.0.19.0.0` → `19.0.20.0.0`. Chứng từ RP02 2426 và RC01B 1791 giữ nguồn và lượng. Registry, báo cáo và index duy nhất theo nhóm QC hợp lệ. |
+| Chrome đầu cuối | PASS | Phiếu cách ly 2766: tìm barcode, lưu kiểm đếm, tải WebM, nhập lý do, gửi SL, quản lý phát video rồi chuyển DW. Sau đó nhập QC 7/2/1, ghi nguyên nhân và gửi KĐ, ghi nhận cách ly vật lý riêng theo nhóm, ghi sổ nhập và xác nhận lưu kho. Đối chiếu NVT/STOR và NVT/INT đều Done. |
+| Nhãn nhóm QC trên view cuối | PASS | Nạp lại view và chạy 9 ca liên quan đã nằm trong bộ hồi quy. Các ca này không cộng vào tổng 180. |
+
+Browser fixture WebM dùng hình màu tổng hợp. Odoo cách ly trả giới hạn `web.max_file_upload_size` 134.217.728 byte. RC02 dùng giới hạn tải lên và lưu trữ chuẩn; trình duyệt phát được codec WebM đã thử. MP4/MOV được nhận diện theo header container; chưa kiểm phát các codec khác. Kiểm tra attachment và chatter tổng thể chờ W10-SEC.
+
+Log cách ly: `/tmp/gs25-w10-rc02-orm.log`, `/tmp/gs25-w10-rc02-race.log`, `/tmp/gs25-w10-rc02-browser.log`, `/tmp/gs25-w10-rc02-upgrade.log`, `/tmp/gs25-w10-rc02-metadata.log`, `/tmp/gs25-w10-rc02-final-view.log` và `/tmp/gs25-w10-rc02-qc-attachment.log`. Ảnh Chrome trong ba thư mục `%TEMP%/gs25-w10-rc02-chrome-tvchvurj` (kiểm đếm/video/SL), `%TEMP%/gs25-w10-rc02-chrome-uifig6fv` (QC/KĐ) và `%TEMP%/gs25-w10-rc02-chrome-qakb54j6` (nhập và cách ly).
 
 ## W10-RP02
 

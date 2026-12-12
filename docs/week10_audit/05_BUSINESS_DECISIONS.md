@@ -76,25 +76,25 @@ CORE01 kiểm và giữ nguồn lúc đặt. W10-RP02 bổ sung tiến độ nga
 
 ## RC-02 · Kiểm đếm và chứng cứ
 
-**APPROVED DESIGN · PARTIAL**
+**APPROVED DESIGN · TESTED ISOLATED (W10-RC02)**
 
 - NV chủ động đếm, phân biệt chưa đếm với nhận 0, có tìm/lọc, lưu nháp, kiểm đếm lại và lịch sử.
 - Một hồ sơ SL tổng hợp mỗi chuyến. Không bắt buộc video với chuyến không sai lệch. Video bắt buộc khi gửi SL, cho phép lưu nháp trước khi bổ sung.
 - Tái sử dụng chứng cứ đã đính kèm, kiểm soát truy cập, không áp dụng hồi tố cho hồ sơ lịch sử đã hoàn tất. Không dựng lại hoặc tạo chứng cứ giả.
 - Kiểm đếm trực tiếp với tìm kiếm/lọc, tự tính chênh lệch và hỗ trợ lô. Khảo sát máy quét dạng bàn phím khi phù hợp. Camera và AI nằm ngoài phạm vi.
 
-Baseline có phân biệt chưa đếm và đếm 0, công thức chênh lệch và kiểm đếm phiên bản. W10-RC02 khảo sát dung lượng, lưu/phát video, trường hợp thiếu video, tái sử dụng tệp và kiểm quyền đọc trực tiếp trước khi triển khai điều kiện mới.
+W10-RC02 bổ sung chỉnh tại dòng, tiến độ và tìm kiếm theo tên, mã, barcode hoặc lô. Quét theo kiểu bàn phím chỉ tìm dòng. Video MP4/MOV/WebM được kiểm tại backend trước khi cấp mã hoặc gửi SL. Video đúng chuyến dùng chung attachment với hồ sơ, lưu ID theo lần gửi. Quyền đọc theo phiếu trước khi gửi và theo hồ sơ sau khi gửi. Hồ sơ hoàn tất cũ giữ nguyên.
 
 ## RC-03 · Kiểm tra chất lượng
 
-**APPROVED DESIGN · PARTIAL**
+**APPROVED DESIGN · TESTED ISOLATED (W10-RC02)**
 
 - NV kiểm thực tế. Hệ thống hỗ trợ đối chiếu và cảnh báo HSD, lô, số lượng. Không mặc định đánh dấu đạt.
 - Có thể xác nhận cả dòng đạt sau kiểm thực tế và kiểm backend. Phân loại đạt, không đạt, chờ xác minh trong cùng lô. Tổng QC phải khớp thực nhận, tiêu chí chung của lô như hết hạn áp dụng cho toàn lượng liên quan.
 - Dùng ngưỡng HSD hiện có, lý do/ghi chú/chứng cứ theo ngoại lệ. Không bắt video riêng cho QC. Kế thừa dữ liệu sang KĐ và không ghi trùng lượng giữa ngoại lệ.
 - Kiểm bao bì, lô, HSD và số lượng theo từng sản phẩm hoặc danh mục. Nhiều lô và nguyên nhân đi cùng số lượng tương ứng. Tận dụng Receiving hiện có, không tạo module Quality riêng.
 
-RC01 đã tách hiển thị không đạt/chờ xác minh theo phân loại hiện hành. Mô hình nhập đồng thời ba nhóm trong cùng lô và cách áp tiêu chí chung còn thuộc W10-RC02.
+W10-RC02 nhập riêng ba lượng trên một dòng QC theo lô và lưu lượng theo nguyên nhân. Tiêu chí HSD áp toàn lô. Lô không rõ căn cứ vẫn cần xác minh; có thể ghi nhận phần đạt và phần cách ly có căn cứ cùng lúc. Lượng chờ xác minh được giữ theo dõi riêng, chưa ghi tăng tồn nếu chưa đủ căn cứ. QC lịch sử giữ phân loại cũ.
 
 ## RC-04 · Xử lý ngoại lệ và cách ly
 
