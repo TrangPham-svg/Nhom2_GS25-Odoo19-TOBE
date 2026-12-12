@@ -519,6 +519,9 @@ class DateCheckExecutionWizard(models.TransientModel):
 class DateCheckPicking(models.Model):
     _inherit = "stock.picking"
 
+    def _gs25_dc_native_creation(self):
+        return bool(_create_for.get())
+
     gs25_date_check_id = fields.Many2one("gs25.date.check.record", readonly=True, copy=False, index=True,
                                         ondelete="restrict", check_company=True, string="Phiếu Date Check")
     gs25_date_check_stock_kind = fields.Selection([("quarantine", "Cách ly DC"), ("release", "Giải phóng DC")],
@@ -570,7 +573,15 @@ class DateCheckScrap(models.Model):
         return super().create(vals_list)
 
     def _gs25_dc_native_allowed(self):
-        return bool(self and self.sudo().gs25_date_check_id and self.id == _post_scrap.get())
+        return bool(self and self.id == _post_scrap.get())
+
+    def _gs25_validate_legacy_dc_scrap(self):
+        self.ensure_one()
+        token = _post_scrap.set(self.id)
+        try:
+            return self.action_validate()
+        finally:
+            _post_scrap.reset(token)
 
     def write(self, vals):
         if "gs25_date_check_id" in vals or any(

@@ -30,25 +30,25 @@
     <record id="rule_gs25_pos_sale_import_company" model="ir.rule">
         <field name="name">GS25 POS Import - Theo công ty</field>
         <field name="model_id" ref="model_gs25_pos_sale_import"/>
-        <field name="domain_force">[('company_id', 'in', company_ids), ('warehouse_id.gs25_store_scope', '=', True)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids), ('warehouse_id.gs25_store_scope', '=', True)] if user._gs25_is_nvt_replenishment_manager() else [(0, '=', 1)]</field>
     </record>
 
     <record id="rule_gs25_pos_sale_line_company" model="ir.rule">
         <field name="name">GS25 POS Sale Line - Theo công ty</field>
         <field name="model_id" ref="model_gs25_pos_sale_line"/>
-        <field name="domain_force">[('company_id', 'in', company_ids), ('import_id.warehouse_id.gs25_store_scope', '=', True)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids), ('import_id.warehouse_id.gs25_store_scope', '=', True)] if user._gs25_is_nvt_replenishment_manager() else [(0, '=', 1)]</field>
     </record>
 
     <record id="rule_gs25_replenishment_proposal_company" model="ir.rule">
         <field name="name">GS25 Replenishment - Phiếu đề xuất theo công ty</field>
         <field name="model_id" ref="model_gs25_replenishment_proposal"/>
-        <field name="domain_force">[('company_id', 'in', company_ids), ('warehouse_id.gs25_store_scope', '=', True)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids), ('warehouse_id.gs25_store_scope', '=', True)] + ([('state', '=', 'ordered')] if user._gs25_inventory_role() == 'dw' else [])</field>
     </record>
 
     <record id="rule_gs25_replenishment_proposal_line_company" model="ir.rule">
         <field name="name">GS25 Replenishment - Dòng đề xuất theo công ty</field>
         <field name="model_id" ref="model_gs25_replenishment_proposal_line"/>
-        <field name="domain_force">[('company_id', 'in', company_ids), ('proposal_id.warehouse_id.gs25_store_scope', '=', True)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids), ('proposal_id.warehouse_id.gs25_store_scope', '=', True)] + ([('proposal_id.state', '=', 'ordered')] if user._gs25_inventory_role() == 'dw' else [])</field>
     </record>
 
     <!-- Kho tổng chỉ xem phiếu đề xuất đã tạo đơn đặt hàng -->

@@ -264,7 +264,7 @@ class GS25ReplenishmentMixin(models.AbstractModel):
 
     # 1. KIỂM TRA QUYỀN
     def _gs25_is_manager(self):
-        return self.env.user.has_group(self._gs25_manager_group)
+        return self.env.user._gs25_is_nvt_replenishment_manager()
 
     def _gs25_check_manager(self, message=None):
         if not self._gs25_is_manager():

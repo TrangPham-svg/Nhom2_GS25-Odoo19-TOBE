@@ -257,7 +257,8 @@ class TestReceiving(ReceivingFixture, TransactionCase):
         self.assertFalse(self.employee.has_group("gs25_receiving.group_receiving_manager"))
         reports = self.env.ref("gs25_receiving.menu_receiving_reports")
         self.assertTrue(reports.active)
-        self.assertEqual(reports.group_ids, self.env.ref("gs25_receiving.group_receiving_manager"))
+        self.assertEqual(reports.group_ids, self.env.ref("gs25_receiving.group_receiving_manager")
+                         | self.env.ref("base.group_system"))
 
     def test_scope_real_dispatch_and_notifications(self):
         dispatch, receipt, move = self._chain([(10, None)])

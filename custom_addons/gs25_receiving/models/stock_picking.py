@@ -169,7 +169,8 @@ class StockPicking(models.Model):
 
     def _gs25_check_receiving(self, manager=False, allow_posted=False):
         group = "group_receiving_manager" if manager else "group_receiving_user"
-        if not self.env.user.has_group("gs25_receiving." + group):
+        if (self.env.user._gs25_inventory_role() == "dw"
+                or not self.env.user.has_group("gs25_receiving." + group)):
             raise AccessError("Bạn không có quyền thực hiện thao tác tiếp nhận này.")
         self.check_access("read")
         for picking in self:

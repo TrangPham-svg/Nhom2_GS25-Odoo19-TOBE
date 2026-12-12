@@ -72,3 +72,57 @@
 - DC-A bổ sung lịch kiểm tra, lượt kiểm bình thường và snapshot từng vị trí. Đối soát dùng chứng từ chuẩn đã hoàn tất và giữ lịch sử phiên bản.
 - DC-B tách quyết định của quản lý khỏi đề xuất và thực đếm. Nhân viên ghi nhận cách ly và tiến độ thực tế. Quản lý xác nhận chứng từ chuẩn trong phạm vi lô, công ty và vị trí.
 - DC-C giữ các action báo cáo Date Check, bổ sung truy xuất nguồn RC/DC trong báo cáo cách ly, dùng lượng giữ đúng vị trí trong CORE01 và giữ cơ chế tương thích với phiếu cũ.
+
+## 12/12/2026 · W10-SEC
+
+- Checkpoint W10-DC `59939e10456b43c51f7929c5f929170bcf5cb0db`. Baseline gồm 187 ORM PASS, 5 kịch bản PostgreSQL PASS, 2 xác minh chứng từ chuẩn PASS, Chrome PASS và upgrade smoke. FIX-02 và FIX-11 giữ PARTIAL tại checkpoint.
+- Phiên bản source của gói SEC là Replenishment `19.0.15.0.0`, Receiving `19.0.22.0.0` và Date Check `19.0.12.0.0`.
+- W10-SEC đang nằm trong working tree. Sáu tài khoản kiểm thử là fixture. Bảng nhóm hiện trạng sử dụng chứng cứ AUDIT-04, không truy vấn hoặc đổi quyền tài khoản thật.
+
+<details>
+<summary>Danh sách file W10-SEC</summary>
+
+- `custom_addons/gs25_date_check/__manifest__.py`
+- `custom_addons/gs25_date_check/models/date_check_record.py`
+- `custom_addons/gs25_date_check/models/inspection_execution.py`
+- `custom_addons/gs25_date_check/models/weekly_inspection.py`
+- `custom_addons/gs25_date_check/security/ir.model.access.csv`
+- `custom_addons/gs25_date_check/security/security.xml`
+- `custom_addons/gs25_date_check/views/date_check_report_views.xml`
+- `custom_addons/gs25_date_check/views/views.xml`
+- `custom_addons/gs25_receiving/__manifest__.py`
+- `custom_addons/gs25_receiving/models/exception_resolution.py`
+- `custom_addons/gs25_receiving/models/receiving_evidence.py`
+- `custom_addons/gs25_receiving/models/receiving_exception.py`
+- `custom_addons/gs25_receiving/models/resolution_stock.py`
+- `custom_addons/gs25_receiving/models/stock_picking.py`
+- `custom_addons/gs25_receiving/security/exception_security.xml`
+- `custom_addons/gs25_receiving/security/ir.model.access.csv`
+- `custom_addons/gs25_receiving/security/report_security.xml`
+- `custom_addons/gs25_receiving/security/security.xml`
+- `custom_addons/gs25_receiving/tests/__init__.py`
+- `custom_addons/gs25_receiving/tests/test_receiving.py`
+- `custom_addons/gs25_receiving/tests/test_receiving_reporting.py`
+- `custom_addons/gs25_receiving/tests/test_week10_security.py`
+- `custom_addons/gs25_receiving/views/receiving_report_views.xml`
+- `custom_addons/gs25_receiving/views/receiving_views.xml`
+- `custom_addons/gs25_replenishment/__manifest__.py`
+- `custom_addons/gs25_replenishment/models/__init__.py`
+- `custom_addons/gs25_replenishment/models/access_scope.py`
+- `custom_addons/gs25_replenishment/models/document_access.py`
+- `custom_addons/gs25_replenishment/models/models.py`
+- `custom_addons/gs25_replenishment/models/pos_sale_import.py`
+- `custom_addons/gs25_replenishment/models/stock_orderpoint.py`
+- `custom_addons/gs25_replenishment/security/access_scope.xml`
+- `custom_addons/gs25_replenishment/security/ir.model.access.csv`
+- `custom_addons/gs25_replenishment/security/security.xml`
+- `custom_addons/gs25_replenishment/tests/test_replenishment_flow.py`
+- `custom_addons/gs25_replenishment/views/pos_sale_import_views.xml`
+- `docs/week10_audit/04_SECURITY_INTEGRATION_AUDIT.md`
+- `docs/week10_audit/05_BUSINESS_DECISIONS.md`
+- `docs/week10_audit/07_IMPLEMENTATION_PLAN.md`
+- `docs/week10_audit/09_BUG_FIX_REGISTER.md`
+- `docs/week10_audit/10_IMPLEMENTATION_LOG.md`
+- `docs/week10_audit/11_TESTING_RESULTS.md`
+
+</details>

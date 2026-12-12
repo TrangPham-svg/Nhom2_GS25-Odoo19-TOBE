@@ -3,6 +3,8 @@ from contextvars import ContextVar
 from odoo import Command, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
+from odoo.addons.gs25_replenishment.models.access_scope import native_inventory_operation
+
 from .receipt_stock import _lock_stock_records, _native_execution, _stock_execution
 from .receiving_exception import ROLE
 
@@ -536,7 +538,8 @@ class ReceivingExceptionPlan(models.Model):
             raise ValidationError("Lượng hiệu chỉnh vượt phần xuất ghi thừa còn lại hoặc sai đơn vị của số sê-ri.")
 
         dw._gs25_lock_stock_rows(lot)
-        quants = self.env["stock.quant"].search([
+        # L??ng trung chuy?n ch? ???c ??c trong ph?m vi d?ng xu?t g?c ?? x?c minh.
+        quants = self.env["stock.quant"].sudo().search([
             ("company_id", "=", case.company_id.id), ("location_id", "=", transit.id),
             ("product_id", "=", product.id), ("lot_id", "=", lot.id or False),
             ("owner_id", "=", False), ("package_id", "=", False),
@@ -545,28 +548,29 @@ class ReceivingExceptionPlan(models.Model):
         if unit.compare(sum(quant.quantity - quant.reserved_quantity for quant in quants), quantity) < 0:
             raise ValidationError("Tồn khả dụng của lô tại trung chuyển không đủ để hiệu chỉnh.")
         self._gs25_rc4_no_push(receipt, dw, destination)
-        picking = self.env["stock.picking"].create({
-            "company_id": case.company_id.id, "picking_type_id": return_type.id,
-            "location_id": transit.id, "location_dest_id": destination.id,
-            "return_id": dispatch.id, "origin": case.display_name,
-            "move_ids": [Command.create({
-                "product_id": product.id, "product_uom": unit.id, "product_uom_qty": quantity,
+        with native_inventory_operation():
+            picking = self.env["stock.picking"].create({
+                "company_id": case.company_id.id, "picking_type_id": return_type.id,
                 "location_id": transit.id, "location_dest_id": destination.id,
-                "origin_returned_move_id": origin.id,
-            })],
-        })
-        picking.action_confirm()
-        move = picking.move_ids
-        move._do_unreserve()
-        allocation = [(transit.id, lot.id or False, quantity)]
-        dw._gs25_reserve_qualified_move(move, allocation)
-        dw._gs25_check_qualified_move_plan(move, allocation)
-        move.picked = True
-        picking.with_context(skip_backorder=True, skip_sms=True).button_validate()
-        if picking.state != "done" or move.state != "done":
-            raise ValidationError("Odoo chưa hoàn tất chứng từ hiệu chỉnh xuất ghi thừa.")
-        dw._gs25_check_qualified_move_plan(move, allocation)
-        return picking
+                "return_id": dispatch.id, "origin": case.display_name,
+                "move_ids": [Command.create({
+                    "product_id": product.id, "product_uom": unit.id, "product_uom_qty": quantity,
+                    "location_id": transit.id, "location_dest_id": destination.id,
+                    "origin_returned_move_id": origin.id,
+                })],
+            })
+            picking.action_confirm()
+            move = picking.move_ids
+            move._do_unreserve()
+            allocation = [(transit.id, lot.id or False, quantity)]
+            dw._gs25_reserve_qualified_move(move, allocation)
+            dw._gs25_check_qualified_move_plan(move, allocation)
+            move.picked = True
+            picking.with_context(skip_backorder=True, skip_sms=True).button_validate()
+            if picking.state != "done" or move.state != "done":
+                raise ValidationError("Odoo chưa hoàn tất chứng từ hiệu chỉnh xuất ghi thừa.")
+            dw._gs25_check_qualified_move_plan(move, allocation)
+            return picking
 
     def _gs25_rc4_start(self, version, note, attachments=None):
         case = self._gs25_lock_execution(version, ("agreed",))

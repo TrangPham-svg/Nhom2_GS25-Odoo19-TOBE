@@ -11,6 +11,14 @@
 | W10-RP02 | DW soạn hàng, kiểm tra, bàn giao và NVT tiếp nhận từng chuyến | TESTED ISOLATED | 178 ORM PASS, 0 FAIL. Đồng thời, Chrome và nâng cấp cách ly PASS. |
 | W10-RC02 | Kiểm đếm, video SL, QC ba nhóm và quyền minh chứng | TESTED ISOLATED | 180 ORM PASS, 0 FAIL; hai ca PostgreSQL và nâng cấp cách ly PASS. |
 | W10-DC | Lịch, kiểm đếm, cách ly, thực hiện và báo cáo | TESTED ISOLATED, upgrade smoke | 187 ORM PASS; 5 kịch bản PostgreSQL PASS; Chrome PASS trong phạm vi bên dưới. |
+| W10-SEC | Quyền, tích hợp và kiểm kê | TESTED ISOLATED trong phạm vi bên dưới | 191 ORM PASS, 0 FAIL, 0 lỗi. Chrome PASS với sáu tài khoản fixture. |
+
+## W10-SEC
+
+- Lượt hồi quy chốt chạy 191 ca, 0 FAIL và 0 lỗi. Log trong container cách ly tại `/tmp/gs25-w10-sec-complete.log`. Không cộng lại ca từ các lần chạy trước.
+- Database cách ly `gs25_w10_rp01_week7`. Chrome dùng sáu tài khoản fixture tương ứng Quỳnh Trang, Quỳnh Anh, Việt Hoài, Kim Liên, Kiều Linh và Trịnh Điệp. Kiểm menu, truy cập trực tiếp theo vai trò, nút gửi trên DX nháp, quyền mở các màn hình nghiệp vụ và tải CSV POS theo phiên. Kiểm JSON-RPC trực tiếp quyền đọc quant theo kho, quyền đọc POS, quyền sửa sản phẩm và quyền tạo chứng từ. Admin vẫn bị chặn khi duyệt DX nháp. Lưu ảnh ở thư mục ngoài repo `gs25-w10-sec-chrome-bz0lpk1t`.
+- Upgrade smoke xác nhận registry ba Add-on, các chứng từ 1791, 2426, 2766 còn Done, và hai phiếu Date Check fixture đã hoàn tất còn hai chứng từ cách ly và một Scrap mỗi phiếu. Đối chiếu cấu hình Cron trong bản cách ly. Fingerprint toàn bộ Date Check legacy tiếp tục tại W10-TEST.
+- Purchase và Point of Sale chuẩn ở trạng thái chưa cài trên bản cách ly. Kiểm thử POS CSV thuộc custom GS25. Bảng gán quyền mục tiêu và những nhóm cần đối chiếu lúc triển khai nằm trong [AUDIT-04](04_SECURITY_INTEGRATION_AUDIT.md).
 
 ## W10-DC
 

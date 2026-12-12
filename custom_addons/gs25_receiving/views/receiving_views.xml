@@ -408,7 +408,7 @@
         <field name="parent_id" ref="menu_receiving_root"/>
         <field name="sequence">30</field>
         <field name="active" eval="True"/>
-        <field name="group_ids" eval="[(6, 0, [ref('gs25_receiving.group_receiving_manager')])]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('gs25_receiving.group_receiving_manager'), ref('base.group_system')])]"/>
     </record>
     <menuitem id="menu_receiving_config" name="Cấu hình" parent="menu_receiving_root" sequence="40"
               groups="gs25_receiving.group_receiving_manager,base.group_system"/>

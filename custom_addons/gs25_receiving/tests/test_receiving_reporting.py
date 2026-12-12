@@ -231,7 +231,10 @@ class TestReceivingReporting(ShelfFixture, TransactionCase):
             "name": "Quản trị kỹ thuật RC6", "login": "rc6_technical_only", "company_id": self.company.id,
             "company_ids": [Command.set(self.company.ids)], "group_ids": [Command.link(self.env.ref("base.group_system").id)],
         })
-        for actor in (self.employee, self.warehouse_user, admin_only):
+        self.assertIn(menu.id, menu.with_user(admin_only)._visible_menu_ids())
+        self.assertEqual(row.with_user(admin_only).read(["dx_name"])[0]["dx_name"], row.dx_name)
+        self.assertFalse(row.with_user(admin_only).has_access("write"))
+        for actor in (self.employee, self.warehouse_user):
             self.assertNotIn(menu.id, menu.with_user(actor)._visible_menu_ids())
             # A window action identifier can be known. Model rights still apply on every data entry point.
             with self.assertRaises(AccessError):

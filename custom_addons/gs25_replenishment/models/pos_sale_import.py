@@ -797,6 +797,12 @@ class GS25PosSaleImport(models.Model):
             warehouse._gs25_check_qualified_move_plan(move, plan[move.product_id.id])
 
     def _gs25_create_sale_picking(self, warehouse, quantity_by_product):
+        from .access_scope import native_inventory_operation
+
+        with native_inventory_operation():
+            return self._gs25_post_sale_picking(warehouse, quantity_by_product)
+
+    def _gs25_post_sale_picking(self, warehouse, quantity_by_product):
         """
         Tạo và xác thực phiếu xuất bán từ vị trí bán hàng NVT đến khách hàng.
         Sử dụng nghiệp vụ kho chuẩn, không cập nhật trực tiếp stock.quant.
@@ -900,11 +906,19 @@ class GS25PosSaleImport(models.Model):
         if not products or days <= 0:
             return {}
 
+        if company not in self.env.companies or self.env.user._gs25_inventory_role() == "dw":
+            raise AccessError("Không được lấy tổng hợp doanh số bên ngoài cửa hàng phụ trách.")
+        warehouse = company._gs25_get_store_warehouse()
+        if not warehouse:
+            return {}
+
         date_from = fields.Datetime.subtract(fields.Datetime.now(), days=days)
-        groups = self.env["gs25.pos.sale.line"]._read_group(
+        # Chỉ trả số tổng hợp cần lập đề xuất. Dòng POS vẫn theo quyền quản lý.
+        groups = self.env["gs25.pos.sale.line"].sudo()._read_group(
             [
                 ("is_processed", "=", True),
                 ("company_id", "=", company.id),
+                ("import_id.warehouse_id", "=", warehouse.id),
                 ("product_id", "in", products.ids),
                 ("sale_datetime", ">=", date_from),
             ],

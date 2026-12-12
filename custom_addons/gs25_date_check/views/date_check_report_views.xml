@@ -4,7 +4,7 @@
         <field name="name">gs25.date.check.expiry.report.list</field>
         <field name="model">stock.lot</field>
         <field name="priority">90</field>
-        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_date_check_manager'), ref('base.group_system')])]"/>
         <field name="arch" type="xml">
             <list string="Tình trạng hạn sử dụng"
                   create="false" edit="false" delete="false" duplicate="false"
@@ -32,7 +32,7 @@
         <field name="name">gs25.date.check.expiry.report.search</field>
         <field name="model">stock.lot</field>
         <field name="priority">90</field>
-        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_date_check_manager'), ref('base.group_system')])]"/>
         <field name="arch" type="xml">
             <search string="Tình trạng hạn sử dụng">
                 <field name="product_id"/>
@@ -58,7 +58,7 @@
         <field name="name">gs25.date.check.results.report.list</field>
         <field name="model">gs25.date.check.record</field>
         <field name="priority">90</field>
-        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_date_check_manager'), ref('base.group_system')])]"/>
         <field name="arch" type="xml">
             <list string="Kết quả xử lý hàng hóa"
                   create="false" edit="false" delete="false" duplicate="false"
@@ -92,7 +92,7 @@
         <field name="name">gs25.date.check.results.report.search</field>
         <field name="model">gs25.date.check.record</field>
         <field name="priority">90</field>
-        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_date_check_manager'), ref('base.group_system')])]"/>
         <field name="arch" type="xml">
             <search string="Kết quả xử lý hàng hóa">
                 <field name="name"/>
@@ -137,7 +137,7 @@
         <field name="name">gs25.date.check.results.report.pivot</field>
         <field name="model">gs25.date.check.record</field>
         <field name="priority">90</field>
-        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_date_check_manager'), ref('base.group_system')])]"/>
         <field name="arch" type="xml">
             <pivot string="Số phiếu theo phương án và trạng thái" display_quantity="1">
                 <field name="handling_action" type="row"/>
@@ -155,7 +155,7 @@
         <field name="name">gs25.date.check.results.report.graph</field>
         <field name="model">gs25.date.check.record</field>
         <field name="priority">90</field>
-        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_date_check_manager'), ref('base.group_system')])]"/>
         <field name="arch" type="xml">
             <graph string="Số phiếu theo phương án và trạng thái" type="bar" stacked="0">
                 <field name="handling_action"/>
@@ -174,7 +174,7 @@
         <field name="name">gs25.date.check.recheck.report.list</field>
         <field name="model">stock.lot</field>
         <field name="priority">90</field>
-        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_date_check_manager'), ref('base.group_system')])]"/>
         <field name="arch" type="xml">
             <list string="Theo dõi kiểm tra lại"
                   create="false" edit="false" delete="false" duplicate="false"
@@ -196,7 +196,7 @@
         <field name="name">gs25.date.check.recheck.report.search</field>
         <field name="model">stock.lot</field>
         <field name="priority">90</field>
-        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_date_check_manager'), ref('base.group_system')])]"/>
         <field name="arch" type="xml">
             <search string="Theo dõi kiểm tra lại">
                 <field name="product_id"/>
@@ -216,9 +216,10 @@
         <field name="name">Tình trạng hạn sử dụng</field>
         <field name="path">gs25-date-check-expiry</field>
         <field name="model_id" ref="stock.model_stock_lot"/>
-        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_date_check_manager'), ref('base.group_system')])]"/>
         <field name="state">code</field>
         <field name="code"><![CDATA[
+env["gs25.date.check.record"]._gs25_check_report_actor()
 model.check_access("read")
 env["stock.quant"].check_access("read")
 action = {
@@ -236,9 +237,10 @@ action = {
         <field name="name">Kết quả xử lý hàng hóa</field>
         <field name="path">gs25-date-check-results</field>
         <field name="model_id" ref="model_gs25_date_check_record"/>
-        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_date_check_manager'), ref('base.group_system')])]"/>
         <field name="state">code</field>
         <field name="code"><![CDATA[
+model._gs25_check_report_actor()
 model.check_access("read")
 action = {
     "type": "ir.actions.act_window",
@@ -260,9 +262,10 @@ action = {
         <field name="name">Theo dõi kiểm tra lại</field>
         <field name="path">gs25-date-check-recheck</field>
         <field name="model_id" ref="stock.model_stock_lot"/>
-        <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_date_check_manager'), ref('base.group_system')])]"/>
         <field name="state">code</field>
         <field name="code"><![CDATA[
+env["gs25.date.check.record"]._gs25_check_report_actor()
 model.check_access("read")
 env["stock.quant"].check_access("read")
 action = {
@@ -285,7 +288,7 @@ action = {
         id="menu_gs25_date_check_reporting"
         name="Báo cáo"
         parent="menu_gs25_date_check_root"
-        groups="gs25_date_check.group_gs25_date_check_manager"
+        groups="gs25_date_check.group_gs25_date_check_manager,base.group_system"
         sequence="80"
     />
 
@@ -294,7 +297,7 @@ action = {
         name="Tình trạng hạn sử dụng"
         parent="menu_gs25_date_check_reporting"
         action="action_gs25_date_check_expiry_report"
-        groups="gs25_date_check.group_gs25_date_check_manager"
+        groups="gs25_date_check.group_gs25_date_check_manager,base.group_system"
         sequence="10"
     />
 
@@ -303,7 +306,7 @@ action = {
         name="Kết quả xử lý hàng hóa"
         parent="menu_gs25_date_check_reporting"
         action="action_gs25_date_check_results_report"
-        groups="gs25_date_check.group_gs25_date_check_manager"
+        groups="gs25_date_check.group_gs25_date_check_manager,base.group_system"
         sequence="20"
     />
 
@@ -312,7 +315,7 @@ action = {
         name="Theo dõi kiểm tra lại"
         parent="menu_gs25_date_check_reporting"
         action="action_gs25_date_check_recheck_report"
-        groups="gs25_date_check.group_gs25_date_check_manager"
+        groups="gs25_date_check.group_gs25_date_check_manager,base.group_system"
         sequence="30"
     />
 

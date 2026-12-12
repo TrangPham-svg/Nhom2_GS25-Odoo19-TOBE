@@ -2,31 +2,31 @@
     <record id="rule_receiving_report_receipt_company" model="ir.rule">
         <field name="name">GS25 Tổng quan nhập kho theo công ty</field>
         <field name="model_id" ref="model_gs25_receiving_report_receipt"/>
-        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids)] if user._gs25_inventory_role() != 'dw' else [(0, '=', 1)]</field>
     </record>
     <record id="rule_receiving_report_count_company" model="ir.rule">
         <field name="name">GS25 Sai lệch số lượng theo công ty</field>
         <field name="model_id" ref="model_gs25_receiving_report_count"/>
-        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids)] if user._gs25_inventory_role() != 'dw' else [(0, '=', 1)]</field>
     </record>
     <record id="rule_receiving_report_quality_company" model="ir.rule">
         <field name="name">GS25 Chất lượng hàng nhập theo công ty</field>
         <field name="model_id" ref="model_gs25_receiving_report_quality"/>
-        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids)] if user._gs25_inventory_role() != 'dw' else [(0, '=', 1)]</field>
     </record>
     <record id="rule_receiving_report_quality_rate_company" model="ir.rule">
         <field name="name">GS25 Tỷ lệ đạt QC theo tháng và đơn vị theo công ty</field>
         <field name="model_id" ref="model_gs25_receiving_report_quality_rate"/>
-        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids)] if user._gs25_inventory_role() != 'dw' else [(0, '=', 1)]</field>
     </record>
     <record id="rule_receiving_report_exception_company" model="ir.rule">
         <field name="name">GS25 Tiến độ ngoại lệ và SLA theo công ty</field>
         <field name="model_id" ref="model_gs25_receiving_report_exception"/>
-        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids)] if user._gs25_inventory_role() != 'dw' else [(0, '=', 1)]</field>
     </record>
     <record id="rule_receiving_report_quarantine_company" model="ir.rule">
         <field name="name">GS25 Tồn kho cách ly theo công ty</field>
         <field name="model_id" ref="model_gs25_receiving_report_quarantine"/>
-        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids)] if user._gs25_inventory_role() != 'dw' else [(0, '=', 1)]</field>
     </record>
 </odoo>

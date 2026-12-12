@@ -283,9 +283,24 @@ class DateCheckInspection(models.Model):
 
     @api.model
     def _gs25_is_warehouse_actor(self, user):
-        return any(self.env.ref(xmlid, raise_if_not_found=False) and user.has_group(xmlid) for xmlid in (
-            "gs25_replenishment.group_gs25_replenishment_central", "gs25_receiving.group_receiving_warehouse",
-        ))
+        return user._gs25_dc_is_dw()
+
+    def _gs25_check_report_actor(self):
+        user = self.env.user
+        if user._gs25_dc_is_dw() or not (user.has_group(MANAGER) or user.has_group("base.group_system")):
+            raise AccessError("Báo cáo hạn sử dụng dành cho quản lý cửa hàng.")
+
+
+class DateCheckUser(models.Model):
+    _inherit = "res.users"
+
+    def _gs25_dc_is_dw(self):
+        self.ensure_one()
+        return not self.has_group("base.group_system") and any(
+            self.env.ref(xmlid, raise_if_not_found=False) and self.has_group(xmlid)
+            for xmlid in ("gs25_replenishment.group_gs25_replenishment_central",
+                          "gs25_receiving.group_receiving_warehouse")
+        )
 
 
 class DateCheckInspectionLine(models.Model):

@@ -28,3 +28,22 @@ Căn cứ theo từng nhóm ở [rule Inventory/Receiving](../../custom_addons/g
 | Trịnh Điệp | Nhân viên DW | Rà Date Check User tại NVT, bảo toàn hồ sơ và lịch sử DC-023. |
 
 Ma trận trên là **APPROVED DESIGN**, chưa áp vào tài khoản. Phạm vi đọc chéo chỉ phục vụ dữ liệu khả dụng hay chứng từ liên quan. Hai nhánh FIX-02 dùng thẩm quyền thích hợp sau khảo sát chứng từ, không thêm cấp Admin bắt buộc. Điều chỉnh kiểm kê DW nằm ở SEC-04. Các kiểm soát của W10-SEC gồm quyền kế thừa, đi vòng Inventory, attachment/chatter, RPC và phân quyền báo cáo. RC01 đã kiểm thử vai trò chuẩn bị/trả hàng, không đại diện toàn bộ ma trận.
+
+## Đối chiếu và hướng dẫn gán quyền W10-SEC
+
+Hiện trạng là ảnh chụp từ AUDIT-04. Khi triển khai chính thức, đối chiếu lại nhóm gán trực tiếp và nhóm kế thừa trên từng tài khoản trong cửa sổ được duyệt.
+
+| Tài khoản | Điểm đã ghi nhận ở baseline | Nhóm mục tiêu |
+| --- | --- | --- |
+| Quỳnh Trang | Admin, có Inventory | Quản trị hệ thống và Inventory Administrator để quản trị dữ liệu gốc, kiểm kê DW, báo cáo và hạ tầng. Cấp vai trò tác nghiệp GS25 chỉ khi có nhiệm vụ kiêm nhiệm. |
+| Quỳnh Anh | Quản lý NVT, có Inventory | Ba nhóm Manager GS25. Inventory User kế thừa từ Replenishment là đủ cho kiểm kê NVT. Bổ sung quyền xuất báo cáo chuẩn nếu chưa có. |
+| Việt Hoài | Nhân viên NVT, có Inventory | Ba nhóm User GS25. Inventory User kế thừa từ Replenishment. |
+| Kim Liên | Có quyền POS chuẩn cần đối chiếu | Ma trận nhân viên NVT. Thu quyền POS chuẩn dư sau khi xác minh nhóm trực tiếp và nhóm kế thừa. POS CSV GS25 do quản lý NVT thực hiện. |
+| Kiều Linh | Có quyền quản lý sản phẩm cần đối chiếu | Ma trận nhân viên NVT. Thu quyền quản lý sản phẩm dư nếu không có nhiệm vụ kiêm nhiệm. |
+| Trịnh Điệp | Nhân viên DW, từng có Date Check User và lịch sử DC-023 | GS25 Kho tổng và Receiving Warehouse. Inventory User được kế thừa. Bổ sung quyền xuất chuẩn nếu cần xuất tồn DW. Thu Date Check User và nhóm NVT dư sau khi đối chiếu. Giữ toàn bộ lịch sử. |
+
+Rà Purchase và POS chuẩn riêng khỏi nhóm GS25. Giữ nhóm chuẩn cho nhiệm vụ kiêm nhiệm đã được duyệt. Kiểm quyền hiệu lực sau khi đăng nhập lại, cả trên menu và backend. W10-SEC không tự gán hoặc thu hồi nhóm của sáu tài khoản thật khi nâng cấp.
+
+Source Odoo 19 trên môi trường cách ly xác nhận `point_of_sale.group_pos_manager` kéo theo POS User và Inventory User. `purchase.group_purchase_manager` kéo theo Purchase User, nhóm này kéo theo Internal User. Thu một nhóm trực tiếp có thể làm thay đổi quyền hiệu lực nếu nhóm đó đang là nguồn kế thừa duy nhất, vì vậy cần kiểm lại các nhóm cần giữ sau mỗi lần gán.
+
+DX đã xác nhận và hồ sơ Receiving đã chuyển cho phép đọc chứng từ liên quan theo vai trò. Số lượng trung chuyển được đọc nội bộ trong luồng hiệu chỉnh RC01B từ dòng xuất gốc đã xác minh. Nhân viên ghi đếm trong Inventory chuẩn ở kho mình. Quản lý NVT xác nhận kiểm kê NVT, Admin xác nhận phần kiểm kê DW.

@@ -110,7 +110,8 @@ class ReceivingException(models.Model):
 
     def _gs25_rc4_lock(self, role, version=None):
         self.ensure_one()
-        if not self.env.user.has_group(ROLE + role):
+        if (role != "warehouse" and self.env.user._gs25_inventory_role() == "dw"
+                or not self.env.user.has_group(ROLE + role)):
             raise AccessError("Bạn không có vai trò được phép xử lý bước này.")
         self.check_access("read")
         self._gs25_rc4_scope()

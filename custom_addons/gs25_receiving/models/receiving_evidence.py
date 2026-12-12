@@ -12,6 +12,9 @@ class ReceivingAttachment(models.Model):
     gs25_count_video = fields.Boolean(copy=False, readonly=True)
     gs25_quality_evidence = fields.Boolean(copy=False, readonly=True)
 
+    def _gs25_is_private_receiving_file(self):
+        return self.gs25_count_video or self.gs25_quality_evidence or super()._gs25_is_private_receiving_file()
+
     def _check_access(self, operation):
         result = super()._check_access(operation)
         if operation != "read" or self.env.su or self.env.user.has_group("gs25_receiving.group_receiving_user"):

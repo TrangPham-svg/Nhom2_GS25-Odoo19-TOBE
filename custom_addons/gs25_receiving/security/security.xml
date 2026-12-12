@@ -31,7 +31,7 @@
     <record id="rule_receiving_count_company" model="ir.rule">
         <field name="name">Receiving - Dòng kiểm đếm trong công ty</field>
         <field name="model_id" ref="model_gs25_receiving_count_line"/>
-        <field name="domain_force">[('company_id', 'in', company_ids), ('picking_id.gs25_receipt_scope', '=', True)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids), ('picking_id.gs25_receipt_scope', '=', True)] if user._gs25_inventory_role() != 'dw' else [(0, '=', 1)]</field>
     </record>
     <record id="rule_receiving_linked_dx" model="ir.rule">
         <field name="name">Receiving - Đọc đề xuất đã đặt hàng của tuyến tiếp nhận</field>
@@ -72,7 +72,7 @@
     <record id="rule_receiving_quality_company" model="ir.rule">
         <field name="name">Receiving - Chất lượng trong công ty</field>
         <field name="model_id" ref="model_gs25_receiving_quality_line"/>
-        <field name="domain_force">[('company_id', 'in', company_ids), ('picking_id.gs25_receipt_scope', '=', True)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids), ('picking_id.gs25_receipt_scope', '=', True)] if user._gs25_inventory_role() != 'dw' else [(0, '=', 1)]</field>
     </record>
     <record id="rule_receiving_expiry_policy_company" model="ir.rule">
         <field name="name">Receiving - Ngưỡng HSD theo công ty</field>
@@ -82,7 +82,7 @@
     <record id="rule_receiving_quality_reason_allocation_company" model="ir.rule">
         <field name="name">Receiving - Phân bổ nguyên nhân QC theo công ty và chuyến</field>
         <field name="model_id" ref="model_gs25_receiving_quality_reason_allocation"/>
-        <field name="domain_force">[('company_id', 'in', company_ids), ('quality_id.picking_id.gs25_receipt_scope', '=', True)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids), ('quality_id.picking_id.gs25_receipt_scope', '=', True)] if user._gs25_inventory_role() != 'dw' else [(0, '=', 1)]</field>
     </record>
     <record id="rule_receiving_shelf_layout_company" model="ir.rule">
         <field name="name">Receiving - Vị trí kệ theo công ty</field>

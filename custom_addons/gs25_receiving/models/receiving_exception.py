@@ -9,6 +9,24 @@ from .receiving_line import _check_quantity
 
 
 ROLE = "gs25_receiving.group_receiving_"
+
+
+class ReceivingUser(models.Model):
+    _inherit = "res.users"
+
+    def _gs25_receiving_case_domain(self, prefix, company_ids):
+        domain = [(prefix + "company_id", "in", company_ids),
+                  (prefix + "picking_id.gs25_receipt_scope", "=", True)]
+        if self._gs25_inventory_role() == "dw":
+            if not self.has_group(ROLE + "warehouse"):
+                return [(0, "=", 1)]
+            return domain + [(prefix + "central_warehouse_id.gs25_central_scope", "=", True),
+                             (prefix + "central_warehouse_id.company_id", "in", company_ids),
+                             (prefix + "forwarded_at", "!=", False)]
+        if self.has_group(ROLE + "user"):
+            return domain + [(prefix + "store_warehouse_id.gs25_store_scope", "=", True),
+                             (prefix + "store_warehouse_id.company_id", "in", company_ids)]
+        return [(0, "=", 1)]
 EDITABLE_STATES = ("draft", "supplement")
 PLAN_VIEW_STATES = ("confirmed", "sent_dw", "verifying", "answered", "handling", "closed")
 SUPPLEMENT_PREFIX = "Quản lý yêu cầu bổ sung. Lý do:"
@@ -225,6 +243,7 @@ class ReceivingException(models.Model):
     def _gs25_notification_users(self, role):
         users = self.env.ref(ROLE + role).sudo().all_user_ids.filtered(
             lambda user: user.active and not user.share and self.company_id in user.company_ids
+            and (role == "warehouse" or user._gs25_inventory_role() != "dw")
         )
         users = users.filtered(
             lambda user: self.with_user(user).with_context(allowed_company_ids=[self.company_id.id]).has_access("read")

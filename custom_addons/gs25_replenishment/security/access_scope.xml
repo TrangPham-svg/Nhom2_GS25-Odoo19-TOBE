@@ -1,0 +1,70 @@
+<odoo>
+    <record id="rule_gs25_dx_dw_readonly" model="ir.rule">
+        <field name="name">GS25 - Kho tổng chỉ đọc đề xuất</field>
+        <field name="model_id" ref="model_gs25_replenishment_proposal"/>
+        <field name="domain_force">[(0, '=', 1)] if user._gs25_inventory_role() == 'dw' else [(1, '=', 1)]</field>
+        <field name="perm_read" eval="False"/>
+    </record>
+    <record id="rule_gs25_dx_line_dw_readonly" model="ir.rule">
+        <field name="name">GS25 - Kho tổng chỉ đọc dòng đề xuất</field>
+        <field name="model_id" ref="model_gs25_replenishment_proposal_line"/>
+        <field name="domain_force">[(0, '=', 1)] if user._gs25_inventory_role() == 'dw' else [(1, '=', 1)]</field>
+        <field name="perm_read" eval="False"/>
+    </record>
+    <record id="rule_gs25_stock_quant_warehouse" model="ir.rule">
+        <field name="name">GS25 - Tồn chi tiết thuộc kho tác nghiệp</field>
+        <field name="model_id" ref="stock.model_stock_quant"/>
+        <field name="domain_force">user._gs25_inventory_quant_domain()</field>
+    </record>
+    <record id="rule_gs25_stock_quantity_report_warehouse" model="ir.rule">
+        <field name="name">GS25 - Báo cáo tồn dự báo theo kho</field>
+        <field name="model_id" ref="stock.model_report_stock_quantity"/>
+        <field name="domain_force">user._gs25_warehouse_domain('warehouse_id')</field>
+    </record>
+    <record id="rule_gs25_stock_orderpoint_warehouse" model="ir.rule">
+        <field name="name">GS25 - Định mức kho trong phạm vi tác nghiệp</field>
+        <field name="model_id" ref="stock.model_stock_warehouse_orderpoint"/>
+        <field name="domain_force">user._gs25_warehouse_domain('warehouse_id')</field>
+    </record>
+    <record id="rule_gs25_stock_scrap_warehouse" model="ir.rule">
+        <field name="name">GS25 - Chứng từ loại bỏ theo kho</field>
+        <field name="model_id" ref="stock.model_stock_scrap"/>
+        <field name="domain_force">user._gs25_warehouse_domain('location_id.warehouse_id')</field>
+    </record>
+    <record id="rule_gs25_stock_picking_read_scope" model="ir.rule">
+        <field name="name">GS25 - Đọc chứng từ theo kho hoặc nghiệp vụ liên quan</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="domain_force">user._gs25_picking_read_domain()</field>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_gs25_stock_move_read_scope" model="ir.rule">
+        <field name="name">GS25 - Đọc dịch chuyển hàng theo kho</field>
+        <field name="model_id" ref="stock.model_stock_move"/>
+        <field name="domain_force">user._gs25_move_read_domain()</field>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="rule_gs25_stock_move_line_read_scope" model="ir.rule">
+        <field name="name">GS25 - Đọc dòng dịch chuyển theo kho</field>
+        <field name="model_id" ref="stock.model_stock_move_line"/>
+        <field name="domain_force">user._gs25_move_read_domain()</field>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+
+    <record id="rule_gs25_pos_chatter" model="ir.rule">
+        <field name="name">GS25 - Trao đổi POS dành cho quản lý NVT</field>
+        <field name="model_id" ref="mail.model_mail_message"/>
+        <field name="domain_force">[(1, '=', 1)] if user._gs25_is_nvt_replenishment_manager() else [('model', '!=', 'gs25.pos.sale.import')]</field>
+    </record>
+
+    <record id="rule_gs25_pos_attachment" model="ir.rule">
+        <field name="name">GS25 - Tệp POS dành cho quản lý NVT</field>
+        <field name="model_id" ref="base.model_ir_attachment"/>
+        <field name="domain_force">[(1, '=', 1)] if user._gs25_is_nvt_replenishment_manager() else [('res_model', '!=', 'gs25.pos.sale.import')]</field>
+    </record>
+</odoo>

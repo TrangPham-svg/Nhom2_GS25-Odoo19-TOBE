@@ -408,6 +408,7 @@
     <record id="action_gs25_pos_sale_imports"
             model="ir.actions.act_window">
         <field name="name">Dữ liệu bán hàng POS</field>
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_replenishment_manager')])]"/>
         <field name="res_model">gs25.pos.sale.import</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="view_gs25_pos_sale_import_search"/>
@@ -423,7 +424,7 @@
 
     <record id="action_gs25_pos_sale_lines"
             model="ir.actions.act_window">
-        <field name="group_ids" eval="[(4, ref('group_gs25_replenishment_user'))]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_replenishment_manager')])]"/>
         <field name="name">Sản lượng bán POS</field>
         <field name="res_model">gs25.pos.sale.line</field>
         <field name="view_mode">pivot,list</field>
@@ -437,7 +438,7 @@
         name="Dữ liệu bán hàng POS"
         parent="menu_gs25_replenishment_operations"
         action="action_gs25_pos_sale_imports"
-        groups="gs25_replenishment.group_gs25_replenishment_user"
+        groups="gs25_replenishment.group_gs25_replenishment_manager"
         sequence="10"
     />
 
@@ -446,8 +447,14 @@
         name="Sản lượng bán POS"
         parent="menu_gs25_replenishment_reporting"
         action="action_gs25_pos_sale_lines"
-        groups="gs25_replenishment.group_gs25_replenishment_user"
+        groups="gs25_replenishment.group_gs25_replenishment_manager"
         sequence="20"
     />
+    <record id="menu_gs25_pos_sale_imports" model="ir.ui.menu">
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_replenishment_manager')])]"/>
+    </record>
+    <record id="menu_gs25_pos_sale_lines" model="ir.ui.menu">
+        <field name="group_ids" eval="[(6, 0, [ref('group_gs25_replenishment_manager')])]"/>
+    </record>
 
 </odoo>

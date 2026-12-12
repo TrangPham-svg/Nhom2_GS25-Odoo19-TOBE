@@ -122,4 +122,54 @@
         <field name="model_id" ref="model_gs25_date_check_visit"/>
         <field name="domain_force">[('company_id', 'in', company_ids)] + ([] if user.has_group('gs25_date_check.group_gs25_date_check_manager') else [('checked_by_id', '=', user.id)])</field>
     </record>
+    <record id="rule_dc_dw_record" model="ir.rule">
+        <field name="name">Date Check - Phạm vi NVT (record)</field>
+        <field name="model_id" ref="model_gs25_date_check_record"/>
+        <field name="domain_force">[(0, '=', 1)] if user._gs25_dc_is_dw() else [(1, '=', 1)]</field>
+    </record>
+    <record id="rule_dc_dw_inspection_line" model="ir.rule">
+        <field name="name">Date Check - Phạm vi NVT (inspection line)</field>
+        <field name="model_id" ref="model_gs25_date_check_inspection_line"/>
+        <field name="domain_force">[(0, '=', 1)] if user._gs25_dc_is_dw() else [(1, '=', 1)]</field>
+    </record>
+    <record id="rule_dc_dw_schedule" model="ir.rule">
+        <field name="name">Date Check - Phạm vi NVT (schedule)</field>
+        <field name="model_id" ref="model_gs25_date_check_schedule"/>
+        <field name="domain_force">[(0, '=', 1)] if user._gs25_dc_is_dw() else [(1, '=', 1)]</field>
+    </record>
+    <record id="rule_dc_dw_visit" model="ir.rule">
+        <field name="name">Date Check - Phạm vi NVT (visit)</field>
+        <field name="model_id" ref="model_gs25_date_check_visit"/>
+        <field name="domain_force">[(0, '=', 1)] if user._gs25_dc_is_dw() else [(1, '=', 1)]</field>
+    </record>
+    <record id="rule_dc_dw_decision" model="ir.rule">
+        <field name="name">Date Check - Phạm vi NVT (decision)</field>
+        <field name="model_id" ref="model_gs25_date_check_decision"/>
+        <field name="domain_force">[(0, '=', 1)] if user._gs25_dc_is_dw() else [(1, '=', 1)]</field>
+    </record>
+    <record id="rule_dc_dw_execution" model="ir.rule">
+        <field name="name">Date Check - Phạm vi NVT (execution)</field>
+        <field name="model_id" ref="model_gs25_date_check_execution"/>
+        <field name="domain_force">[(0, '=', 1)] if user._gs25_dc_is_dw() else [(1, '=', 1)]</field>
+    </record>
+    <record id="rule_dc_dw_cancel_wizard" model="ir.rule">
+        <field name="name">Date Check - Phạm vi NVT (cancel wizard)</field>
+        <field name="model_id" ref="model_gs25_date_check_cancel_wizard"/>
+        <field name="domain_force">[(0, '=', 1)] if user._gs25_dc_is_dw() else [(1, '=', 1)]</field>
+    </record>
+    <record id="rule_dc_dw_process_wizard" model="ir.rule">
+        <field name="name">Date Check - Phạm vi NVT (process wizard)</field>
+        <field name="model_id" ref="model_gs25_date_check_process_wizard"/>
+        <field name="domain_force">[(0, '=', 1)] if user._gs25_dc_is_dw() else [(1, '=', 1)]</field>
+    </record>
+    <record id="rule_dc_dw_chatter" model="ir.rule">
+        <field name="name">Date Check - Kho tổng không đọc trao đổi NVT</field>
+        <field name="model_id" ref="mail.model_mail_message"/>
+        <field name="domain_force">[('model', '!=', 'gs25.date.check.record')] if user._gs25_dc_is_dw() else [(1, '=', 1)]</field>
+    </record>
+    <record id="rule_dc_dw_attachment" model="ir.rule">
+        <field name="name">Date Check - Kho tổng không đọc tệp hồ sơ NVT</field>
+        <field name="model_id" ref="base.model_ir_attachment"/>
+        <field name="domain_force">[('res_model', '!=', 'gs25.date.check.record')] if user._gs25_dc_is_dw() else [(1, '=', 1)]</field>
+    </record>
 </odoo>

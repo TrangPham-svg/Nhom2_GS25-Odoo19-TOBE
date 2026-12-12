@@ -41,3 +41,10 @@ access_receiving_report_quality,gs25.receiving.report.quality,model_gs25_receivi
 access_receiving_report_quality_rate,gs25.receiving.report.quality_rate,model_gs25_receiving_report_quality_rate,gs25_receiving.group_receiving_manager,1,0,0,0
 access_receiving_report_exception,gs25.receiving.report.exception,model_gs25_receiving_report_exception,gs25_receiving.group_receiving_manager,1,0,0,0
 access_receiving_report_quarantine,gs25.receiving.report.quarantine,model_gs25_receiving_report_quarantine,gs25_receiving.group_receiving_manager,1,0,0,0
+access_receiving_report_receipt_admin,gs25.receiving.report.receipt.admin,model_gs25_receiving_report_receipt,base.group_system,1,0,0,0
+access_receiving_report_count_admin,gs25.receiving.report.count.admin,model_gs25_receiving_report_count,base.group_system,1,0,0,0
+access_receiving_report_quality_admin,gs25.receiving.report.quality.admin,model_gs25_receiving_report_quality,base.group_system,1,0,0,0
+access_receiving_report_quality_rate_admin,gs25.receiving.report.quality_rate.admin,model_gs25_receiving_report_quality_rate,base.group_system,1,0,0,0
+access_receiving_report_exception_admin,gs25.receiving.report.exception.admin,model_gs25_receiving_report_exception,base.group_system,1,0,0,0
+access_receiving_report_quarantine_admin,gs25.receiving.report.quarantine.admin,model_gs25_receiving_report_quarantine,base.group_system,1,0,0,0
+access_rc_shelf_rule_admin_read,receiving.shelf.rule.admin.read,model_gs25_receiving_shelf_rule,base.group_system,1,0,0,0

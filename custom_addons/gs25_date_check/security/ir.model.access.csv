@@ -10,3 +10,4 @@ access_dc_schedule_user,dc.schedule.user,model_gs25_date_check_schedule,gs25_dat
 access_dc_schedule_manager,dc.schedule.manager,model_gs25_date_check_schedule,gs25_date_check.group_gs25_date_check_manager,1,1,1,0
 access_dc_visit,dc.visit,model_gs25_date_check_visit,gs25_date_check.group_gs25_date_check_user,1,0,1,0
 access_dc_execution,dc.execution,model_gs25_date_check_execution,gs25_date_check.group_gs25_date_check_user,1,1,1,1
+access_dc_admin_report_read,dc.admin.report.read,model_gs25_date_check_record,base.group_system,1,0,0,0

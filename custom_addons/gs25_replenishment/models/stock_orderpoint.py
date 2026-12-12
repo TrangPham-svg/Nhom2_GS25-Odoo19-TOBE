@@ -106,6 +106,9 @@ class GS25StockWarehouseOrderpoint(models.Model):
     # vì đề xuất phải được quản lý cửa hàng xác nhận.
     @api.model_create_multi
     def create(self, vals_list):
+        scoped = not self.env.su and self.env.user._gs25_inventory_role()
+        if scoped:
+            self._gs25_check_level_access()
         for vals in vals_list:
             if vals.get(
                 "gs25_is_replenishment",
@@ -114,7 +117,10 @@ class GS25StockWarehouseOrderpoint(models.Model):
                 self._gs25_check_level_access()
                 vals["trigger"] = "manual"
 
-        return super().create(vals_list)
+        orderpoints = super().create(vals_list)
+        if scoped:
+            orderpoints._gs25_check_nvt_levels()
+        return orderpoints
 
     def _gs25_level_fields(self):
         return {
@@ -126,6 +132,11 @@ class GS25StockWarehouseOrderpoint(models.Model):
 
     def write(self, vals):
         gs25_records = self.filtered("gs25_is_replenishment")
+        scoped = (not self.env.su and self.env.user._gs25_inventory_role()
+                  and self._gs25_level_fields().intersection(vals))
+        if scoped:
+            self._gs25_check_level_access()
+            self._gs25_check_nvt_levels()
 
         if (
             (gs25_records or vals.get("gs25_is_replenishment"))
@@ -138,15 +149,27 @@ class GS25StockWarehouseOrderpoint(models.Model):
         ):
             vals = dict(vals, trigger="manual")
 
-        return super().write(vals)
+        result = super().write(vals)
+        if scoped:
+            self._gs25_check_nvt_levels()
+        return result
+
+    def unlink(self):
+        if not self.env.su and self.env.user._gs25_inventory_role():
+            self._gs25_check_level_access()
+            self._gs25_check_nvt_levels()
+        return super().unlink()
+
+    def _gs25_check_nvt_levels(self):
+        if any(rule.company_id not in self.env.companies or not rule.warehouse_id.gs25_store_scope
+               or rule.location_id.warehouse_id != rule.warehouse_id for rule in self):
+            raise AccessError("Chỉ cấu hình định mức tại kho cửa hàng phụ trách.")
 
     def _gs25_check_level_access(self):
         if self.env.su:
             return
 
-        if not self.env.user.has_group(
-            "gs25_replenishment.group_gs25_replenishment_manager"
-        ):
+        if not self.env.user._gs25_is_nvt_replenishment_manager():
             raise AccessError(
                 "Chỉ quản lý cửa hàng mới được thiết lập mức tồn kho GS25."
             )

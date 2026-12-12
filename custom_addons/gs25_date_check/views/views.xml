@@ -363,7 +363,7 @@
     <menuitem
         id="menu_gs25_date_check_root"
         name="GS25 Quản lý hạn sử dụng"
-        groups="gs25_date_check.group_gs25_date_check_user"
+        groups="gs25_date_check.group_gs25_date_check_user,base.group_system"
         sequence="50"
     />
 

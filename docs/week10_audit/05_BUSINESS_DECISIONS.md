@@ -173,21 +173,31 @@ Ma trận mục tiêu đã duyệt tại SEC-02/04. Quyền hiện hành theo c�
 
 ## SEC-01 · Replenishment
 
+**W10-SEC · Source.** POS và dòng dữ liệu dành cho quản lý NVT. Người lập đề xuất vẫn dùng số bán tổng hợp theo công ty và kho NVT. Kho tổng chỉ đọc DX đã đặt và dòng liên quan.
+
 **APPROVED DESIGN · PENDING ma trận tuần 10.** NV NVT xem dữ liệu cần dùng, kiểm nhu cầu và lập/chỉnh/gửi đề xuất trong phạm vi. Quản lý import, kiểm và xác nhận POS; duyệt, trả, từ chối, điều chỉnh, xác nhận đặt hàng và cấu hình Min/Max. DW nhận yêu cầu, chuẩn bị, xuất và bàn giao trong phạm vi DW; giới hạn dữ liệu bán hàng và báo cáo nội bộ NVT. Tái sử dụng nhóm hiện có.
 
 ## SEC-02 · Receiving
+
+**W10-SEC · Source.** Ưu tiên phạm vi DW trên hồ sơ và lịch sử khi có nhóm kiêm nhiệm. DW chỉ mở hồ sơ đã chuyển. Chốt vai trò tại nghiệp vụ tiếp nhận, QC và quyết định phương án vẫn thực thi phía máy chủ.
 
 **APPROVED DESIGN · PARTIAL qua RC01, PENDING ma trận tổng thể.** NV tiếp nhận, đếm, QC, ghi minh chứng, nhập/lưu hàng đạt, lập SL/KĐ, cách ly và thực hiện phương án được giao; tự lập và xác nhận bổ sung kệ hợp lệ. Quản lý xác nhận hồ sơ, chuyển DW, thống nhất phương án, xác nhận trả/Scrap/giải phóng và đóng hồ sơ. DW nhận hồ sơ đã chuyển, phản hồi, giao bù/thay thế và nhận trả; không sửa đếm/QC NVT. Xóa nháp, hủy hồ sơ hoặc chứng từ có điều kiện và giữ lịch sử/nghĩa vụ. Hai nhánh FIX-02 không thêm cấp phê duyệt Admin bắt buộc.
 
 ## SEC-03 · Date Check
 
+**W10-SEC · Source.** Loại DW khỏi hồ sơ, lịch, dòng kiểm đếm, wizard, điểm mở báo cáo và dữ liệu trao đổi. Lịch sử tác giả trước đây được giữ nguyên.
+
 **APPROVED DESIGN · PENDING ma trận tuần 10.** NV kiểm HSD, đếm, ghi lệch, lập, đề xuất, gửi, cách ly, thực hiện và ghi kết quả. Quản lý quyết định phương án, yêu cầu kiểm lại, xác nhận Scrap/giải phóng/điều chỉnh tồn hợp lệ; cấu hình lịch, ngưỡng và xem báo cáo. DW không tham gia DC ở NVT. Khi triển khai chính thức, rà thu Date Check User của Trịnh Điệp và bảo toàn lịch sử.
 
 ## SEC-04 · Inventory và dữ liệu dùng chung
 
+**W10-SEC · Source.** Đọc quant, báo cáo tồn, picking và các dòng theo phạm vi. Ghi số đếm tại kho phụ trách, xác nhận kiểm kê NVT bằng quản lý và kiểm kê DW bằng quản trị hệ thống. Chứng từ GS25 có chốt nghiệp vụ riêng và dữ liệu gốc sản phẩm được bảo vệ phía máy chủ.
+
 **APPROVED DESIGN · PENDING ma trận tuần 10.** NVT thao tác tại NVT, DW tại DW; đọc chéo lượng khả dụng hoặc chứng từ liên quan khi cần. Admin quản lý dữ liệu gốc sản phẩm, mã vạch, UoM, phương thức theo dõi và kỹ thuật; quản lý cửa hàng cấu hình nghiệp vụ. NV kiểm kê và ghi lượng đếm, quản lý xác nhận điều chỉnh NVT sau xác minh. Kiểm kê điều chỉnh DW theo thẩm quyền Admin hiện có, độc lập với luồng ngoại lệ Receiving. Ưu tiên Inventory chuẩn, giữ Inventory User cần thiết, kiểm đi vòng qua model chuẩn. Bảo toàn quant và chứng từ Done.
 
 ## SEC-05 · Báo cáo, cấu hình và bảo mật
+
+**W10-SEC · Source.** Báo cáo tổng hợp mở theo vai trò. Tệp nghiệp vụ riêng đi qua quyền chứng từ nguồn. Người nhận thông báo của hồ sơ riêng phải có quyền đọc và thuộc công ty của hồ sơ.
 
 **APPROVED DESIGN · PENDING ma trận tuần 10.** NV xem công việc, dữ liệu và lịch sử phục vụ tác nghiệp. Quản lý được xem dashboard, báo cáo tổng hợp và xuất dữ liệu NVT. DW xem/xuất báo cáo tồn DW trong quyền. Admin quản trị hệ thống theo điều kiện nghiệp vụ. Quản lý cấu hình thông số nghiệp vụ; Admin cấu hình kho, route, operation type, Cron, tài khoản và module. OdooBot theo vai trò/phạm vi, có link và chống trùng. Kiểm menu/view, ACL, Record Rules, backend/RPC, wizard, import/export, attachment, chatter và audit cho phép lẫn từ chối.
 

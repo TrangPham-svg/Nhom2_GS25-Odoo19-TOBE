@@ -850,7 +850,7 @@ class GS25DateCheckRecord(models.Model):
                 "scrap_qty": quantity, "company_id": self.env.company.id,
                 "origin": self.name,
             })
-            scrap.action_validate()
+            scrap._gs25_validate_legacy_dc_scrap()
             if scrap.state != "done":
                 raise ValidationError("Scrap chưa hoàn tất. Kiểm tra tồn kho và cấu hình Inventory.")
             scraps |= scrap

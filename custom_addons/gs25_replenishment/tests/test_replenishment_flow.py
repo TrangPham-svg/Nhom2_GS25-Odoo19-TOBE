@@ -472,7 +472,8 @@ class TestGS25Replenishment(TransactionCase):
             ("W10-RIGHT", 1, self._local_time(), "GS25-7UP", 1),
         ], purpose="historical")
         employee_record = record.with_user(self.staff)
-        self.assertEqual(employee_record.read(["purpose"])[0]["purpose"], "historical")
+        with self.assertRaises(AccessError):
+            employee_record.read(["purpose"])
         for action in (
             employee_record.action_check_data, employee_record.action_confirm_historical,
             employee_record.action_process_stock,

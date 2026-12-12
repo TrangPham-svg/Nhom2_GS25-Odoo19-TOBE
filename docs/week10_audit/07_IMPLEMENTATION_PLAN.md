@@ -22,6 +22,8 @@
 | 7 | W10-UX | Rà thao tác nghiệp vụ còn vướng sau khi chốt workflow và quyền. Dùng action/filter sẵn có. |
 | 8 | W10-REPORT | Dashboard và báo cáo dựa trên dữ liệu đã xác minh và quyền UX-RPT-01–04. |
 | 9 | W10-TEST | Kiểm thử đầu cuối, giành tồn, chống trùng, migration và hồi quy CORE01 sau DC. Diễn tập rollback ở môi trường cách ly. |
+
+W10-TEST cần đối chiếu fingerprint của toàn bộ phiếu Date Check legacy trước và sau nâng cấp. Checkpoint W10-DC chỉ xác minh upgrade smoke. W10-TEST cũng cần chạy các giao dịch độc lập tranh chấp giữa reservation mới và ghi sổ cách ly Date Check.
 | 10 | W10-DEPLOY | Chờ phê duyệt riêng để backup, nâng cấp phối hợp, smoke và nghiệm thu DEV. Chuẩn bị DEMO theo phê duyệt riêng. |
 
 Đặt RC01B trước RP02 để chốt ranh giới sai lệch ở chuyến gốc. Nếu chưa có quyết định ghi sổ, RP02 vẫn có thể triển khai checklist và bàn giao độc lập, ghi rõ blocker còn mở. Trong W10-DC, cần hợp đồng dữ liệu lượng, vị trí và phương án trước khi nối cách ly, lịch và báo cáo. Receiving phụ thuộc Replenishment như hiện nay. CORE01 đang đọc quyết định loại bỏ DC hiện hữu; kiểm thay đổi dependency và tránh phụ thuộc vòng trước khi nối cách ly mới.

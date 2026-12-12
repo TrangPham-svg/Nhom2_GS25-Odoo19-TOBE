@@ -18,10 +18,11 @@
     """,
     'author': 'Nhom 2',
     'category': 'Inventory',
-    'version': '19.0.14.0.0',
+    'version': '19.0.15.0.0',
     'depends': ['stock', 'product_expiry', 'mail'],
     'data': [
     'security/security.xml',
+    'security/access_scope.xml',
     'security/ir.model.access.csv',
     'data/ir_sequence_data.xml',
     'data/ir_cron_data.xml',

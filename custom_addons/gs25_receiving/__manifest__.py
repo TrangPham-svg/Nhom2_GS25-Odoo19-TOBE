@@ -9,7 +9,7 @@
     """,
     'author': 'Nhom 2',
     'category': 'Inventory',
-    'version': '19.0.21.0.0',
+    'version': '19.0.22.0.0',
     'depends': ['stock', 'product_expiry', 'mail', 'gs25_replenishment'],
     'data': [
         'security/security.xml',
