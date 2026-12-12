@@ -217,7 +217,7 @@ def run(env):
     compete("AGREE_REVIEW", (review, manager, "manager"), (review, manager), stage("review"), stage("agree"), check_review)
     compete("RETURN_TWICE", (returning, emp, "user"), (returning, emp), execute(return_plan, "_gs25_rc4_start"),
             execute(return_plan, "_gs25_rc4_start"), check_return)
-    compete("CLOSE_PROGRESS", (closing, emp, "user"), (closing, manager), execute(closing_plan, "_gs25_rc4_finish"),
+    compete("CLOSE_PROGRESS", (closing, manager, "manager"), (closing, manager), execute(closing_plan, "_gs25_rc4_finish"),
             stage("close"), check_close)
     compete("SCRAP_RELEASE", (disposal, manager, "user"), (releasing, manager), start_with_evidence(scrap_plan),
             execute(release_plan, "_gs25_rc4_finish"), check_scrap, lock=hold_quantity)

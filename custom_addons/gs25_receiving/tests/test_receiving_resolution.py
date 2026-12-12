@@ -70,6 +70,147 @@ class TestReceivingResolution(ReceivingStockFixture, TransactionCase):
             "company_id": self.company.id,
         })
 
+    def test_w10_rc01_missing_shipment_separate_from_receipt_discrepancy(self):
+        _, receipt, _ = self._chain([(13, None)], proposal=self._proposal(self.product, 15))
+        receipt = self._start(receipt)
+        count = self._count(receipt, 11)
+        receipt.action_gs25_confirm_count()
+        self.assertEqual((count.ordered_qty, count.shipped_qty, count.counted_qty, count.dx_unshipped_qty),
+                         (15, 13, 11, 2))
+        case = self._exceptions(receipt, "sl")
+        self.assertEqual(case.line_ids.quantity, 2)
+        receipt.action_gs25_prepare_quality()
+        receipt._gs25_current_quality().write(self._qc_values(11))
+        receipt.action_gs25_confirm_quality()
+        receipt.action_gs25_finalize_receipt()
+        receipt.action_gs25_store_accepted()
+        self.assertEqual(case.state, "draft")
+        self.assertEqual((self._quant(self.transit), self._quant(self.nvt.lot_stock_id)), ((2, 0), (11, 0)))
+        forecast = self.nvt._gs25_qualified_forecast(self.product)[self.product.id]
+        self.assertEqual((forecast["eligible"], forecast["incoming"], forecast["forecast"]), (11, 0, 11))
+
+    def test_w10_rc01_unresolved_and_verified_physical_causes_keep_transit(self):
+        for cause in ("unknown", "document_overstated", "transport_loss"):
+            with self.subTest(cause=cause):
+                _, receipt, _ = self._prepared(13, 11, 11, 0)
+                receipt.action_gs25_finalize_receipt()
+                receipt.action_gs25_store_accepted()
+                case = self._forward(receipt, "sl")
+                self._step(case, self.warehouse_user, "accept_dw")
+                plan = self._propose(case, "reconcile", 2, cause)
+                if cause != "unknown":
+                    with self.assertRaisesRegex(ValidationError, "biên bản"):
+                        self._step(case, self.warehouse_user, "respond")
+                self._step(case, self.warehouse_user, "respond", evidence=cause != "unknown")
+                self._step(case, self.manager, "agree")
+                before = self._quant(self.transit)
+                with self.assertRaises(ValidationError):
+                    self._step(case, self.manager, "start", plan_id=plan.id, evidence=True)
+                with self.assertRaisesRegex(ValidationError, "nghĩa vụ"):
+                    self._step(case, self.manager, "close")
+                self.assertEqual(case.state, "handling")
+                self.assertFalse(plan.sudo().execution_picking_id | plan.sudo().replacement_receipt_id)
+                self.assertFalse(plan.sudo().execution_scrap_id)
+                self.assertEqual(case.line_ids.remaining_qty, 2)
+                self.assertEqual(self._quant(self.transit), before)
+
+    def test_w10_rc01_verified_count_error_keeps_versions_and_closes_after_intake(self):
+        _, receipt, _ = self._prepared(13, 11, 11, 0)
+        old_count = receipt._gs25_current_count()
+        case = self._forward(receipt, "sl")
+        original_name = case.name
+        self._step(case, self.warehouse_user, "accept_dw")
+        plan = self._propose(case, "reconcile", 2, "count_error")
+        self._step(case, self.warehouse_user, "respond", evidence=True)
+        self._step(case, self.manager, "agree")
+        self.assertFalse(plan.with_user(self.employee).can_verified_recount)
+        self.assertTrue(plan.with_user(self.manager).can_verified_recount)
+        with self.assertRaises(AccessError):
+            self._step(case, self.employee, "recount_verified", plan_id=plan.id, evidence=True)
+        with self.assertRaises(ValidationError):
+            self._step(case, self.manager, "recount_verified", plan_id=plan.id)
+        wizard = self._quoted(case, self.manager, "recount_verified", plan_id=plan.id, evidence=True)
+        outdated = self._quoted(case, self.manager, "recount_verified", plan_id=plan.id, evidence=True)
+        wizard.action_confirm()
+        with self.assertRaises(ValidationError):
+            outdated.action_confirm()
+        with self.assertRaises(AccessError):
+            wizard.action_confirm()
+        self.assertEqual((receipt.gs25_count_revision, old_count.counted_qty), (2, 11))
+        self.assertEqual(self._quant(self.transit)[0], 13)
+        self.assertEqual(plan.state, "superseded")
+        self._count(receipt, 13)
+        receipt.action_gs25_confirm_count()
+        self.assertEqual((case.name, case.verified_recount_revision), (original_name, 2))
+        self.assertFalse(case._gs25_current_lines())
+        self.assertFalse(case.ready_to_close)
+        self.assertTrue(case.resolution_event_ids.filtered(lambda event: event.operation == "recount_verified").evidence_ids)
+        receipt.action_gs25_prepare_quality()
+        receipt._gs25_current_quality().write(self._qc_values(13))
+        receipt.action_gs25_confirm_quality()
+        receipt.action_gs25_finalize_receipt()
+        receipt.action_gs25_store_accepted()
+        self._step(case, self.manager, "close")
+        self.assertEqual(case.state, "closed")
+        self.assertEqual((self._quant(self.transit), self._quant(self.nvt.lot_stock_id)), ((0, 0), (13, 0)))
+
+    def test_w10_rc01_receive_good_while_rejected_verify_and_short_stay_open(self):
+        quarantine = self._layout()
+        good, rejected, verify = self.lots
+        _, receipt, _ = self._chain([(6, good), (5, rejected), (4, verify)], product=self.tracked)
+        receipt = self._start(receipt)
+        for line in receipt._gs25_current_count():
+            line.write({"is_counted": True, "counted_qty": 5 if line.source_lot_id == good else line.shipped_qty})
+        receipt.action_gs25_confirm_count()
+        receipt.action_gs25_prepare_quality()
+        for line in receipt._gs25_current_quality():
+            if line.lot_id == good:
+                line.write(self._qc_values(5, 0, "match"))
+            elif line.lot_id == rejected:
+                line.write(self._qc_values(0, 5, "match"))
+            else:
+                line.write(dict(self._qc_values(0, 4, "missing"), note="Cần kiểm tra lại mã lô"))
+        receipt.action_gs25_confirm_quality()
+        kd = self._exceptions(receipt, "kd")
+        for line in kd.line_ids:
+            line._gs25_isolate(line.quantity, "Đã tách hàng vật lý", False, 0)
+        self.assertEqual(sum(kd.line_ids.mapped("failed_qty")), 5)
+        self.assertEqual(sum(kd.line_ids.mapped("verification_qty")), 4)
+        receipt.action_gs25_finalize_receipt()
+        receipt.action_gs25_store_accepted()
+        self.assertEqual(self._quant(self.nvt.lot_stock_id, self.tracked, good), (5, 0))
+        self.assertEqual(self._quant(quarantine.rejected_id, self.tracked, rejected), (5, 0))
+        self.assertEqual(self._quant(quarantine.verification_id, self.tracked, verify), (0, 0))
+        self.assertEqual(self._quant(self.transit, self.tracked, verify), (4, 0))
+        self.assertEqual(self._quant(self.transit, self.tracked, good), (1, 0))
+        self.assertEqual(self._exceptions(receipt, "sl").line_ids.remaining_qty, 1)
+        self.assertEqual(kd.state, "draft")
+        self.assertEqual(self.nvt._gs25_qualified_forecast(self.tracked)[self.tracked.id]["forecast"], 5)
+
+    def test_w10_rc01_recount_multiple_lines_preserves_remaining_discrepancy(self):
+        _, receipt, _ = self._chain([(6, self.lots[0]), (7, self.lots[1])], product=self.tracked)
+        receipt = self._start(receipt)
+        for line in receipt._gs25_current_count():
+            line.write({"is_counted": True, "counted_qty": line.shipped_qty - 1})
+        receipt.action_gs25_confirm_count()
+        case = self._forward(receipt, "sl")
+        old_lines = case.line_ids
+        self._step(case, self.warehouse_user, "accept_dw")
+        for line in old_lines:
+            self._step(case, self.warehouse_user, "plan", proposed_method="reconcile",
+                       line_id=line.id, quantity=line.quantity, verification="count_error")
+        self._step(case, self.warehouse_user, "respond", evidence=True)
+        self._step(case, self.manager, "agree")
+        self._step(case, self.manager, "recount_verified", plan_id=old_lines[0].plan_ids.id, evidence=True)
+        for line in receipt._gs25_current_count():
+            quantity = line.shipped_qty - int(line.source_lot_id == self.lots[0])
+            line.write({"is_counted": True, "counted_qty": quantity})
+        receipt.action_gs25_confirm_count()
+        self.assertEqual((case.state, case.count_revision, case._gs25_current_lines().quantity), ("supplement", 2, 1))
+        self.assertEqual(set(old_lines.plan_ids.mapped("state")), {"superseded"})
+        self.assertFalse(case.ready_to_close)
+        self.assertTrue(case.resolution_event_ids.filtered(lambda event: event.operation == "recount_verified"))
+
     def test_rc4_a_dw_response_roles_versions_and_notifications(self):
         self._configure(response_minutes=1440, resolution_minutes=2880)
         _, receipt, _ = self._prepared(30, 25, 25, 0)
@@ -146,22 +287,33 @@ class TestReceivingResolution(ReceivingStockFixture, TransactionCase):
         second = self._propose(case, "return", 3)
         self._step(case, self.warehouse_user, "respond")
         self._step(case, self.manager, "agree", note=False)
+        detail = first.with_user(self.employee).action_open_resolution_detail()
+        self.assertEqual((detail["res_model"], detail["res_id"]), (first._name, first.id))
         with self.assertRaises(ValidationError):
             first.with_user(self.manager).write({"quantity": 1})
+        another_employee = self.env["res.users"].create({
+            "name": "Nhân viên khác", "login": "fixture_rc01_other_employee",
+            "company_id": self.company.id, "company_ids": [Command.set(self.company.ids)],
+            "group_ids": [Command.set([self.env.ref("gs25_receiving.group_receiving_user").id])],
+        })
+        with self.assertRaises(AccessError):
+            self._step(case, another_employee, "start", plan_id=first.id)
         self._step(case, self.employee, "start", plan_id=first.id, note=False)
         self.assertEqual((first.executed_qty, first.sudo().execution_picking_id.state), (0, "draft"))
         with self.assertRaises(ValidationError):
             first.sudo().execution_picking_id.button_validate()
         with self.assertRaises(ValidationError):
             self._step(case, self.employee, "start", plan_id=first.id)
-        self._step(case, self.employee, "finish", plan_id=first.id, note=False)
+        with self.assertRaises(AccessError):
+            self._step(case, self.employee, "finish", plan_id=first.id, note=False)
+        self._step(case, self.manager, "finish", plan_id=first.id, note=False)
         self.assertEqual((first.executed_qty, case.line_ids.remaining_qty), (2, 3))
         self.assertEqual(self._quant(config.rejected_id, self.tracked, lot), (3, 0))
         self.assertEqual(self._quant(target, self.tracked, lot), (2, 0))
         with self.assertRaises(ValidationError):
             self._step(case, self.manager, "close")
         self._step(case, self.employee, "start", plan_id=second.id)
-        self._step(case, self.employee, "finish", plan_id=second.id)
+        self._step(case, self.manager, "finish", plan_id=second.id)
         self._step(case, self.manager, "close", note=False)
         self.assertEqual(case.state, "closed")
         self.assertEqual(case.closed_by, self.manager)
@@ -225,8 +377,10 @@ class TestReceivingResolution(ReceivingStockFixture, TransactionCase):
                    ownership_verified=False, evidence=True)
         with self.assertRaises(ValidationError):
             self._step(case, self.manager, "start", plan_id=plan.id)
-        self._step(case, self.manager, "reinspect", plan_id=plan.id, inspection_result="pass",
+        self._step(case, self.employee, "reinspect", plan_id=plan.id, inspection_result="pass",
                    ownership_verified=True, evidence=True)
+        self.assertEqual(case.resolution_event_ids.filtered(lambda event: event.operation == "reinspect")[0].actor_id,
+                         self.employee)
         self._step(case, self.manager, "start", plan_id=plan.id)
         lot = self.lots[0]
         expiry = lot.expiration_date
@@ -306,7 +460,7 @@ class TestReceivingResolution(ReceivingStockFixture, TransactionCase):
         plan = self._agree(case, "return", 3)
         self._step(case, self.employee, "start", plan_id=plan.id)
         stock = plan.sudo().execution_picking_id
-        wizard = self._quoted(case, self.employee, "finish", plan_id=plan.id)
+        wizard = self._quoted(case, self.manager, "finish", plan_id=plan.id)
         self._step(case, self.manager, "review")
         self.assertEqual((plan.state, plan.executed_qty, stock.state), ("superseded", 0, "cancel"))
         self.assertEqual(case.response_version, 2)
@@ -353,6 +507,7 @@ class TestReceivingResolution(ReceivingStockFixture, TransactionCase):
         case = self._forward(receipt, "sl")
         self._step(case, self.warehouse_user, "accept_dw")
         plan = self._propose(case, "makeup", 5, "in_transit")
+        reconcile = self._propose(case, "reconcile", 5, "in_transit")
         self._step(case, self.warehouse_user, "respond")
         self._step(case, self.manager, "agree")
         with self.assertRaisesRegex(ValidationError, "Giao bổ sung thủ công"):
@@ -363,9 +518,12 @@ class TestReceivingResolution(ReceivingStockFixture, TransactionCase):
         self.env["stock.quant"]._update_available_quantity(self.product, self.dw.lot_stock_id, 5)
         stock_product = self.product.with_context(location=self.nvt.lot_stock_id.id)
         self.assertEqual(stock_product.virtual_available, 25)
+        self.assertEqual(self.nvt._gs25_qualified_forecast(self.product)[self.product.id]["incoming"], 0)
         self._step(case, self.warehouse_user, "start", plan_id=plan.id, evidence=True)
         stock_product.invalidate_recordset(["virtual_available"])
         self.assertEqual(stock_product.virtual_available, 30)
+        expected = self.nvt._gs25_qualified_forecast(self.product)[self.product.id]
+        self.assertEqual((expected["eligible"], expected["incoming"], expected["forecast"]), (25, 5, 30))
         incoming = plan.sudo().replacement_receipt_id
         self.assertEqual(incoming.gs25_resolution_kind, "makeup_in")
         self.assertEqual(incoming.gs25_proposal_id, receipt.sudo().gs25_proposal_id)
@@ -382,6 +540,9 @@ class TestReceivingResolution(ReceivingStockFixture, TransactionCase):
         actual.action_gs25_store_accepted()
         self._step(case, self.manager, "refresh", plan_id=plan.id)
         self.assertEqual((plan.executed_qty, plan.state), (5, "executed"))
+        self.assertEqual((reconcile.state, case.line_ids.replenished_qty, case.line_ids.remaining_qty), ("agreed", 5, 5))
+        actual_stock = self.nvt._gs25_qualified_forecast(self.product)[self.product.id]
+        self.assertEqual((actual_stock["eligible"], actual_stock["incoming"], actual_stock["forecast"]), (30, 0, 30))
         self.assertEqual(self._quant(self.nvt.lot_stock_id), (30, 0))
         self.assertEqual(self._quant(self.transit)[0], 5)
         with self.assertRaisesRegex(ValidationError, "nghĩa vụ"):

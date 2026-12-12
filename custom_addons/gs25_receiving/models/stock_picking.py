@@ -347,14 +347,7 @@ class StockPicking(models.Model):
         if not reason or not self.gs25_received_at:
             raise ValidationError("Cần lý do và phiếu đã bắt đầu tiếp nhận.")
         if operation == "recount":
-            if self.gs25_count_state != "confirmed":
-                raise ValidationError("Chỉ yêu cầu đếm lại sau khi đã xác nhận kiểm đếm.")
-            self._gs25_current_count().sudo()._gs25_copy_revision(self.gs25_count_revision + 1)
-            self._gs25_write_receipt({
-                "gs25_count_state": "open", "gs25_count_revision": self.gs25_count_revision + 1,
-                "gs25_quality_state": "recheck", "gs25_quality_revision": self.gs25_quality_revision + 1,
-            })
-            self._gs25_receiving_log(Markup("Yêu cầu kiểm đếm lại. Lý do: %s") % reason)
+            self._gs25_open_count_revision(reason)
         else:
             if self.gs25_quality_state != "confirmed":
                 raise ValidationError("Chỉ yêu cầu kiểm tra lại sau khi đã xác nhận chất lượng.")
@@ -362,6 +355,16 @@ class StockPicking(models.Model):
                 "gs25_quality_state": "recheck", "gs25_quality_revision": self.gs25_quality_revision + 1,
             })
             self._gs25_receiving_log(Markup("Yêu cầu kiểm tra chất lượng lại. Lý do: %s") % reason)
+
+    def _gs25_open_count_revision(self, reason):
+        if self.gs25_count_state != "confirmed":
+            raise ValidationError("Chỉ yêu cầu đếm lại sau khi đã xác nhận kiểm đếm.")
+        self._gs25_current_count().sudo()._gs25_copy_revision(self.gs25_count_revision + 1)
+        self._gs25_write_receipt({
+            "gs25_count_state": "open", "gs25_count_revision": self.gs25_count_revision + 1,
+            "gs25_quality_state": "recheck", "gs25_quality_revision": self.gs25_quality_revision + 1,
+        })
+        self._gs25_receiving_log(Markup("Yêu cầu kiểm đếm lại. Lý do: %s") % reason)
 
     def action_gs25_prepare_quality(self):
         self.ensure_one()

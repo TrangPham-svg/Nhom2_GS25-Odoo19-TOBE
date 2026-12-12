@@ -217,6 +217,7 @@
                 <field name="actual_product_id"/>
                 <field name="source_lot_id"/>
                 <field name="shipped_qty"/>
+                <field name="dx_unshipped_qty" optional="show"/>
                 <field name="expected_uom_id" optional="hide"/>
                 <field name="counted_qty"/>
                 <field name="uom_id"/>
@@ -245,6 +246,7 @@
                             <field name="source_expiration"/>
                             <field name="ordered_qty"/>
                             <field name="shipped_qty"/>
+                            <field name="dx_unshipped_qty"/>
                             <field name="expected_uom_id"/>
                         </group>
                         <group>
@@ -275,7 +277,8 @@
                 <field name="lot_check"/>
                 <field name="counted_qty"/>
                 <field name="accepted_qty"/>
-                <field name="rejected_qty"/>
+                <field name="failed_qty"/>
+                <field name="verification_qty"/>
                 <field name="gs25_sale_qty" optional="hide"/>
                 <field name="gs25_quarantine_qty" optional="hide"/>
                 <field name="gs25_unposted_qty" optional="hide"/>
@@ -315,6 +318,8 @@
                             <field name="counted_qty"/>
                             <field name="accepted_qty" readonly="not can_edit"/>
                             <field name="rejected_qty" readonly="not can_edit"/>
+                            <field name="failed_qty"/>
+                            <field name="verification_qty"/>
                             <field name="uom_id"/>
                             <field name="reason_ids" widget="many2many_tags" readonly="not can_edit"
                                    options="{'no_create': True}"/>

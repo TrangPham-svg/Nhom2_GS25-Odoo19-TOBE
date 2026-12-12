@@ -36,7 +36,8 @@
                 <button name="action_resolution_plans" type="object" string="Phương án xử lý"
                         invisible="not can_open_resolution_plans or can_act_on_resolution_plans"/>
                 <button name="action_rc4_review" type="object" string="Yêu cầu xem xét lại"
-                        groups="gs25_receiving.group_receiving_manager" invisible="state not in ('answered', 'handling') or stale"/>
+                        groups="gs25_receiving.group_receiving_manager"
+                        invisible="state not in ('answered', 'handling') or stale or verified_recount_revision"/>
                 <button name="action_rc4_close" type="object" string="Đóng hồ sơ"
                         groups="gs25_receiving.group_receiving_manager" invisible="not ready_to_close"/>
             </xpath>
@@ -45,6 +46,11 @@
             </xpath>
             <xpath expr="//field[@name='line_ids']" position="before">
                 <field name="ready_to_close" invisible="1"/>
+                <field name="verified_recount_pending" invisible="1"/>
+                <field name="verified_recount_revision" invisible="1"/>
+                <div class="alert alert-warning" role="status" invisible="not verified_recount_pending">
+                    Đã phê duyệt kiểm đếm lại. Mở phiếu nhập để ghi kết quả lần mới trước khi nhập kho.
+                </div>
                 <group string="Phản hồi và thời hạn" invisible="not forwarded_at">
                     <group>
                         <field name="response_version"/>
@@ -61,8 +67,8 @@
                         <field name="closed_at"/>
                     </group>
                 </group>
-                <separator string="Lịch sử phản hồi và thực hiện" invisible="not forwarded_at"/>
-                <field name="resolution_event_ids" class="gs25_exception_detail" readonly="1" invisible="not forwarded_at">
+                <separator string="Lịch sử phản hồi và thực hiện" invisible="not forwarded_at and not resolution_event_ids"/>
+                <field name="resolution_event_ids" class="gs25_exception_detail" readonly="1" invisible="not forwarded_at and not resolution_event_ids">
                     <list create="false" edit="false" delete="false">
                         <field name="operation" width="160px"/>
                         <field name="response_version" string="Phiên bản"/>
@@ -131,16 +137,21 @@
                     <field name="can_finish_stock" invisible="1"/>
                     <field name="can_act_on_plan" invisible="1"/>
                     <field name="can_refresh_rc4" invisible="1"/>
+                    <field name="can_verified_recount" invisible="1"/>
                     <field name="can_reinspect_rc4" invisible="1"/>
                     <button name="action_rc4_start" type="object" string="Bắt đầu thực hiện" class="btn-primary"
-                            invisible="not can_act_on_plan or not can_start_stock"/>
+                            invisible="not can_act_on_plan or not can_start_stock or method == 'return'"/>
+                    <button name="action_rc4_start" type="object" string="Chuẩn bị phiếu trả" class="btn-primary"
+                            invisible="not can_act_on_plan or not can_start_stock or method != 'return'"/>
                     <button name="action_rc4_finish" type="object" string="Xác nhận chứng từ kho" class="btn-primary"
                             invisible="not can_act_on_plan or not can_finish_stock"/>
                     <button name="action_rc4_refresh" type="object" string="Đối chiếu chuyến ngoại lệ"
                             groups="gs25_receiving.group_receiving_manager"
                             invisible="not can_refresh_rc4"/>
+                    <button name="action_rc4_verified_recount" type="object" string="Mở lần đếm lại"
+                            class="btn-primary" invisible="not can_verified_recount"/>
                     <button name="action_rc4_reinspect" type="object" string="Ghi kết quả kiểm tra lại"
-                            groups="gs25_receiving.group_receiving_manager"
+                            groups="gs25_receiving.group_receiving_user"
                             invisible="not can_reinspect_rc4"/>
                     <button name="action_rc4_withdraw" type="object" string="Rút phản hồi dự thảo"
                             groups="gs25_receiving.group_receiving_warehouse"

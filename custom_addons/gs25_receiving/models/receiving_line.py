@@ -70,8 +70,10 @@ class ReceivingCountLine(models.Model):
     uom_id = fields.Many2one("uom.uom", readonly=True, required=True, ondelete="restrict", string="Đơn vị thực nhận")
     expected_uom_id = fields.Many2one("uom.uom", readonly=True, ondelete="restrict", string="Đơn vị dự kiến")
     ordered_qty = fields.Float(readonly=True, digits="Product Unit", string="Số lượng đã đặt trên DX")
-    shipped_qty = fields.Float(readonly=True, digits="Product Unit", string="Lượng xuất của chuyến")
+    shipped_qty = fields.Float(readonly=True, digits="Product Unit", string="DW xuất theo chứng từ chuyến")
     counted_qty = fields.Float(digits="Product Unit", string="Số lượng thực đếm")
+    dx_unshipped_qty = fields.Float(compute="_compute_dx_unshipped_qty", digits="Product Unit",
+                                   string="Lượng DX chưa bàn giao")
     is_counted = fields.Boolean(default=False, string="Đã kiểm đếm")
     note = fields.Text(string="Ghi chú")
     difference_qty = fields.Float(compute="_compute_difference", store=True, digits="Product Unit", string="Chênh lệch")
@@ -83,6 +85,26 @@ class ReceivingCountLine(models.Model):
     counted_by = fields.Many2one("res.users", readonly=True, copy=False, string="Người xác nhận")
     counted_at = fields.Datetime(readonly=True, copy=False, string="Ngày xác nhận")
     can_edit = fields.Boolean(compute="_compute_can_edit")
+
+    @api.depends("ordered_qty", "receipt_move_id.gs25_proposal_line_id",
+                 "receipt_move_id.gs25_proposal_line_id.move_ids.state",
+                 "receipt_move_id.gs25_proposal_line_id.move_ids.move_line_ids.quantity")
+    def _compute_dx_unshipped_qty(self):
+        for line in self:
+            line.dx_unshipped_qty = 0
+            ordered = line.sudo().receipt_move_id.gs25_proposal_line_id
+            if not ordered or ordered.proposal_id.company_id != line.company_id:
+                continue
+            dw = ordered.proposal_id.company_id._gs25_get_central_warehouse()
+            dispatches = ordered.move_ids.filtered(
+                lambda move: move.state == "done" and move.picking_type_id == dw.out_type_id
+                and move.location_dest_id.usage == "transit" and not move.picking_id.gs25_resolution_kind
+            )
+            shipped = sum(dispatches.move_line_ids.mapped("quantity_product_uom"))
+            unit = line.expected_uom_id
+            balance = ordered.uom_id._compute_quantity(ordered.approved_qty, unit, round=False)
+            shipped = ordered.product_id.uom_id._compute_quantity(shipped, unit, round=False)
+            line.dx_unshipped_qty = max(0.0, unit.round(balance - shipped))
 
     @api.depends("is_counted", "expected_product_id", "actual_product_id", "counted_qty", "shipped_qty", "uom_id")
     def _compute_difference(self):
@@ -249,6 +271,8 @@ class ReceivingQualityLine(models.Model):
     storage = fields.Selection([("ok", "Đạt"), ("issue", "Có lỗi"), ("na", "Không áp dụng")], string="Điều kiện bảo quản")
     accepted_qty = fields.Float(digits="Product Unit", string="Số lượng đạt")
     rejected_qty = fields.Float(digits="Product Unit", string="Số lượng không đạt hoặc chờ xác minh")
+    failed_qty = fields.Float(compute="_compute_qc_quantity_split", digits="Product Unit", string="Không đạt")
+    verification_qty = fields.Float(compute="_compute_qc_quantity_split", digits="Product Unit", string="Chờ xác minh")
     reason_ids = fields.Many2many("gs25.receiving.quality.reason", string="Nguyên nhân")
     note = fields.Text(string="Ghi chú và bằng chứng quan sát")
     evidence_ids = fields.Many2many("ir.attachment", string="Tệp bằng chứng")
@@ -263,6 +287,19 @@ class ReceivingQualityLine(models.Model):
         ("failed", "Không đạt toàn bộ"), ("verification", "Chờ xác minh"),
     ], compute="_compute_result_display", string="Kết quả")
     can_edit = fields.Boolean(compute="_compute_can_edit")
+
+    def _gs25_hold_kind(self):
+        self.ensure_one()
+        if self.lot_check in ("pending", "wrong", "missing") or self.count_line_id.result in ("wrong", "extra"):
+            return "verify"
+        return "rejected"
+
+    @api.depends("rejected_qty", "lot_check", "count_line_id.result")
+    def _compute_qc_quantity_split(self):
+        for line in self:
+            verification = line._gs25_hold_kind() == "verify"
+            line.verification_qty = line.rejected_qty if verification else 0
+            line.failed_qty = 0 if verification else line.rejected_qty
 
     _unique_revision = models.Constraint(
         "UNIQUE(count_line_id, revision)", "Dòng đã có kết quả chất lượng trong lần kiểm tra này.",

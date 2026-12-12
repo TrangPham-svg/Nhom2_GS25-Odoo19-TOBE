@@ -44,8 +44,7 @@ class StockPicking(models.Model):
                 "lot_id": line.lot_id.id if verified else False, "observed_lot": line.observed_lot,
                 "expiration_snapshot": line.expiration_snapshot, "recorded_by": line.checked_by.id,
                 "recorded_at": line.checked_at, "source_note": line.note,
-                "hold_kind": "verify" if line.lot_check in ("pending", "wrong", "missing")
-                or count.result in ("wrong", "extra") else "rejected",
+                "hold_kind": line._gs25_hold_kind(),
                 "overlap_status": "pending" if count.result in ("excess", "wrong", "extra") else "none",
             })
         self.env["gs25.receiving.exception"]._gs25_sync(self, "kd", values)

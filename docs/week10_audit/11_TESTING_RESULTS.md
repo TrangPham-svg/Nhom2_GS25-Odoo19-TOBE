@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | W10-INIT | Kiểm tra khởi tạo | Đã kiểm tra Git, manifest và bộ tài liệu. Đây là kiểm tra hành chính, không phải bộ test Odoo. | [Nhật ký](10_IMPLEMENTATION_LOG.md) |
 | W10-INIT | Backend, quyền, đồng thời, Chrome, upgrade | NOT_RUN | Phạm vi W10-INIT chỉ cho phép khởi tạo nhánh và tài liệu. |
-| Các đợt sau W10-CORE01 | Các ca trong kế hoạch | NOT_RUN | Ngoài phạm vi. |
+| Các đợt sau W10-RC01 | Các ca trong kế hoạch | NOT_RUN | Ngoài phạm vi. |
 
 ## W10-RP01
 
@@ -48,6 +48,23 @@ Kết quả cuối trên Odoo 19 và PostgreSQL cách ly, database `gs25_w10_rp0
 | I · Chrome | PASS | Quản lý thấy tồn hợp lệ và thiếu nguồn DW trên DX, báo cáo kệ chỉ đọc. Nhân viên thấy nút lập phiếu trên màn hình nghiệp vụ và mở xem trước 4 đơn vị. |
 
 Bằng chứng ngoài Git tại `%TEMP%\gs25-w10-core01-chrome-vrudc9yr`, gồm log nâng cấp, log ORM và bốn ảnh Chrome. Nhật ký 13 ca cạnh tranh tại `%TEMP%\gs25-w10-core01-concurrency-final.txt`. Hai ca cũ mô phỏng POS rút trực tiếp từ lưu trữ khi kệ đang hoạt động được thay bằng nhóm POS theo nghiệp vụ RC11 hiện hành. Không suy rộng kết quả từ fixture sang nghiệm thu DEV.
+
+## W10-RC01
+
+| Phạm vi | Trạng thái | Kết quả |
+| --- | --- | --- |
+| Nâng cấp CORE01 → RC01 | PASS | Receiving 19.0.16.0.0 → 19.0.17.0.0. Replenishment giữ 19.0.12.0.0, Date Check giữ 19.0.10.0.0. Fingerprint hồ sơ, phương án và quant của fixture khớp `0c9e450057e4f3a4e23be05aa786888f`. |
+| Phân biệt lượng đặt và lượng thiếu | PASS | Đặt 15, chứng từ xuất 13, đếm 11: DX còn 2 chưa bàn giao và chuyến có sai lệch riêng 2. NVT nhập tồn bán 11, giữ 2 tại trung chuyển. Dự báo sau lưu kho là 11. |
+| Sai sót đếm có căn cứ | PASS | Chỉ quản lý mở được lần đếm mới trước ghi sổ, với biên bản. Giữ mã hồ sơ và dữ liệu cũ. Nếu lần mới còn lệch, hồ sơ quay lại bổ sung. Nếu khớp, quản lý chỉ đóng sau QC và lưu kho. |
+| Chưa rõ nguyên nhân | PASS | Có thể tiếp tục đối soát. Không tạo điều chuyển, Scrap hoặc đóng sớm. |
+| Ghi xuất thừa và thất thoát vận chuyển | PASS cho hành vi bảo toàn · BLOCKED ghi sổ | Hai nguyên nhân được ghi riêng với biên bản. Chưa chốt chứng từ và thẩm quyền cuối nên giữ lượng gốc ở trung chuyển. |
+| Nhận đạt, không đạt, chờ xác minh | PASS | Một chuyến có 5 đạt vào NVT, 5 không đạt vào cách ly, 4 chờ xác minh chỉ giữ vật lý và 1 thiếu. Odoo giữ 4 chưa xác minh và 1 thiếu từ các lô tương ứng ở trung chuyển. |
+| Phương án và phân quyền | PASS | Từng phần, trả kho, loại bỏ, giải phóng và giao bù qua các luồng chuẩn hiện hành. Chủ hồ sơ chuẩn bị trả, quản lý xác nhận. Giao bù ghi riêng và không tất toán sai lệch gốc. |
+| ORM và hồi quy | PASS | 173 ca, 0 fail, 0 lỗi trên bộ full Receiving, Replenishment và Date Check, gồm W10-RP01 và W10-CORE01. Chạy lại 2 ca QC/giao bù với assertion bổ sung và 22 ca Receiving/UX sau khi bổ sung điểm mở phương án. Các lượt chẩn đoán có lỗi assertion cũ và một xung đột PostgreSQL từ setup song song. Lượt hồi quy chính chạy riêng. |
+| PostgreSQL đồng thời | PASS | 8 ca, gồm phản hồi lặp, thống nhất cạnh tranh xem xét lại, chuẩn bị trả lặp, đóng cạnh tranh xác nhận trả, Scrap cạnh tranh giải phóng, SL–KĐ giao nhau, giao bù lặp và đếm lại đồng thời. Đếm lại chỉ tạo đúng một lần đếm mới và một sự kiện. |
+| Chrome theo vai trò | PASS | Nhân viên mở phương án và tạo phiếu trả nháp, không có nút xác nhận kho. Quản lý xác nhận phiếu trả và mở wizard đếm lại. DW mở phản hồi và không có nút thống nhất. Luồng dùng nút nghiệp vụ thực tế và chụp bốn ảnh. |
+
+Database kiểm thử `gs25_w10_rp01_week7`, PostgreSQL cách ly. Bốn ảnh Chrome, log nâng cấp, ORM và PostgreSQL được lưu ngoài Git tại `%TEMP%\gs25-w10-rc01-chrome-t01e4bwz`. Nội dung phía trên áp dụng cho fixture, không sử dụng hồ sơ SL-00001 thật.
 
 ## Bằng chứng lịch sử dùng tham chiếu
 

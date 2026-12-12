@@ -24,8 +24,10 @@ EVENT_LABELS = {
     "withdraw": "DW rút phương án", "reinspect": "Kiểm tra lại hàng cách ly",
     "start": "Bắt đầu thực hiện", "progress": "Ghi nhận tiến độ thực tế",
     "finish": "Xác nhận chứng từ kho", "refresh": "Đối chiếu chuyến thay thế",
+    "recount_verified": "Mở lần đếm lại theo đối soát",
 }
 CASE_PLAN_STATES = ("answered", "handling", "closed")
+VERIFIED_SHORTAGE_CAUSES = ("document_overstated", "transport_loss", "count_error")
 
 
 class ReceivingException(models.Model):
@@ -55,14 +57,14 @@ class ReceivingException(models.Model):
     can_act_on_resolution_plans = fields.Boolean(compute="_compute_resolution_plan_navigation")
 
     @api.depends("state", "line_ids.plan_ids.can_act_on_plan", "line_ids.plan_ids.can_start_stock", "line_ids.plan_ids.can_finish_stock",
-                 "line_ids.plan_ids.can_reinspect_rc4", "line_ids.plan_ids.can_refresh_rc4")
+                 "line_ids.plan_ids.can_reinspect_rc4", "line_ids.plan_ids.can_refresh_rc4", "line_ids.plan_ids.can_verified_recount")
     @api.depends_context("uid")
     def _compute_resolution_plan_navigation(self):
         for case in self:
             case.can_open_resolution_plans = case.state in CASE_PLAN_STATES
             case.can_act_on_resolution_plans = case.state == "handling" and any(
                 plan.can_act_on_plan and (plan.can_start_stock or plan.can_finish_stock
-                                         or plan.can_reinspect_rc4 or plan.can_refresh_rc4)
+                                         or plan.can_reinspect_rc4 or plan.can_refresh_rc4 or plan.can_verified_recount)
                 for plan in case.line_ids.plan_ids
             )
 
@@ -86,7 +88,8 @@ class ReceivingException(models.Model):
                 or (case.resolution_due_at and case.resolution_due_at < now)
             )
 
-    @api.depends("state", "line_ids.plan_ids.state", "line_ids.plan_ids.executed_qty")
+    @api.depends("state", "verified_recount_revision", "picking_id.gs25_receiving_state",
+                 "line_ids.plan_ids.state", "line_ids.plan_ids.executed_qty")
     def _compute_rc4_ready(self):
         for case in self:
             case.ready_to_close = case.state == "handling" and case._gs25_rc4_complete()
@@ -153,13 +156,22 @@ class ReceivingException(models.Model):
 
     def _gs25_rc4_complete(self):
         lines = self._gs25_current_lines()
-        if not lines or not self._gs25_source_current():
+        if (not self._gs25_source_current() or self.verified_recount_pending
+                or self.picking_id.sudo().gs25_receiving_state != "completed"):
             return False
+        if not lines:
+            return bool(self.verified_recount_revision and self.verified_recount_revision == self.count_revision)
         for line in lines:
             if line.plan_ids.filtered(lambda p: p.origin == "dw" and p.state in ("proposed", "agreed", "executing")):
                 return False
-            if line.kind == "shortage" and line.plan_ids.filtered(lambda p: p.method == "makeup" and p.executed_qty):
-                # A new dispatch does not reconcile units still recorded in the original transit.
+            if line.plan_ids.sudo().filtered(lambda p:
+                (p.execution_picking_id and p.execution_picking_id.state not in ("done", "cancel"))
+                or (p.replacement_receipt_id and (
+                    p.replacement_receipt_id.state != "cancel"
+                    and p.replacement_receipt_id.gs25_receiving_state != "completed"
+                ))
+                or (p.execution_scrap_id and p.execution_scrap_id.state != "done")
+            ):
                 return False
             if line.uom_id.compare(line.executed_qty + line._gs25_rc4_overlap_done(), line.quantity) != 0:
                 return False
@@ -184,6 +196,13 @@ class ReceivingException(models.Model):
             if not plans:
                 raise ValidationError("Cần ghi phương án theo dòng trước khi gửi phản hồi.")
             plans._gs25_rc4_check_capacity()
+            claims = plans.filtered(lambda plan: plan.verification in VERIFIED_SHORTAGE_CAUSES)
+            if claims and not attachments:
+                evidenced = self.sudo().resolution_event_ids.filtered(
+                    lambda event: event.operation == "plan" and event.evidence_ids
+                ).plan_id
+                if any(plan.id not in evidenced.ids for plan in claims):
+                    raise ValidationError("Đính kèm biên bản xác minh nguyên nhân sai lệch trước khi gửi phản hồi.")
             changes["dw_responded_at"] = now
         if operation == "agree":
             if not plans:
@@ -199,6 +218,8 @@ class ReceivingException(models.Model):
             plans._gs25_rc4_write({"state": "agreed", "agreed_by": self.env.uid, "agreed_at": now})
             changes["agreed_at"] = now
         if operation == "review":
+            if self.verified_recount_revision == self.count_revision and not self._gs25_current_lines():
+                raise ValidationError("Kết quả đếm lại đã khớp. Hoàn tất tiếp nhận trước khi đóng hồ sơ.")
             active = self._gs25_current_lines().plan_ids.filtered(lambda p: p.origin == "dw")
             active.filtered(lambda p: p.state == "executing")._gs25_cancel_unposted_resolution()
             active.filtered(lambda p: p.state in ("proposed", "agreed"))._gs25_rc4_write({"state": "superseded"})
@@ -328,12 +349,17 @@ class ReceivingExceptionLine(models.Model):
                                    string="Lượng đang thực hiện")
     original_shortage_open = fields.Boolean(compute="_compute_rc4_progress_quantities",
                                             string="Thiếu gốc còn chờ đối soát")
+    replenished_qty = fields.Float(compute="_compute_rc4_progress_quantities", digits="Product Unit",
+                                  string="Lượng giao bù đã nhập tồn bán")
 
     @api.depends("kind", "plan_ids.origin", "plan_ids.state", "plan_ids.method",
                  "plan_ids.agreed_at", "plan_ids.executed_qty", "plan_ids.quantity")
     def _compute_rc4_progress_quantities(self):
         for line in self:
             plans = line.plan_ids.filtered(lambda plan: plan.origin == "dw")
+            makeup = plans.filtered(lambda plan: plan.method == "makeup") if line.kind == "shortage" else plans.browse()
+            plans -= makeup
+            line.replenished_qty = line.uom_id.round(sum(makeup.mapped("executed_qty")))
             line.agreed_qty = line.uom_id.round(sum(
                 plan.quantity if plan.state in ("agreed", "executing", "executed") else plan.executed_qty
                 for plan in plans
@@ -341,9 +367,7 @@ class ReceivingExceptionLine(models.Model):
             line.in_progress_qty = line.uom_id.round(sum(
                 plan.quantity - plan.executed_qty for plan in plans if plan.state == "executing"
             ))
-            line.original_shortage_open = line.kind == "shortage" and bool(
-                plans.filtered(lambda plan: plan.method == "makeup" and plan.executed_qty)
-            )
+            line.original_shortage_open = line.kind == "shortage" and line.uom_id.compare(line.remaining_qty, 0) > 0
 
     @api.depends("revision", "exception_id.revision", "exception_id.state", "exception_id.stale")
     @api.depends_context("uid")
@@ -407,12 +431,27 @@ class ReceivingExceptionPlan(models.Model):
     verification = fields.Selection([
         ("unknown", "Chưa xác định"), ("unshipped", "Chưa xuất từ DW"),
         ("in_transit", "DW đã xuất, NVT chưa nhận"), ("posted", "Có tồn cách ly xác định"),
+        ("document_overstated", "DW giao thiếu, chứng từ xuất ghi thừa"),
+        ("transport_loss", "Đã xác minh thất thoát khi vận chuyển"),
+        ("count_error", "Đã xác minh sai sót kiểm đếm"),
         ("custody", "Giữ vật lý, chưa đủ căn cứ ghi tồn"),
     ], readonly=True, string="Căn cứ xác minh")
     replacement_receipt_id = fields.Many2one("stock.picking", readonly=True, ondelete="restrict",
                                              string="Phiếu nhận giao bổ sung / thay thế")
     execution_scrap_id = fields.Many2one("stock.scrap", readonly=True, ondelete="restrict", string="Chứng từ tiêu hủy")
     can_withdraw_rc4 = fields.Boolean(compute="_compute_rc4_withdraw")
+
+    def action_open_resolution_detail(self):
+        self.ensure_one()
+        self.check_access("read")
+        case = self.line_id.exception_id
+        case.check_access("read")
+        case._gs25_require_state(CASE_PLAN_STATES, current=False)
+        return {
+            "type": "ir.actions.act_window", "name": "Phương án xử lý",
+            "res_model": self._name, "res_id": self.id,
+            "views": [(self.env.ref("gs25_receiving.view_exception_plan_readonly").id, "form")],
+        }
 
     @api.depends("origin", "state", "response_version", "line_id.exception_id.state",
                  "line_id.exception_id.response_version")
@@ -452,6 +491,10 @@ class ReceivingExceptionPlan(models.Model):
             raise ValidationError("Không có dòng DW thực xuất làm căn cứ thiếu khi nhận.")
         if verification == "unshipped" and line.kind == "shortage" and line.source_move_line_id:
             raise ValidationError("Dòng SL này phát sinh từ lượng đã xuất. Lượng DX chưa xuất là nghĩa vụ khác.")
+        if verification in VERIFIED_SHORTAGE_CAUSES and (
+            line.kind != "shortage" or method != "reconcile" or not line.source_move_line_id
+        ):
+            raise ValidationError("Nguyên nhân này chỉ áp dụng khi đối soát thiếu từ dòng DW đã xuất.")
         record = super(ReceivingExceptionPlan, self.sudo())._gs25_create_resolution({
             "line_id": line.id, "method": method, "quantity": quantity, "note": note,
             "origin": "dw", "verification": verification, "response_version": case.response_version,
@@ -463,8 +506,12 @@ class ReceivingExceptionPlan(models.Model):
     def _gs25_rc4_check_capacity(self):
         for line in self.line_id:
             plans = line.plan_ids.filtered(lambda p: p.origin == "dw")
-            allocated = sum(p.quantity if p.state in ("proposed", "agreed", "executing") else p.executed_qty for p in plans)
-            if line.uom_id.compare(allocated, line._gs25_rc4_capacity()) > 0:
+            applied = {"source": 0.0, "makeup": 0.0}
+            for plan in plans:
+                lane = "makeup" if line.kind == "shortage" and plan.method == "makeup" else "source"
+                applied[lane] += plan.quantity if plan.state in ("proposed", "agreed", "executing") else plan.executed_qty
+            if (line.uom_id.compare(applied["source"], line._gs25_rc4_capacity()) > 0
+                    or line.uom_id.compare(applied["makeup"], line.quantity) > 0):
                 raise ValidationError("Phương án vượt lượng còn được phân bổ sau đối chiếu SL–KĐ.")
 
     def _gs25_rc4_check_approval(self):

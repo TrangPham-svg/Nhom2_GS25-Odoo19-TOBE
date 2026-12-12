@@ -26,3 +26,12 @@
 - Receiving 19.0.16.0.0 mở rộng cùng phương thức trong `models/eligible_stock.py` cho vị trí cách ly, hàng trả, ngưỡng HSD và giới hạn lượng trước nhập bán. `shelf_replenishment.py`, `pos_shelf.py` và `shelf_views.xml` dùng tồn đủ điều kiện với cấu hình kệ hiện tại. Phụ thuộc Receiving → Replenishment giữ nguyên. Date Check chỉ được đọc qua quan hệ lô, công ty, trạng thái và số lượng hiện có.
 - Viết ca mới về tồn DW, Min–Max, POS dự phòng, đủ điều kiện trên kệ, chênh lệch kiểm đếm/QC. Không làm lại phân quyền, dữ liệu lịch sử, báo cáo hoặc quy trình xuất DW của RP-03.
 - Nâng cấp phối hợp trên fixture W10-RP01 sử dụng cơ chế tự đồng bộ schema Odoo. Không có migration dữ liệu thủ công, không tác động DEV hoặc DEMO.
+
+## 12/12/2026 · W10-RC01
+
+- Checkpoint W10-CORE01 `7e3f34ee22fa6909ade6ef299779eea19bebc202`. Receiving lên 19.0.17.0.0. Replenishment 19.0.12.0.0 và Date Check 19.0.10.0.0 giữ nguyên.
+- `models/receiving_line.py`, `picking_exception.py`, `receiving_exception.py` phân biệt lượng DX chưa bàn giao với lượng thiếu theo chuyến và tách QC không đạt/chờ xác minh theo phân loại hiện hành.
+- `models/stock_picking.py`, `exception_resolution.py`, `resolution_stock.py` và wizard hiện có dùng biên bản, phiên bản thao tác và số lượng theo từng nghĩa vụ. Giao bù không xử lý tồn trung chuyển gốc. Chỉ mở lại kiểm đếm đã chuyển DW bằng phương án xác minh sai sót đếm được quản lý thống nhất, trước ghi sổ.
+- Nhân viên phụ trách chuẩn bị trả hàng và ghi kiểm tra lại. Quản lý xác nhận các chứng từ vật lý theo thẩm quyền hiện hành. Chuyến ngoại lệ lấy nguồn đủ điều kiện DW qua phần chung W10-CORE01. Các nguồn và chứng từ đã hoàn tất được giữ.
+- Danh sách phương án có nút mở chi tiết rõ ràng, kiểm quyền đọc cả phương án và hồ sơ tại backend. Form hiện theo vai trò và trạng thái.
+- Không đổi ACL/record rules. Phạm vi Inventory chung chuyển W10-SEC. Không tạo cách ghi sổ riêng cho mất hàng hoặc sửa chứng từ đã hoàn tất.

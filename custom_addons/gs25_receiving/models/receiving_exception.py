@@ -50,6 +50,8 @@ class ReceivingException(models.Model):
     cancel_reason = fields.Text(readonly=True, string="Lý do hủy")
     supplement_reason = fields.Text(readonly=True, copy=False, string="Lý do yêu cầu bổ sung")
     supplement_request = fields.Text(compute="_compute_supplement_request", string="Yêu cầu bổ sung của quản lý")
+    verified_recount_pending = fields.Boolean(readonly=True, copy=False, string="Đang kiểm đếm lại theo đối soát")
+    verified_recount_revision = fields.Integer(readonly=True, copy=False, string="Lần đếm lại đã đối soát")
     submission_history = fields.Json(readonly=True, copy=False)
     can_edit = fields.Boolean(compute="_compute_actions")
     can_submit = fields.Boolean(compute="_compute_submit_actions")
@@ -168,7 +170,8 @@ class ReceivingException(models.Model):
             return
         if not snapshots and (not case or case.state == "cancelled"):
             return
-        if case and case.forwarded_at:
+        verified_recount = bool(case and case.verified_recount_pending)
+        if case and case.forwarded_at and not verified_recount:
             raise ValidationError("Kết quả đã chuyển DW phải được điều chỉnh theo quy trình đối soát.")
         case = case or self._gs25_create_case(picking, kind)
         revision = case.revision + 1
@@ -185,6 +188,14 @@ class ReceivingException(models.Model):
             ])
         else:
             vals.update(state="supplement" if case.first_submitted_at else "draft")
+        if verified_recount:
+            vals["verified_recount_pending"] = False
+            vals["verified_recount_revision"] = picking.gs25_count_revision if not snapshots else 0
+            if snapshots:
+                vals.update(forwarded_at=False, forwarded_by=False, agreed_at=False, dw_responded_at=False,
+                            dw_received_at=False, response_due_at=False, resolution_due_at=False)
+            else:
+                vals["state"] = "handling"
         case._gs25_update(vals)
         case.with_user(self.env.uid)._gs25_log(
             "Đã đồng bộ phiên bản %s từ kết quả nguồn. Kết quả các phiên bản trước vẫn được lưu." % revision
@@ -399,9 +410,12 @@ class ReceivingExceptionLine(models.Model):
     observed_lot = fields.Char(readonly=True, string="Lô quan sát")
     expiration_snapshot = fields.Datetime(readonly=True, string="HSD tại lúc QC")
     ordered_qty = fields.Float(related="count_line_id.ordered_qty", string="Đặt trên DX")
-    shipped_qty = fields.Float(related="count_line_id.shipped_qty", string="DW thực xuất")
+    dx_unshipped_qty = fields.Float(related="count_line_id.dx_unshipped_qty", string="Lượng DX chưa bàn giao")
+    shipped_qty = fields.Float(related="count_line_id.shipped_qty", string="DW xuất theo chứng từ chuyến")
     counted_qty = fields.Float(related="count_line_id.counted_qty", string="NVT thực đếm")
     accepted_qty = fields.Float(related="quality_line_id.accepted_qty", string="QC đạt dự kiến")
+    failed_qty = fields.Float(related="quality_line_id.failed_qty", string="Không đạt")
+    verification_qty = fields.Float(related="quality_line_id.verification_qty", string="Chờ xác minh")
     quantity = fields.Float(required=True, readonly=True, digits="Product Unit", string="Số lượng ngoại lệ")
     recorded_by = fields.Many2one("res.users", readonly=True, string="Người ghi nhận kết quả nguồn")
     recorded_at = fields.Datetime(readonly=True, string="Thời điểm ghi nhận")
@@ -457,15 +471,18 @@ class ReceivingExceptionLine(models.Model):
         for line in self:
             line.display_name = " · ".join(filter(None, (line.product_id.display_name, labels.get(line.kind)))) or "Dòng ngoại lệ"
 
-    @api.depends("quantity", "plan_ids.quantity", "plan_ids.executed_qty", "plan_ids.state", "plan_ids.origin",
+    @api.depends("quantity", "plan_ids.quantity", "plan_ids.executed_qty", "plan_ids.state", "plan_ids.origin", "plan_ids.method",
                  "exception_id.forwarded_at")
     def _compute_quantities(self):
         for line in self:
-            active = line.plan_ids.filtered(lambda plan: plan.state != "superseded" and (
+            plans = line.plan_ids.filtered(
+                lambda plan: line.kind != "shortage" or plan.origin != "dw" or plan.method != "makeup"
+            )
+            active = plans.filtered(lambda plan: plan.state != "superseded" and (
                 plan.origin == "dw" if line.exception_id.forwarded_at else plan.origin == "store"
             ))
             allocated = sum(active.mapped("quantity"))
-            executed = sum(line.plan_ids.mapped("executed_qty"))
+            executed = sum(plans.mapped("executed_qty"))
             line.allocated_qty = line.uom_id.round(allocated)
             line.executed_qty = line.uom_id.round(executed)
             line.unallocated_qty = line.uom_id.round(line.quantity - allocated)

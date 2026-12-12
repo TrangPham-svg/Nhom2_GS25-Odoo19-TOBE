@@ -144,6 +144,7 @@ class ReceivingExceptionPlan(models.Model):
     can_act_on_plan = fields.Boolean(compute="_compute_rc4_plan_navigation")
     can_reinspect_rc4 = fields.Boolean(compute="_compute_rc4_plan_navigation")
     can_refresh_rc4 = fields.Boolean(compute="_compute_rc4_plan_navigation")
+    can_verified_recount = fields.Boolean(compute="_compute_rc4_plan_navigation")
     execution_guidance = fields.Text(compute="_compute_execution_guidance", string="Điều kiện thực hiện")
 
     @api.depends("state", "origin", "method", "verification", "execution_state", "case_id.state", "can_act_on_plan",
@@ -160,12 +161,15 @@ class ReceivingExceptionPlan(models.Model):
             return "Cần phản hồi của kho tổng và phương án được quản lý NVT thống nhất trước khi thực hiện."
         if self.method == "reconcile":
             verification_notes = {
-                "in_transit": "Đối chiếu phiếu xuất DW, phiếu nhập NVT và phần thiếu đang ở trung chuyển.",
+                "in_transit": ("Đối chiếu phiếu xuất DW, phiếu nhập NVT và phần thiếu đang ở trung chuyển. "
+                               "Chưa có quy trình ghi nhận hoàn tất đối soát tồn trung chuyển khi chưa xác minh."),
                 "unshipped": "Đối chiếu số lượng đặt và số lượng DW thực xuất.",
+                "document_overstated": "Giữ nghĩa vụ mở cho đến khi có quy trình điều chỉnh chứng từ xuất ghi thừa.",
+                "transport_loss": "Giữ nghĩa vụ mở cho đến khi có quy trình phê duyệt và ghi nhận mất hàng.",
+                "count_error": "Quản lý có thể mở lần đếm lại có lưu lịch sử trước khi phiếu nhập được ghi sổ.",
             }
             basis = verification_notes.get(self.verification, "Cần bổ sung căn cứ về lượng đặt, thực xuất và thực nhận.")
-            return (f"{basis} Kho tổng xác minh căn cứ và quản lý NVT thống nhất phương án. "
-                    "Chưa có quy trình ghi nhận hoàn tất đối soát hoặc xử lý lượng thiếu trong hệ thống.")
+            return basis
         if self.method == "hold":
             return "Tiếp tục chờ căn cứ xác minh. Khi có thông tin mới, quản lý NVT có thể yêu cầu xem xét lại trên hồ sơ nguồn."
         if not self.can_act_on_plan:
@@ -177,7 +181,7 @@ class ReceivingExceptionPlan(models.Model):
         if self.method in SUPPLY and self.state == "executing" and self.execution_state == "done":
             return "Hoàn tất tiếp nhận chuyến giao mới để quản lý NVT đối chiếu số lượng đã nhập tồn bán."
         if self.method == "recheck":
-            return "Quản lý NVT ghi kết quả kiểm tra lại, kèm lý do và bằng chứng."
+            return "Nhân viên NVT ghi kết quả kiểm tra lại, kèm lý do và bằng chứng."
         if self.method == "scrap":
             return "Tiêu hủy cần người duyệt và người thực hiện được cấu hình, quyền Tồn kho, tồn cách ly khả dụng, lý do và bằng chứng."
         if self.method == "release":
@@ -186,10 +190,12 @@ class ReceivingExceptionPlan(models.Model):
             return False
         if self.method in SUPPLY:
             return "Kho tổng thực hiện khi chính sách giao bù hoặc giao thay thế tương ứng đã được bật."
-        return "Nhân viên hoặc quản lý NVT được phân quyền xử lý theo chứng từ kho còn hiệu lực."
+        return "Nhân viên NVT chuẩn bị phiếu trả. Quản lý NVT kiểm tra và xác nhận chứng từ kho."
 
     @api.depends("state", "origin", "method", "verification", "execution_state", "line_id.revision", "line_id.posted_isolation_qty",
-                 "line_id.exception_id.state", "line_id.exception_id.revision", "line_id.exception_id.stale")
+                 "line_id.exception_id.state", "line_id.exception_id.revision", "line_id.exception_id.stale",
+                 "case_id.picking_id.state", "case_id.picking_id.gs25_inventory_completed",
+                 "case_id.verified_recount_pending", "case_id.line_ids.plan_ids.state")
     @api.depends_context("uid")
     def _compute_rc4_plan_navigation(self):
         manager = self.env.user.has_group(ROLE + "manager")
@@ -198,11 +204,12 @@ class ReceivingExceptionPlan(models.Model):
             active = (case.state == "handling" and not case.stale and plan.origin == "dw"
                       and plan.line_id.revision == case.revision)
             plan.can_act_on_plan = active
-            plan.can_reinspect_rc4 = (active and manager and plan.method in ("release", "recheck")
+            plan.can_reinspect_rc4 = (active and plan._gs25_can_prepare_as_store_user() and plan.method in ("release", "recheck")
                                       and plan.state in ("agreed", "executing") and plan.verification == "posted"
                                       and bool(plan.line_id.posted_isolation_qty))
             plan.can_refresh_rc4 = (active and manager and plan.method in SUPPLY and plan.state == "executing"
                                     and plan.execution_state == "done")
+            plan.can_verified_recount = active and manager and plan._gs25_verified_recount_allowed()
 
     @api.depends("state", "method", "origin", "verification", "execution_state", "line_id.posted_isolation_qty",
                  "line_id.exception_id.state")
@@ -223,28 +230,88 @@ class ReceivingExceptionPlan(models.Model):
             if eligible and plan.method in SUPPLY:
                 policy = plan.line_id.exception_id._gs25_rc4_policy()
                 eligible = bool(policy.allow_makeup if plan.method == "makeup" else policy.allow_replacement)
-            plan.can_start_stock = eligible and plan.state == "agreed"
+            plan.can_start_stock = (eligible and plan.state == "agreed" and (
+                plan.method != "return" or plan._gs25_can_prepare_as_store_user()
+            ))
             plan.can_finish_stock = eligible and plan.state == "executing" and plan.execution_state not in (
                 False, "done", "cancel",
-            )
+            ) and self.env.user.has_group(ROLE + plan._gs25_execution_role(finish=True))
     _unique_active_supply = models.Constraint(
         "UNIQUE(supply_key)", "Đã có chuyến thay thế đang mở cho cùng DX và sản phẩm.",
     )
 
-    def _gs25_execution_role(self):
-        return "warehouse" if self.method in SUPPLY else "user"
+    def _gs25_execution_role(self, finish=False):
+        if self.method in SUPPLY:
+            return "warehouse"
+        return "manager" if finish or self.method in ("scrap", "release") else "user"
+
+    def _gs25_can_prepare_as_store_user(self):
+        user = self.env.user
+        return user.has_group(ROLE + "manager") or (
+            user.has_group(ROLE + "user") and self.case_id.owner_id == user
+        )
 
     def _gs25_lock_execution(self, version, states, role=None):
         self.ensure_one()
         self.check_access("read")
         case = self.line_id.exception_id
-        case._gs25_rc4_lock(role or self._gs25_execution_role(), version)
+        role = role or self._gs25_execution_role()
+        case._gs25_rc4_lock(role, version)
         self.invalidate_recordset()
+        if role == "user" and not self._gs25_can_prepare_as_store_user():
+            raise AccessError("Chỉ người phụ trách hồ sơ hoặc quản lý NVT được thực hiện bước chuẩn bị này.")
         case._gs25_require_state(("handling",))
         if self.state not in states or self.origin != "dw" or self.line_id.revision != case.revision:
             raise ValidationError("Phương án đã thay đổi hoặc chưa đủ điều kiện thực hiện.")
         self._gs25_rc4_check_capacity()
         return case
+
+    def _gs25_verified_recount_allowed(self):
+        return bool(self._gs25_verified_recount_plans())
+
+    def _gs25_verified_recount_plans(self):
+        self.ensure_one()
+        case = self.case_id.sudo()
+        receipt = case.picking_id
+        if (self.method != "reconcile" or self.verification != "count_error" or self.state != "agreed"
+                or case.kind != "sl" or case.verified_recount_pending or receipt.gs25_inventory_completed
+                or receipt.state in ("done", "cancel")):
+            return self.browse()
+        if (receipt.gs25_exception_ids - case).filtered("forwarded_at"):
+            return self.browse()
+        lines = case._gs25_current_lines()
+        plans = lines.plan_ids.filtered(lambda plan: plan.origin == "dw")
+        active = plans.filtered(lambda plan: plan.state in ("proposed", "agreed", "executing"))
+        if (self.sudo() not in active or any(plans.mapped("executed_qty"))
+                or any(p.state != "agreed" or p.method != "reconcile" or p.verification != "count_error" for p in active)):
+            return self.browse()
+        for line in lines:
+            quantity = sum(active.filtered(lambda p: p.line_id == line).mapped("quantity"))
+            if line.uom_id.compare(quantity, line.quantity):
+                return self.browse()
+        return active.with_env(self.env)
+
+    def _gs25_start_verified_recount(self, version, note, attachments):
+        case = self._gs25_lock_execution(version, ("agreed",), role="manager")
+        receipt = case.picking_id
+        receipt._gs25_lock_receiving(manager=True)
+        plans = self._gs25_verified_recount_plans()
+        if not note or not attachments or not plans:
+            raise ValidationError(
+                "Cần biên bản xác nhận sai sót kiểm đếm, phiếu nhập chưa ghi sổ "
+                "và phương án đếm lại đã được thống nhất cho toàn bộ dòng sai lệch hiện hành."
+            )
+        receipt._gs25_open_count_revision(note)
+        other = receipt.gs25_exception_ids - case
+        for quality_case in other.filtered(lambda item: item.state != "cancelled"):
+            quality_case._gs25_update({"state": "supplement" if quality_case.first_submitted_at else "draft",
+                                        "confirmed_by": False, "confirmed_at": False})
+        plans._gs25_rc4_write({"state": "superseded"})
+        case._gs25_rc4_event("recount_verified", note, plan=self, attachments=attachments, changes={
+            "verified_recount_pending": True, "verified_recount_revision": 0,
+            "response_version": case.response_version + 1,
+        })
+        case._gs25_notify("user", "GS25 - Cần kiểm đếm lại trước khi ghi nhận nhập kho")
 
     def _gs25_stock_policy(self, case):
         policy = case._gs25_rc4_policy()
@@ -297,7 +364,7 @@ class ReceivingExceptionPlan(models.Model):
         receipt._gs25_check_sales_lots(qc)
 
     def _gs25_reinspect(self, version, note, result, ownership, attachments):
-        case = self._gs25_lock_execution(version, ("agreed", "executing"), role="manager")
+        case = self._gs25_lock_execution(version, ("agreed", "executing"), role="user")
         if self.method not in ("release", "recheck") or result not in ("pass", "fail") or not note or not attachments:
             raise ValidationError("Cần lý do, kết quả và bằng chứng cho lần kiểm tra lại.")
         receipt, qc, _ = self._gs25_posted_source(case)
@@ -470,7 +537,7 @@ class ReceivingExceptionPlan(models.Model):
         self._gs25_rc4_write({"state": "superseded", "supply_key": False})
 
     def _gs25_rc4_finish(self, version, note):
-        case = self._gs25_lock_execution(version, ("executing",))
+        case = self._gs25_lock_execution(version, ("executing",), role=self._gs25_execution_role(finish=True))
         if not note:
             raise ValidationError("Cần ghi nội dung xác nhận chứng từ.")
         policy = self._gs25_stock_policy(case)
@@ -504,13 +571,16 @@ class ReceivingExceptionPlan(models.Model):
             if not (policy.allow_makeup if self.method == "makeup" else policy.allow_replacement):
                 raise ValidationError("Chính sách cung ứng ngoại lệ không còn hiệu lực.")
             picking.action_confirm()
-            picking.action_assign()
-            if self.uom_id.compare(move.quantity, self.quantity):
-                raise ValidationError("DW không đủ hàng khả dụng cho chuyến ngoại lệ.")
-            if any(ml.owner_id or ml.package_id or (move.product_id.tracking != "none" and not ml.lot_id)
-                   or (ml.lot_id.expiration_date and ml.lot_id.expiration_date <= fields.Datetime.now())
-                   for ml in move.move_line_ids):
-                raise ValidationError("Lô xuất thay thế hoặc chủ sở hữu không phù hợp.")
+            receipt = case.picking_id._gs25_stock_environment()
+            receipt._gs25_clear_reservations(move)
+            product = move.product_id
+            stock = dw._gs25_qualified_stock(product, supply=True, lock=True)
+            available = dw._gs25_qualified_allocations(product, stock)[product.id]
+            allocation, assigned = dw._gs25_take_qualified_stock(product, available, move.product_qty)
+            if product.uom_id.compare(assigned, move.product_qty):
+                raise ValidationError("DW không đủ hàng đủ điều kiện cho chuyến ngoại lệ.")
+            dw._gs25_reserve_qualified_move(move, allocation)
+            dw._gs25_check_qualified_move_plan(move, allocation)
             move.picked = True
             picking._gs25_native_done()
             case._gs25_rc4_event("progress", note, plan=self)
@@ -563,6 +633,9 @@ class ReceivingExceptionPlan(models.Model):
 
     def action_rc4_refresh(self):
         return self._gs25_rc4_open_plan("refresh", "can_refresh_rc4")
+
+    def action_rc4_verified_recount(self):
+        return self._gs25_rc4_open_plan("recount_verified", "can_verified_recount")
 
     def action_rc4_reinspect(self):
         return self._gs25_rc4_open_plan("reinspect", "can_reinspect_rc4")

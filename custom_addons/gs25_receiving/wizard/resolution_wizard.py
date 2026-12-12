@@ -58,7 +58,7 @@ class ReceivingResolutionWizard(models.TransientModel):
         for wizard in self:
             scrap = wizard.operation == "start" and wizard.plan_id.method == "scrap"
             wizard.note_required = wizard.operation not in SHORT_CONFIRMATIONS or scrap
-            wizard.evidence_required = (scrap or wizard.operation == "reinspect"
+            wizard.evidence_required = (scrap or wizard.operation in ("reinspect", "recount_verified")
                                         or (wizard.operation == "start" and wizard.plan_id.method == "makeup"))
 
     @api.depends("plan_id.line_id", "line_id")
@@ -126,7 +126,7 @@ class ReceivingResolutionWizard(models.TransientModel):
                 self.env["gs25.receiving.exception.plan"]._gs25_rc4_add(
                     line, self.proposed_method, self.quantity, note, self.verification, self.version, attachments,
                 )
-            elif self.operation in ("withdraw", "reinspect", "start", "finish", "refresh") and plan:
+            elif self.operation in ("withdraw", "reinspect", "start", "finish", "refresh", "recount_verified") and plan:
                 if attachments and self.operation in ("withdraw", "finish", "refresh"):
                     raise ValidationError("Đính kèm chứng cứ trên phản hồi, lần kiểm tra lại hoặc lúc bắt đầu.")
                 if self.operation == "withdraw":
@@ -137,6 +137,8 @@ class ReceivingResolutionWizard(models.TransientModel):
                     plan._gs25_rc4_start(self.version, note, attachments)
                 elif self.operation == "finish":
                     plan._gs25_rc4_finish(self.version, note)
+                elif self.operation == "recount_verified":
+                    plan._gs25_start_verified_recount(self.version, note, attachments)
                 else:
                     plan._gs25_rc4_refresh(self.version, note)
             else:

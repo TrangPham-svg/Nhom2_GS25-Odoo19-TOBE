@@ -59,7 +59,11 @@ Hướng đã thống nhất không đồng nghĩa với phê duyệt thay đổ
 - Xử lý bằng chứng từ phù hợp khi có căn cứ và thẩm quyền. Không sửa chứng từ done, quant hoặc tạo chứng từ giả.
 - Giữ SL-00001 để xác minh. Không tự đóng hoặc xử lý.
 
-**PENDING_DETAIL** — Chốt điều kiện tất toán, căn cứ bắt buộc và cách liên kết chứng từ theo từng kết luận.
+**IMPLEMENTED MỘT PHẦN trên source, DEV chưa triển khai.** Số lượng đặt và phần DX chưa bàn giao có phạm vi theo DX/sản phẩm. Số lượng xuất theo chứng từ và sai lệch thực đếm có phạm vi theo chuyến. Phần chưa bàn giao không sinh bản sao nghĩa vụ thiếu tại từng chuyến. Phương án giao bù có sổ tiến độ riêng và không bù trừ nghĩa vụ trung chuyển gốc.
+
+- DW ghi nguyên nhân theo chứng từ và đính biên bản để xác minh sai sót đếm, chứng từ ghi thừa hoặc thất thoát. Nguyên nhân chưa rõ vẫn giữ hồ sơ mở. Xác minh nguyên nhân chưa phải thao tác ghi sổ.
+- Nếu xác minh sai sót kiểm đếm khi chưa ghi sổ, quản lý được mở phiên bản mới khi toàn bộ dòng sai lệch hiện hành có phương án đếm lại đã thống nhất. Phiên bản cũ và biên bản được giữ. Nếu vẫn còn chênh lệch, cùng hồ sơ quay lại bổ sung và xác minh. Nếu đã khớp, chỉ đóng sau khi QC và nhập/lưu kho hoàn tất.
+- **BLOCKED:** Chưa thống nhất chứng từ bù trừ khi DW đã ghi xuất thừa và chứng từ ghi nhận mất hàng khi xác minh thất thoát. Cần chốt loại chứng từ chuẩn, vị trí nguồn/đích, tài khoản hoặc bút toán liên quan, biên bản và thẩm quyền. Giữ nguyên chứng từ gốc và lượng trung chuyển.
 
 **PENDING_DECISION** — Nguyên nhân và cách xử lý thực tế của SL-00001 chưa được chọn thay người dùng.
 
@@ -92,7 +96,7 @@ Hướng đã thống nhất không đồng nghĩa với phê duyệt thay đổ
 - Chỉ giải phóng sau xác minh và QC phù hợp. NV chủ động cách ly, kiểm lại, chuẩn bị và bàn giao vật lý. QL kiểm soát phương án và xác nhận chứng từ trả ngoại lệ, loại bỏ và giải phóng.
 - Giữ tác nghiệp nhập kho thường lệ của NV.
 
-**PENDING_DETAIL** — Chốt chứng từ, kiểm soát lượng và dấu vết cho từng nhánh.
+**IMPLEMENTED trên source cho nhánh đã có chứng từ và thẩm quyền.** Người phụ trách chuẩn bị trả hoặc ghi kết quả kiểm tra lại. Quản lý xác nhận trả, tiêu hủy hoặc giải phóng; tiêu hủy và giải phóng tiếp tục áp dụng thẩm quyền đã cấu hình. DW thực hiện chứng từ giao bù/thay thế và không tự thống nhất phản hồi. Lượng chưa xác minh được nguồn chỉ ghi nhận giữ vật lý. Kiểm tra lại hoặc trao đổi thông tin không ghi nhận xuất kho.
 
 **PENDING_DECISION** — Ma trận quyền toàn hệ thống và yêu cầu tách người duyệt/thực thi chưa chốt.
 

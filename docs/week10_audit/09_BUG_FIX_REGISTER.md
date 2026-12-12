@@ -5,7 +5,7 @@ Các mục bên dưới được mở từ AUDIT-02/03/04 và hướng AUDIT-05 
 | Mã | Ưu tiên | Loại và trạng thái | Vấn đề / căn cứ | Đợt dự kiến |
 | --- | --- | --- | --- | --- |
 | FIX-01 | P0 | FIXED_IN_SOURCE · DEV_PENDING | Thêm phân loại bắt buộc trước thao tác, xác nhận lịch sử riêng, khóa sau xác nhận và chỉ mục chống trùng chéo. Chờ triển khai và phân loại POS-007/008 trên DEV. | W10-RP01 |
-| FIX-02 | P0 | Khoảng trống đã xác định · OPEN | Chưa có đường hoàn tất đối soát sai lệch gốc. SL-00001 đã thống nhất reconcile nhưng chưa thực thi và không tự đóng khi giao bù. | W10-RC01 |
+| FIX-02 | P0 | PARTIAL · DEV_PENDING | Sai sót đếm đã xác minh có đường đối soát qua phiên bản kiểm đếm mới trước ghi sổ. Giao bù tách khỏi tiến độ thiếu gốc. Nhánh điều chỉnh chứng từ xuất ghi thừa hoặc xử lý thất thoát vẫn BLOCKED do chưa chốt chính sách. SL-00001 trên DEV nằm ngoài phạm vi. | W10-RC01 |
 | FIX-03 | P0 | FIXED_IN_SOURCE · DEV_PENDING | Min–Max GS25 dùng dự báo đủ điều kiện. Tồn và dự báo chuẩn của Inventory giữ nguyên. | W10-CORE01 |
 | FIX-04 | P0 | FIXED_IN_SOURCE · DEV_PENDING | Nhu cầu kệ dựa trên tồn kệ đủ điều kiện, nguồn theo FEFO và cam kết chuyển đến/đi. | W10-CORE01 |
 | FIX-05 | P0 | PARTIAL · DEV_PENDING | Đã lọc theo ngưỡng HSD hiện hành và giữ đúng nguồn DW khi đặt. Kiểm lại lúc chuẩn bị/xác nhận xuất, checklist và bàn giao DW còn mở. | W10-CORE01 và W10-RP02 |
