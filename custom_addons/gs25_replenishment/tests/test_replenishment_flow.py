@@ -507,6 +507,37 @@ class TestGS25Replenishment(TransactionCase):
         self.assertEqual(self.op_7up.qty_forecast, 15)
         self.assertEqual(self.op_7up._gs25_get_suggested_qty(), 25)
 
+    def test_w10_core_demand_dw_capacity_and_cancelled_forecast(self):
+        self._adjust_stock(self.product_7up, self.location, -22)
+        warehouse = self.central_warehouse
+        quant = self.env["stock.quant"].search([
+            ("location_id", "=", warehouse.lot_stock_id.id), ("product_id", "=", self.product_7up.id),
+        ])
+        quant.inventory_quantity = 25
+        quant.action_apply_inventory()
+        proposal = self._generate()
+        line = proposal.line_ids
+        self.assertEqual((line.forecast_qty, line.suggested_qty, line.source_available_qty, line.source_shortage_qty),
+                         (8, 32, 25, 7))
+        self.assertEqual(self.warehouse._gs25_qualified_forecast(self.product_7up)[self.product_7up.id]["incoming"], 0)
+        self.assertFalse(self._generate())
+        proposal.with_user(self.staff).action_submit()
+        proposal.with_user(self.manager).action_approve()
+        with self.assertRaisesRegex(ValidationError, "Kho tổng không đủ"):
+            proposal.with_user(self.manager).action_create_supply_order()
+        self.assertFalse(proposal.picking_ids)
+
+        move = self.env["stock.move"].create({
+            "company_id": self.company.id, "product_id": self.product_7up.id,
+            "product_uom": self.product_7up.uom_id.id,
+            "product_uom_qty": 4, "location_id": self.env.ref("stock.stock_location_suppliers").id,
+            "location_dest_id": self.location.id,
+        })
+        move._action_confirm()
+        self.assertEqual(self.warehouse._gs25_qualified_forecast(self.product_7up)[self.product_7up.id]["forecast"], 12)
+        move._action_cancel()
+        self.assertEqual(self.warehouse._gs25_qualified_forecast(self.product_7up)[self.product_7up.id]["forecast"], 8)
+
     # 5. A05-A11. TOÀN BỘ QUY TRÌNH
     def test_09_full_replenishment_flow(self):
         # Bán hàng làm 7UP và Sandwich xuống dưới mức tối thiểu
@@ -605,8 +636,14 @@ class TestGS25Replenishment(TransactionCase):
         self.assertEqual(receipt.state, "waiting")
         assert_stock((70, 0, 16), (70, 0, 7))
 
+        def assert_forecast(physical, incoming, forecast):
+            row = self.warehouse._gs25_qualified_forecast(self.product_7up)[self.product_7up.id]
+            self.assertEqual((row["physical"], row["incoming"], row["forecast"]), (physical, incoming, forecast))
+
+        assert_forecast(16, 30, 46)
         self._validate_supply_picking(delivery, proposal, self.central)
         assert_stock((40, 0, 16), (62, 0, 7))
+        assert_forecast(16, 30, 46)
 
         managed = "gs25_receipt_scope" in receipt._fields and receipt.gs25_receipt_scope
         if managed:
@@ -628,6 +665,7 @@ class TestGS25Replenishment(TransactionCase):
         self._validate_supply_picking(receipt, proposal, self.staff,
                                       receipt.action_gs25_finalize_receipt if managed else None)
         assert_stock((40, 30, 16), (62, 8, 7))
+        assert_forecast(16, 30, 46)
 
         storage = proposal.picking_ids.filtered(
             lambda picking: picking.location_id == nvt_input and picking.location_dest_id == lot_stock
@@ -636,6 +674,7 @@ class TestGS25Replenishment(TransactionCase):
         self._validate_supply_picking(storage, proposal, self.staff,
                                       receipt.action_gs25_store_accepted if managed else None)
         assert_stock((40, 0, 46), (62, 0, 15))
+        assert_forecast(46, 0, 46)
         self.assertEqual(proposal.picking_ids, delivery | receipt | storage)
         self.assertEqual(proposal.state, "ordered")
         received_quants = self.env["stock.quant"].search([

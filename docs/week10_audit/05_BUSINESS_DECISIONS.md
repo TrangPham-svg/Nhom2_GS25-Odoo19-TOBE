@@ -33,7 +33,11 @@ Hướng đã thống nhất không đồng nghĩa với phê duyệt thay đổ
 - Hiển thị riêng tồn vật lý, tồn hợp lệ, tồn khả dụng, dự báo hợp lệ, nhu cầu thực tế và khả năng cung ứng DW.
 - Kiểm incoming, outgoing, reservation và DX đang mở để tránh tính trùng. Tái kiểm trước đặt. Không tự Scrap hoặc ghi quant.
 
-**PENDING_DETAIL** — Xác minh công thức, thời điểm tính HSD/dự báo và ranh giới phụ thuộc giữa Add-on trước khi viết phần dùng chung.
+**IMPLEMENTED trên source · Chưa triển khai DEV.** NVT tính theo cây vị trí Tồn kho cùng công ty. Dự báo `F = S + I − O`, trong đó `S` lấy tồn đủ điều kiện trước giữ chỗ, `I` lấy dịch chuyển đang thực hiện vào phạm vi bán và `O` lấy cam kết xuất từ phạm vi đó. Giữ chỗ của dịch chuyển đã phản ánh trong `O` không trừ lại từ `S`. Nhu cầu bằng Max − F khi F dưới Min, theo đơn vị tồn của sản phẩm.
+
+- DX đang mở tiếp tục chặn đề xuất lặp. Với DX đã đặt, trước khi có NVT/STOR sử dụng lượng NVT/IN dự kiến. Sau khi xác nhận kiểm đếm, giới hạn theo lượng thực nhận đúng hàng. Sau QC, giới hạn theo lượng đạt có căn cứ xuất. Khi đã có NVT/STOR, dự báo lấy chứng từ vào vùng bán. Khi hoàn tất, số lượng chuyển sang tồn thực tế.
+- DW giữ hàng theo lô FEFO đủ điều kiện khi quản lý đặt hàng, xét giữ chỗ và ngưỡng HSD tiếp nhận. Nhu cầu NVT, khả năng cung ứng DW và phần thiếu nguồn hiển thị riêng. Tiến độ bàn giao và các kiểm tra lại tại lúc xuất DW thuộc RP-03.
+- Date Check hiện có số lượng và lô đã duyệt loại bỏ, chưa có vị trí ở thời điểm duyệt. Phân bổ giữ theo thứ tự vị trí và quant ổn định trong NVT, một lần cho cả kho. Loại trừ đã xác định trên cùng nguồn được tính trước. Các hồ sơ độc lập không có liên kết chứng minh cùng đơn vị vật lý được xử lý thận trọng.
 
 ## RP-03 · Soạn và xuất hàng tại DW
 
@@ -100,7 +104,7 @@ Hướng đã thống nhất không đồng nghĩa với phê duyệt thay đổ
 - Nguồn lưu trữ phải đủ điều kiện, chọn lô FEFO. Hiển thị tồn vật lý, tồn hợp lệ, nhu cầu, lượng có thể chuyển và phần thiếu nguồn.
 - NV được lập và xác nhận phiếu hợp lệ thông thường, không đợi QL duyệt từng lần. Không tự tạo điều chuyển, không mở POG hay tối ưu sức chứa.
 
-**PENDING_DETAIL** — Chốt cách tính tồn hiệu lực đang chuyển và tái kiểm lô tại lúc xác nhận, đồng bộ với RP-02.
+**IMPLEMENTED trên source · Chưa triển khai DEV.** Tồn hiệu dụng kệ bằng tồn kệ đủ điều kiện cộng lượng chuyển đến đã giữ đúng nguồn hợp lệ và trừ cam kết rời kệ đủ điều kiện. Nguồn lưu trữ áp dụng FEFO và ngưỡng HSD đang cấu hình. Các bước xem trước, giữ hàng và xác nhận đọc lại dữ liệu theo cơ chế khóa hiện hành.
 
 ## UX-STD · Tiêu chuẩn chung
 

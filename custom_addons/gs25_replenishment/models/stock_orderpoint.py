@@ -88,16 +88,18 @@ class GS25StockWarehouseOrderpoint(models.Model):
             if orderpoint.trigger != "manual":
                 raise ValidationError("Quy tắc GS25 phải sử dụng chế độ thủ công.")
 
-    def _gs25_get_suggested_qty(self):
+    def _gs25_get_suggested_qty(self, forecast=None):
         self.ensure_one()
         if not self.active or not self.gs25_is_replenishment:
             return 0.0
+        if forecast is None:
+            forecast = self.warehouse_id._gs25_qualified_forecast(self.product_id)[self.product_id.id]["forecast"]
         if float_compare(
-            self.qty_forecast, self.product_min_qty,
+            forecast, self.product_min_qty,
             precision_rounding=self.product_uom.rounding,
         ) >= 0:
             return 0.0
-        return max(0.0, self.qty_to_order)
+        return max(0.0, self.product_uom.round(self.product_max_qty - forecast))
 
     # 3. LUÔN DÙNG CHẾ ĐỘ THỦ CÔNG
     # Mức tồn GS25 không để Odoo tự kích hoạt cung ứng,

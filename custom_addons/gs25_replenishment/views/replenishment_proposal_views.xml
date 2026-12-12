@@ -245,6 +245,10 @@
                                     <field name="product_search_code" column_invisible="1"/>
                                     <field name="product_search_barcode" column_invisible="1"/>
                                     <field name="on_hand_qty"/>
+                                    <field name="qualified_snapshot" column_invisible="1"/>
+                                    <field name="eligible_on_hand_qty" invisible="not qualified_snapshot"/>
+                                    <field name="eligible_available_qty" invisible="not qualified_snapshot" optional="hide"/>
+                                    <field name="ineligible_on_hand_qty" invisible="not qualified_snapshot" optional="hide"/>
                                     <field name="incoming_qty" optional="show"/>
                                     <field name="outgoing_qty" optional="hide"/>
                                     <field name="forecast_qty"/>
@@ -253,6 +257,7 @@
                                     <field name="avg_daily_sales"/>
                                     <field name="pack_qty" optional="hide"/>
                                     <field name="source_available_qty" readonly="1"/>
+                                    <field name="source_shortage_qty" invisible="not qualified_snapshot"/>
                                     <field name="suggested_qty"/>
 
                                     <field name="approved_qty"

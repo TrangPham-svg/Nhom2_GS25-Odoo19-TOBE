@@ -55,6 +55,31 @@ class ReceivingStockFixture(ReceivingFixture):
 
 @tagged("post_install", "-at_install")
 class TestReceivingStock(ReceivingStockFixture, TransactionCase):
+    def test_w10_core_forecast_tracks_confirmed_count_and_quality(self):
+        self._layout()
+        _, receipt, _ = self._chain([(30, None)], demand=35)
+
+        def snapshot():
+            row = self.nvt._gs25_qualified_forecast(self.product)[self.product.id]
+            return row["eligible"], row["incoming"], row["forecast"]
+
+        self.assertEqual(snapshot(), (0, 30, 30))
+        receipt = self._start(receipt)
+        self._count(receipt, 25)
+        receipt.action_gs25_confirm_count()
+        self.assertEqual(snapshot(), (0, 25, 25))
+        receipt.action_gs25_prepare_quality()
+        receipt._gs25_current_quality().write(self._qc_values(22, 3))
+        receipt.action_gs25_confirm_quality()
+        self.assertEqual(snapshot(), (0, 22, 22))
+        self._isolate(receipt, 3)
+        receipt.action_gs25_finalize_receipt()
+        self.assertEqual(snapshot(), (0, 22, 22))
+        receipt.action_gs25_store_accepted()
+        self.assertEqual(snapshot(), (22, 0, 22))
+        self.assertEqual(self._exceptions(receipt, "sl").line_ids.quantity, 5)
+        self.assertEqual(self._quant(self.transit)[0], 5)
+
     def test_rc3_a_full_receipt_then_store(self):
         dispatch, receipt, _ = self._prepared(30, 30, 30, 0)
         self.assertEqual(self._quant(self.transit)[0], 30)

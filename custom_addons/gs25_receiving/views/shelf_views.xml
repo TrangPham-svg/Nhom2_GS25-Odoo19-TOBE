@@ -52,6 +52,7 @@
                 <field name="shelf_id"/>
                 <field name="uom_id"/>
                 <field name="on_shelf_qty"/>
+                <field name="eligible_shelf_qty"/>
                 <field name="inbound_qty"/>
                 <field name="outbound_qty" optional="hide"/>
                 <field name="effective_qty" optional="hide"/>
@@ -127,6 +128,7 @@
                         </group>
                         <group string="Đối chiếu tồn và nhu cầu">
                             <field name="on_shelf_qty"/>
+                            <field name="eligible_shelf_qty"/>
                             <field name="inbound_qty"/>
                             <field name="outbound_qty"/>
                             <field name="effective_qty"/>

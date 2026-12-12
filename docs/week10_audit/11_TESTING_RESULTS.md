@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | W10-INIT | Kiểm tra khởi tạo | Đã kiểm tra Git, manifest và bộ tài liệu. Đây là kiểm tra hành chính, không phải bộ test Odoo. | [Nhật ký](10_IMPLEMENTATION_LOG.md) |
 | W10-INIT | Backend, quyền, đồng thời, Chrome, upgrade | NOT_RUN | Phạm vi W10-INIT chỉ cho phép khởi tạo nhánh và tài liệu. |
-| Các đợt sau W10-RP01 | Các ca trong kế hoạch | NOT_RUN | Ngoài phạm vi. |
+| Các đợt sau W10-CORE01 | Các ca trong kế hoạch | NOT_RUN | Ngoài phạm vi. |
 
 ## W10-RP01
 
@@ -31,6 +31,23 @@ Database `gs25_w10_rp01_week7` trên PostgreSQL cách ly. Cài từ commit chố
 Tổng tiêu chí W10-RP01: **33 PASS, 0 FAIL, 0 BLOCKED**. Bộ ORM chạy riêng **60 ca**, gồm 5 ca POS/kệ của Receiving. Hai số này có phạm vi chồng lấn và không cộng với bằng chứng tuần trước.
 
 Bằng chứng CLI trong container cách ly `gs25-fix-deploy-01-odoo`: `/tmp/gs25-w10-rp01-upgrade.log`, `/tmp/gs25-w10-rp01-orm-complete.log` và `/tmp/gs25-w10-rp01-verify.log`. Ảnh Chrome ngoài repository tại `%TEMP%\gs25-w10-rp01-chrome-8fgv8qdz`. DEV và DEMO nằm ngoài phạm vi kiểm thử.
+
+## W10-CORE01
+
+Kết quả cuối trên Odoo 19 và PostgreSQL cách ly, database `gs25_w10_rp01_week7`. ORM **111 PASS, 0 FAIL, 0 BLOCKED**. PostgreSQL độc lập **13 PASS, 0 FAIL, 0 BLOCKED**. Các nhóm bên dưới liên kết bằng chứng, không cộng trùng vào tổng ca.
+
+| Nhóm | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| A/B · Tồn và loại trừ | PASS | Cây tồn NVT có 23 đơn vị: 10 hết hạn đồng thời có Scrap nháp, 10 thiếu HSD và 3 còn hạn, trong đó 1 đã duyệt loại bỏ. Tồn đủ điều kiện và khả dụng đều là 2. Hàng cách ly giữ nguyên. Kiểm cam kết xuất và giữ chỗ qua ca RC5. |
+| C · Min–Max và chứng từ | PASS | NVT có 8, cần 32, DW đủ 25, thiếu 7. DX nháp không tính nhập và chặn lập trùng. Hủy chứng từ bỏ khỏi dự báo. Trong chuỗi cung ứng, 30 thực xuất, 25 đếm, 22 đạt QC: lượng dự kiến theo đúng bước và sang tồn thực khi NVT/STOR done. Giữ 5 tại trung chuyển và nghĩa vụ SL. |
+| D · Kho tổng | PASS | 75 vật lý gồm 30 dưới ngưỡng HSD, 20 tại khu trả và 25 nguồn hợp lệ. Thực hiện giữ nguồn khi đặt trên luồng chuẩn DW → NVT. |
+| E · Kệ | PASS | Tồn kệ 6 vật lý, 1 đủ điều kiện, nhu cầu 7, có thể chuyển 4 và thiếu 3. Điều chuyển đang giữ 4 được tính đúng, khi done không còn tính dự kiến. Hồi quy RC9 gồm 200 định mức, hai bộ lọc và sắp xếp trực tiếp trong 4,566 giây ở fixture. |
+| F · POS | PASS | Giữ hồi quy POS lịch sử, chống trùng và báo cáo của W10-RP01. Cả hai nhánh POS ghi tồn dùng nguồn hợp lệ, có FEFO, kiểm tra khi thiếu tồn và không lấy bù từ lưu trữ khi có kệ. |
+| G · Đồng thời | PASS | 3 ca POS có kệ, 3 ca POS dự phòng, 6 ca lập/xác nhận kệ hoặc tranh chấp giữ chỗ với Scrap/cấu hình và 1 ca đặt hàng DW. Hai giao dịch đặt 16 trên nguồn DW 25 tạo một đơn, giữ 16 và còn 9 khả dụng. |
+| H · Nâng cấp | PASS | Nâng cấp phối hợp từ Replenishment 19.0.11.0.0 và Receiving 19.0.15.0.0. Registry nạp thành công, Date Check giữ 19.0.10.0.0. Fingerprint POS đã phân loại khớp trước–sau `8e768064ace46241ee0af182b10bfd43`. |
+| I · Chrome | PASS | Quản lý thấy tồn hợp lệ và thiếu nguồn DW trên DX, báo cáo kệ chỉ đọc. Nhân viên thấy nút lập phiếu trên màn hình nghiệp vụ và mở xem trước 4 đơn vị. |
+
+Bằng chứng ngoài Git tại `%TEMP%\gs25-w10-core01-chrome-vrudc9yr`, gồm log nâng cấp, log ORM và bốn ảnh Chrome. Nhật ký 13 ca cạnh tranh tại `%TEMP%\gs25-w10-core01-concurrency-final.txt`. Hai ca cũ mô phỏng POS rút trực tiếp từ lưu trữ khi kệ đang hoạt động được thay bằng nhóm POS theo nghiệp vụ RC11 hiện hành. Không suy rộng kết quả từ fixture sang nghiệm thu DEV.
 
 ## Bằng chứng lịch sử dùng tham chiếu
 

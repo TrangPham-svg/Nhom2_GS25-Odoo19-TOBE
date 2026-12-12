@@ -160,6 +160,41 @@ class TestReceivingShelfPreview(ShelfFixture, TransactionCase):
 
 @tagged("post_install", "-at_install")
 class TestReceivingShelf(ShelfFixture, TransactionCase):
+    def test_w10_core_shelf_and_dw_expiry(self):
+        layout = self._shelf_layout()
+        expired, near_expiry, good = self.lots
+        now = fields.Datetime.now()
+        for lot, days in ((expired, -1), (near_expiry, 1), (good, 30)):
+            lot.write({"expiration_date": now + timedelta(days=days), "removal_date": now + timedelta(days=days)})
+        self._put(layout.shelf_id, 5, self.tracked, expired)
+        self._put(layout.shelf_id, 1, self.tracked, near_expiry)
+        self._put(layout.storage_id, 4, self.tracked, good)
+        rule = self._shelf_rule(layout, minimum=3, target=8, product=self.tracked)
+        self.assertEqual((rule.on_shelf_qty, rule.eligible_shelf_qty, rule.need_qty,
+                          rule.available_qty, rule.transfer_qty, rule.remaining_qty), (6, 1, 7, 4, 4, 3))
+        picking = self._shelf_picking(rule)
+        self.assertEqual((self._fresh(rule).inbound_qty, self._fresh(rule).effective_qty), (4, 5))
+        picking.action_gs25_confirm_shelf()
+        self.assertEqual((self._fresh(rule).eligible_shelf_qty, self._fresh(rule).inbound_qty), (5, 0))
+
+        self.env["gs25.receiving.expiry.policy"].create({
+            "company_id": self.company.id, "product_id": self.tracked.id, "minimum_days": 3,
+        })
+        returned = self.env["stock.location"].create({
+            "name": "W10 hàng trả", "location_id": self.dw.lot_stock_id.id,
+            "usage": "internal", "company_id": self.company.id,
+        })
+        self.env["gs25.receiving.resolution.policy"].create({
+            "company_id": self.company.id, "dw_return_location_id": returned.id,
+        })
+        self._put(self.dw.lot_stock_id, 30, self.tracked, near_expiry)
+        self._put(self.dw.lot_stock_id, 25, self.tracked, good)
+        self._put(returned, 20, self.tracked, good)
+        stock = self.dw._gs25_qualified_stock(self.tracked, supply=True)
+        self.assertEqual((stock[self.tracked.id]["physical"], stock[self.tracked.id]["eligible"]), (75, 25))
+        self.assertEqual([(quant.lot_id, qty) for quant, qty in
+                          self.dw._gs25_qualified_allocations(self.tracked, stock)[self.tracked.id]], [(good, 25)])
+
     def test_rc5_a_layout_and_threshold_permissions(self):
         layout = self._shelf_layout()
         rule = self._shelf_rule(layout)

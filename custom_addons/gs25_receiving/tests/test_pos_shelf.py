@@ -157,6 +157,48 @@ class TestReceivingPosShelf(ShelfFixture, TransactionCase):
         record.with_user(self.manager).action_approve()
         batch = self._pos_file("RC11-DATE-CHECK", [(self.tracked, 4)])
         batch.action_process_stock()
-        self.assertEqual(batch.picking_id.move_line_ids.lot_id, free)
-        self.assertEqual(self._quant(layout.shelf_id, self.tracked, blocked), (4, 0))
+        self.assertEqual({line.lot_id: line.quantity for line in batch.picking_id.move_line_ids}, {blocked: 2, free: 2})
+        self.assertEqual(self._quant(layout.shelf_id, self.tracked, blocked), (2, 0))
         self.assertEqual(record.state, "approved")
+
+    def test_w10_core_fallback_pos_keeps_only_eligible_stock(self):
+        quarantine = self._layout()
+        expired, missing, good = self.lots
+        self._expiry(expired, -1)
+        missing.write({"expiration_date": False})
+        self._expiry(good, 8)
+        for lot, quantity in ((expired, 10), (missing, 10), (good, 3)):
+            self._put(self.nvt.lot_stock_id, quantity, self.tracked, lot)
+        self._put(quarantine.rejected_id, 10, self.tracked, good)
+        self.env["stock.scrap"].create({
+            "product_id": self.tracked.id, "product_uom_id": self.tracked.uom_id.id, "lot_id": expired.id,
+            "location_id": self.nvt.lot_stock_id.id, "scrap_qty": 10, "company_id": self.company.id,
+        })
+        if "gs25.date.check.record" in self.env:
+            inventory = self.env.ref("stock.group_stock_user")
+            self.employee.group_ids = [
+                Command.link(self.env.ref("gs25_date_check.group_gs25_date_check_user").id),
+                Command.link(inventory.id),
+            ]
+            self.manager.group_ids = [Command.link(self.env.ref("gs25_date_check.group_gs25_date_check_manager").id)]
+            hold = self.env["gs25.date.check.record"].with_user(self.employee).create({
+                "lot_id": good.id, "checked_quantity": 1, "quality_result": "bad", "proposed_action": "remove",
+                "note": "Giữ lại một đơn vị của lô để loại bỏ.",
+            })
+            hold.action_submit()
+            hold.with_user(self.manager).action_approve()
+        hold_qty = 1 if "gs25.date.check.record" in self.env else 0
+        available = 3 - hold_qty
+        stock = self.nvt._gs25_qualified_stock(self.tracked)[self.tracked.id]
+        self.assertEqual((stock["physical"], stock["eligible"], stock["available"]), (23, available, available))
+        denied = self._pos_file("W10-CORE-FALLBACK-DENIED", [(self.tracked, available + 1)])
+        with self.assertRaisesRegex(ValidationError, f"khả dụng {available}, thiếu 1"):
+            denied.action_process_stock()
+        self.assertFalse(denied.picking_id)
+        valid = self._pos_file("W10-CORE-FALLBACK-VALID", [(self.tracked, available)])
+        valid.action_process_stock()
+        self.assertEqual(valid.picking_id.move_line_ids.lot_id, good)
+        self.assertEqual(self._quant(self.nvt.lot_stock_id, self.tracked, expired), (10, 0))
+        self.assertEqual(self._quant(self.nvt.lot_stock_id, self.tracked, missing), (10, 0))
+        self.assertEqual(self._quant(self.nvt.lot_stock_id, self.tracked, good), (hold_qty, 0))
+        self.assertEqual(self._quant(quarantine.rejected_id, self.tracked, good), (10, 0))

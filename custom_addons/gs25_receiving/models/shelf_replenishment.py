@@ -24,37 +24,6 @@ def _lock_locations(locations):
     locations.invalidate_recordset()
 
 
-def _lock_lots(lots):
-    if lots:
-        lots.flush_recordset()
-        lots.env.cr.execute("SELECT id FROM stock_lot WHERE id IN %s ORDER BY id FOR SHARE", (tuple(lots.ids),))
-        lots.invalidate_recordset()
-
-
-def _held_lots(location, products, lots, lock_cases=False):
-    env = location.env
-    scrap = env["stock.scrap"].search([
-        ("company_id", "=", location.company_id.id), ("location_id", "=", location.id),
-        ("product_id", "in", products.ids), ("state", "=", "draft"),
-    ])
-    held = {(rec.product_id.id, rec.lot_id.id or False) for rec in scrap}
-    if lots and "gs25.date.check.record" in env:
-        # Date Check does not assign a location to an approved proposal.
-        # Protect the affected NVT lot until that decision is resolved.
-        cases = env["gs25.date.check.record"].search([
-            ("lot_id", "in", lots.ids), ("state", "in", ("draft", "waiting", "approved")),
-        ])
-        if lock_cases and cases:
-            cases.flush_recordset()
-            env.cr.execute(
-                "SELECT id FROM gs25_date_check_record WHERE id IN %s ORDER BY id FOR SHARE", (tuple(cases.ids),),
-            )
-            cases.invalidate_recordset()
-        held.update((case.lot_id.product_id.id, case.lot_id.id) for case in cases
-                    if case.state == "approved" and case.proposed_action == "remove")
-    return held
-
-
 def _check_sellable_location(warehouse, location):
     stock = warehouse.lot_stock_id
     if (
@@ -160,7 +129,8 @@ class ReceivingShelfRule(models.Model):
     uom_id = fields.Many2one("uom.uom", required=True, ondelete="restrict", string="Đơn vị định mức")
     minimum_qty = fields.Float(required=True, string="Tối thiểu trên kệ")
     target_qty = fields.Float(required=True, string="Mục tiêu trên kệ")
-    on_shelf_qty = fields.Float(compute="_compute_shelf_need", string="Tồn trên kệ")
+    on_shelf_qty = fields.Float(compute="_compute_shelf_need", string="Tồn vật lý trên kệ")
+    eligible_shelf_qty = fields.Float(compute="_compute_shelf_need", string="Tồn kệ đủ điều kiện")
     inbound_qty = fields.Float(compute="_compute_shelf_need", search="_search_inbound_qty", string="Đang chuyển lên kệ")
     outbound_qty = fields.Float(compute="_compute_shelf_need", string="Cam kết rời kệ")
     effective_qty = fields.Float(compute="_compute_shelf_need", string="Tồn hiệu dụng")
@@ -258,7 +228,7 @@ class ReceivingShelfRule(models.Model):
             ("location_id", "=", location.id), ("owner_id", "=", False),
         ], order=self.env["stock.quant"]._get_removal_strategy_order("fefo"))
 
-    def _gs25_shelf_commitments(self, exclude=None):
+    def _gs25_shelf_commitments(self, shelf_stock, storage_stock, exclude=None):
         self.ensure_one()
         shelf = self.shelf_id
         Move = self.env["stock.move"]
@@ -270,70 +240,57 @@ class ReceivingShelfRule(models.Model):
             domain.append(("picking_id", "!=", exclude.id))
         incoming = Move.search(domain + [
             ("location_dest_id", "=", shelf.id), ("location_id", "!=", shelf.id),
-            ("location_id", "child_of", self.warehouse_id.lot_stock_id.id),
+            ("location_id", "in", list(storage_stock["eligible_locations"])),
         ])
         outgoing = Move.search(domain + [("location_id", "=", shelf.id), ("location_dest_id", "!=", shelf.id)])
-        # A sale from the stock root can reserve a specific shelf. A direct shelf
-        # move already counts demand, so its reserved lines must not be added again.
+        # A sale from the stock root can reserve a specific shelf. Direct shelf
+        # moves already account for their reservations through the same budget.
         indirect = self.env["stock.move.line"].search([
             ("company_id", "=", self.company_id.id), ("product_id", "=", self.product_id.id),
             ("location_id", "=", shelf.id), ("location_dest_id", "!=", shelf.id),
             ("move_id.state", "in", PENDING_MOVES), ("move_id.location_id", "!=", shelf.id),
             ("owner_id", "=", False),
         ])
-        incoming = incoming.filtered(lambda m: m.location_id != self.storage_id or m.picking_id.gs25_shelf_rule_id)
-        return sum(incoming.mapped("product_qty")), sum(outgoing.mapped("product_qty")) + sum(
-            indirect.mapped("quantity_product_uom")
-        )
+        warehouse = self.warehouse_id
 
-    def _gs25_eligible_shelf_stock(self, lock_lots=False):
+        def reservation_budget(snapshot):
+            result = defaultdict(float)
+            for quant, eligible, _free in snapshot["rows"]:
+                key = quant.location_id.id, quant.product_id.id, quant.lot_id.id or False
+                result[key] += max(0.0, min(eligible, quant.reserved_quantity))
+            return result
+
+        storage_reserved = reservation_budget(storage_stock)
+        shelf_reserved = reservation_budget(shelf_stock)
+        inbound_qty = 0.0
+        for move in incoming:
+            if move.location_id == self.storage_id and not move.picking_id.gs25_shelf_rule_id:
+                continue
+            for line in move.move_line_ids:
+                key = line.location_id.id, line.product_id.id, line.lot_id.id or False
+                reserved = min(line.quantity_product_uom, storage_reserved[key])
+                storage_reserved[key] -= reserved
+                inbound_qty += reserved
+
+        outbound_qty = sum(warehouse._gs25_eligible_outbound_qty(move, shelf_reserved, {shelf.id}) for move in outgoing)
+        for line in indirect:
+            key = shelf.id, line.product_id.id, line.lot_id.id or False
+            reserved = min(line.quantity_product_uom, shelf_reserved[key])
+            shelf_reserved[key] -= reserved
+            outbound_qty += reserved
+        return inbound_qty, outbound_qty
+
+    def _gs25_eligible_shelf_stock(self, lock_lots=False, stock=None):
         self.ensure_one()
         product = self.product_id
-        quants = self._gs25_quants(self.storage_id)
-        lots = quants.lot_id
-        held = _held_lots(self.storage_id, product, lots, lock_cases=lock_lots)
-        if lock_lots:
-            _lock_lots(lots)
-        now = fields.Datetime.now()
-        day = fields.Date.context_today(self, timestamp=now)
-        minimum = product._gs25_receiving_minimum_days(self.company_id)
-        eligible, reasons = [], set()
-        available_by_lot = defaultdict(float)
-        for quant in quants.filtered(lambda q: not q.package_id):
-            available_by_lot[quant.lot_id.id or False] += quant.quantity - quant.reserved_quantity
-        seen = set()
-        for quant in quants:
-            lot = quant.lot_id
-            lot_key = lot.id or False
-            expiry = lot.expiration_date
-            row_free = quant.quantity - quant.reserved_quantity
-            free = product.uom_id.round(available_by_lot[lot_key], rounding_method="DOWN")
-            status = False
-            if quant.package_id:
-                status = "Hàng đóng kiện"
-            elif lot_key in seen:
-                continue
-            elif product.uom_id.compare(free, 0) <= 0:
-                status = "Hết tồn khả dụng hoặc đã giữ chỗ"
-            elif product.uom_id.compare(row_free, 0) <= 0:
-                # Preserve the native FIFO ordering of the first usable quant within the lot.
-                continue
-            elif (product.id, lot_key) in held:
-                status = "Đang chờ loại bỏ"
-            elif product.tracking != "none" and not lot:
-                status = "Thiếu lô"
-            elif expiry and expiry <= now:
-                status = "Hết hạn"
-            elif (product.use_expiration_date or minimum) and (
-                not expiry or (fields.Date.context_today(self, timestamp=expiry) - day).days < minimum
-            ):
-                status = "Thiếu HSD hoặc dưới ngưỡng cấu hình"
-            if status:
-                reasons.add((lot.name or "Không quản lý lô", status))
-            else:
-                eligible.append((quant, min(free, 1.0) if product.tracking == "serial" else free))
-            if not quant.package_id:
-                seen.add(lot_key)
+        warehouse = self.warehouse_id
+        if stock is None:
+            stock = warehouse._gs25_qualified_stock(product, locations=self.storage_id, supply=True, lock=lock_lots)
+        eligible = warehouse._gs25_qualified_allocations(product, stock)[product.id]
+        reasons = set(stock[product.id]["reasons"])
+        for quant, _qualified, free in stock[product.id]["rows"]:
+            if product.uom_id.compare(free, 0) <= 0:
+                reasons.add((quant.lot_id.name or "Không quản lý lô", "Hết tồn khả dụng hoặc đã giữ chỗ"))
         return eligible, sorted(reasons)
 
     def _gs25_shelf_snapshot(self, exclude=None, lock_lots=False):
@@ -342,11 +299,14 @@ class ReceivingShelfRule(models.Model):
         unit = self.uom_id
         threshold = unit._compute_quantity(self.minimum_qty, base, round=False)
         target = unit._compute_quantity(self.target_qty, base, round=False)
-        on_shelf = sum(self._gs25_quants(self.shelf_id).mapped("quantity"))
-        inbound, outbound = self._gs25_shelf_commitments(exclude)
-        effective = base.round(on_shelf + inbound - outbound)
+        product = self.product_id
+        warehouse = self.warehouse_id
+        shelf_stock = warehouse._gs25_qualified_stock(product, locations=self.shelf_id, lock=lock_lots)[product.id]
+        storage_stock = warehouse._gs25_qualified_stock(product, locations=self.storage_id, supply=True, lock=lock_lots)
+        inbound, outbound = self._gs25_shelf_commitments(shelf_stock, storage_stock[product.id], exclude)
+        effective = base.round(shelf_stock["eligible"] + inbound - outbound)
         need = base.round(target - effective) if base.compare(effective, threshold) < 0 else 0.0
-        eligible, reasons = self._gs25_eligible_shelf_stock(lock_lots)
+        eligible, reasons = self._gs25_eligible_shelf_stock(stock=storage_stock)
         available = sum(quantity for _quant, quantity in eligible)
         by_rule_uom = base._compute_quantity(min(need, available), unit, round=False)
         transfer = unit._compute_quantity(unit.round(by_rule_uom, rounding_method="DOWN"), base, round=False)
@@ -359,7 +319,8 @@ class ReceivingShelfRule(models.Model):
             plan[quant.lot_id.id or False] += taken
             remaining -= taken
         return {
-            "on_shelf": on_shelf, "inbound": inbound, "outbound": outbound, "effective": effective,
+            "on_shelf": shelf_stock["physical"], "eligible_shelf": shelf_stock["eligible"],
+            "inbound": inbound, "outbound": outbound, "effective": effective,
             "need": need, "available": available, "transfer": transfer, "plan": dict(plan), "reasons": reasons,
             "remaining": max(0.0, base.round(target - effective - transfer)) if need or inbound else 0.0,
         }
@@ -379,6 +340,7 @@ class ReceivingShelfRule(models.Model):
                 return base._compute_quantity(value, unit, round=False) if value else 0.0
 
             rule.on_shelf_qty, rule.inbound_qty, rule.outbound_qty = (display(key) for key in ("on_shelf", "inbound", "outbound"))
+            rule.eligible_shelf_qty = display("eligible_shelf")
             rule.effective_qty, rule.need_qty = display("effective"), display("need")
             rule.available_qty, rule.transfer_qty = display("available"), display("transfer")
             rule.remaining_qty = display("remaining")

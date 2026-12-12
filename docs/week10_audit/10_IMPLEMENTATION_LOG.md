@@ -18,3 +18,11 @@
 - `migrations/19.0.11.0.0/pre-migration.py` phân loại phiếu tồn cũ dựa trên phiếu xuất kho đã hoàn tất, cùng công ty và kho. Phiếu chưa rõ mục đích chờ người dùng phân loại. Giữ mã, khóa dòng bán hàng, Sequence và chứng từ.
 - `gs25_replenishment/tests/test_replenishment_flow.py` bổ sung kiểm thử phân loại, báo cáo, phân quyền và chống trùng. Hai fixture `gs25_receiving/tests/test_pos_shelf.py` và `gs25_receiving/tests/rc7_concurrency.py` khai báo mục đích ghi tồn để tiếp tục chạy luồng sản xuất hiện hành. Receiving không đổi mã chạy thực tế hoặc phiên bản.
 - Nâng cấp và kiểm thử trên PostgreSQL cách ly. DEV và DEMO chưa triển khai. Source W10-RP01 chưa commit.
+
+## 12/12/2026 · W10-CORE01
+
+- Checkpoint W10-RP01 `eedb2274306790b44ee99519f5afc364e9cb54eb` gồm 13 file. W10-CORE01 giữ trên `feature/week10-improvements`.
+- Replenishment 19.0.12.0.0 thêm `models/eligible_stock.py`, dùng phần chung trong `stock_orderpoint.py`, `replenishment_proposal.py` và `pos_sale_import.py`. View phiếu hiển thị thêm tồn đủ điều kiện và phần thiếu nguồn DW. Snapshot mới có cờ phân biệt với phiếu cũ.
+- Receiving 19.0.16.0.0 mở rộng cùng phương thức trong `models/eligible_stock.py` cho vị trí cách ly, hàng trả, ngưỡng HSD và giới hạn lượng trước nhập bán. `shelf_replenishment.py`, `pos_shelf.py` và `shelf_views.xml` dùng tồn đủ điều kiện với cấu hình kệ hiện tại. Phụ thuộc Receiving → Replenishment giữ nguyên. Date Check chỉ được đọc qua quan hệ lô, công ty, trạng thái và số lượng hiện có.
+- Viết ca mới về tồn DW, Min–Max, POS dự phòng, đủ điều kiện trên kệ, chênh lệch kiểm đếm/QC. Không làm lại phân quyền, dữ liệu lịch sử, báo cáo hoặc quy trình xuất DW của RP-03.
+- Nâng cấp phối hợp trên fixture W10-RP01 sử dụng cơ chế tự đồng bộ schema Odoo. Không có migration dữ liệu thủ công, không tác động DEV hoặc DEMO.

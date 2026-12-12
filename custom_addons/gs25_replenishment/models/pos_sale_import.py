@@ -765,12 +765,36 @@ class GS25PosSaleImport(models.Model):
         ))
         return picking
 
-    def _gs25_sale_stock_plan(self, warehouse, quantity_by_product):
-        return warehouse.lot_stock_id, None
+    def _gs25_sale_stock_plan(self, warehouse, quantity_by_product, shelf=None):
+        products = self.env["product.product"].browse([p.id for p in quantity_by_product])
+        stock = warehouse._gs25_qualified_stock(products, locations=shelf, lock=True)
+        available = warehouse._gs25_qualified_allocations(products, stock)
+        plan, shortages = {}, []
+        for product, demand in quantity_by_product.items():
+            unit = product.uom_id
+            if product.tracking == "serial" and unit.compare(demand, round(demand)):
+                raise ValidationError("Số lượng bán của %s theo số sê-ri phải là số nguyên." % product.display_name)
+            plan[product.id], assigned = warehouse._gs25_take_qualified_stock(product, available[product.id], demand)
+            if unit.compare(assigned, demand) < 0:
+                shortages.append("- %s: cần %g, khả dụng %g, thiếu %g %s" % (
+                    product.display_name, demand, assigned, unit.round(demand - assigned), unit.name,
+                ))
+        location = shelf or warehouse.lot_stock_id
+        if shortages:
+            message = "Không đủ tồn khả dụng tại %s sau khi loại trừ hàng hết hạn, cách ly, đã giữ chỗ hoặc bị chặn:\n%s"
+            if shelf:
+                message += "\n\nHãy bổ sung hàng lên kệ rồi cập nhật tồn lại trên cùng phiếu POS."
+            raise ValidationError(message % (location.complete_name, "\n".join(shortages)))
+        return location.with_env(self.env), plan
 
     def _gs25_reserve_sale_picking(self, picking, plan):
+        warehouse = self.warehouse_id or self.company_id._gs25_get_store_warehouse()
+        for move in picking.move_ids:
+            warehouse._gs25_reserve_qualified_move(move, plan[move.product_id.id])
         picking.action_confirm()
-        picking.action_assign()
+        picking.move_ids._recompute_state()
+        for move in picking.move_ids:
+            warehouse._gs25_check_qualified_move_plan(move, plan[move.product_id.id])
 
     def _gs25_create_sale_picking(self, warehouse, quantity_by_product):
         """

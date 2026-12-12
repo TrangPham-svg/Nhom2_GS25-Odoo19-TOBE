@@ -544,19 +544,20 @@ class GS25ReplenishmentProposal(models.Model):
             company,
         )
 
+        products = orderpoints.product_id
+        forecasts = warehouse._gs25_qualified_forecast(products)
+        source = central._gs25_qualified_stock(products, supply=True)
+        allocations = central._gs25_qualified_allocations(products, source)
         candidates = []
 
         for orderpoint in orderpoints:
-            product = orderpoint.product_id.with_context(
-                location=orderpoint.location_id.id,
-            )
+            product = orderpoint.product_id
             rounding = product.uom_id.rounding
-            forecast_qty = orderpoint.qty_forecast
+            snapshot = forecasts[product.id]
+            forecast_qty = snapshot["forecast"]
             avg_daily_sales = average_sales.get(product.id, 0.0)
-            suggested_qty = orderpoint._gs25_get_suggested_qty()
-            source_available_qty = product.with_context(
-                location=central.lot_stock_id.id,
-            ).free_qty
+            suggested_qty = orderpoint._gs25_get_suggested_qty(forecast_qty)
+            source_available_qty = sum(qty for _quant, qty in allocations[product.id])
 
             if float_compare(suggested_qty, 0, precision_rounding=rounding) <= 0:
                 continue
@@ -564,10 +565,15 @@ class GS25ReplenishmentProposal(models.Model):
             candidates.append({
                 "product_id": product.id,
                 "orderpoint_id": orderpoint.id,
-                "on_hand_qty": orderpoint.qty_on_hand,
+                "on_hand_qty": snapshot["physical"],
+                "eligible_on_hand_qty": snapshot["eligible"],
+                "eligible_available_qty": snapshot["available"],
+                "ineligible_on_hand_qty": snapshot["physical"] - snapshot["eligible"],
+                "qualified_snapshot": True,
                 "source_available_qty": source_available_qty,
-                "incoming_qty": product.incoming_qty,
-                "outgoing_qty": product.outgoing_qty,
+                "source_shortage_qty": max(0.0, product.uom_id.round(suggested_qty - source_available_qty)),
+                "incoming_qty": snapshot["incoming"],
+                "outgoing_qty": snapshot["outgoing"],
                 "forecast_qty": forecast_qty,
                 "min_qty": orderpoint.product_min_qty,
                 "max_qty": orderpoint.product_max_qty,
@@ -995,6 +1001,10 @@ class GS25ReplenishmentProposal(models.Model):
         if not lines:
             raise ValidationError("Không có sản phẩm nào để đặt hàng.")
         lines._gs25_check_approved_qty()
+        products = lines.product_id
+        forecasts = store._gs25_qualified_forecast(products, lock=True)
+        source = central._gs25_qualified_stock(products, supply=True, lock=True)
+        allocations = central._gs25_qualified_allocations(products, source)
         procurements = []
         Procurement = self.env["stock.rule"].Procurement
         for line in lines:
@@ -1004,12 +1014,11 @@ class GS25ReplenishmentProposal(models.Model):
                     or op.product_id != line.product_id or op.trigger != "manual"):
                 raise ValidationError("Quy tắc tái đặt hàng không còn hợp lệ.")
             rounding = line.uom_id.rounding
-            available = line.product_id.with_context(
-                location=central.lot_stock_id.id,
-            ).free_qty
+            available = sum(qty for _quant, qty in allocations[line.product_id.id])
             if float_compare(line.approved_qty, available, precision_rounding=rounding) > 0:
                 raise ValidationError("Kho tổng không đủ hàng: %s." % line.product_id.display_name)
-            if float_compare(op._gs25_get_suggested_qty(), 0, precision_rounding=rounding) <= 0:
+            forecast = forecasts[line.product_id.id]["forecast"]
+            if float_compare(op._gs25_get_suggested_qty(forecast), 0, precision_rounding=rounding) <= 0:
                 raise ValidationError("Nhu cầu đã thay đổi: %s. Vui lòng lập đề xuất mới." % line.product_id.display_name)
             values = op._prepare_procurement_values()
             values.update({
@@ -1024,6 +1033,20 @@ class GS25ReplenishmentProposal(models.Model):
         self.invalidate_recordset(["picking_ids"])
         if not self.picking_ids:
             raise ValidationError("Không tạo được chứng từ cung ứng liên kho.")
+        dispatches = self.picking_ids.sudo()._gs25_dx_dispatches().filtered(
+            lambda picking: picking.picking_type_id == central.out_type_id and picking.state not in ("done", "cancel")
+        )
+        if not dispatches:
+            raise ValidationError("Không tìm thấy phiếu xuất DW để giữ hàng đủ điều kiện.")
+        moves = dispatches.move_ids.filtered(lambda move: move.state not in ("done", "cancel"))
+        moves._do_unreserve()
+        for move in moves.sorted("id"):
+            product = move.product_id
+            plan, assigned = central._gs25_take_qualified_stock(product, allocations[product.id], move.product_qty)
+            if product.uom_id.compare(assigned, move.product_qty):
+                raise ValidationError("Kho tổng không đủ tồn hợp lệ: %s." % product.display_name)
+            central._gs25_reserve_qualified_move(move, plan)
+            central._gs25_check_qualified_move_plan(move, plan)
         self._gs25_write_internal({"state": "ordered"})
         self.message_post(body="Đã tạo yêu cầu cung ứng liên kho.")
         self._gs25_notify_users(
@@ -1113,7 +1136,11 @@ class GS25ReplenishmentProposalLine(models.Model):
     )
 
     # 1. A05. SỐ LIỆU TỒN KHO TẠI THỜI ĐIỂM KIỂM TRA
-    on_hand_qty = fields.Float(string="Tồn hiện có", digits="Product Unit", readonly=True)
+    qualified_snapshot = fields.Boolean(string="Đã tính tồn đủ điều kiện", readonly=True)
+    on_hand_qty = fields.Float(string="Tồn vật lý", digits="Product Unit", readonly=True)
+    eligible_on_hand_qty = fields.Float(string="Tồn đủ điều kiện", digits="Product Unit", readonly=True)
+    eligible_available_qty = fields.Float(string="Khả dụng đủ điều kiện", digits="Product Unit", readonly=True)
+    ineligible_on_hand_qty = fields.Float(string="Tồn không đủ điều kiện", digits="Product Unit", readonly=True)
     incoming_qty = fields.Float(string="Sắp nhập", digits="Product Unit", readonly=True)
     outgoing_qty = fields.Float(string="Sắp xuất", digits="Product Unit", readonly=True)
     forecast_qty = fields.Float(string="Tồn dự báo", digits="Product Unit", readonly=True)
@@ -1167,6 +1194,7 @@ class GS25ReplenishmentProposalLine(models.Model):
     source_available_qty = fields.Float(
         string="Khả dụng kho tổng", digits="Product Unit", readonly=True,
     )
+    source_shortage_qty = fields.Float(string="Thiếu nguồn kho tổng", digits="Product Unit", readonly=True)
 
     move_ids = fields.One2many(
         "stock.move", "gs25_proposal_line_id", string="Dịch chuyển hàng",

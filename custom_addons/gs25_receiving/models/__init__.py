@@ -12,3 +12,4 @@ from . import shelf_stock
 from . import pos_shelf
 from . import receiving_report
 from . import receiving_reminder
+from . import eligible_stock
