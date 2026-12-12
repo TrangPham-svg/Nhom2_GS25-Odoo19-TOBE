@@ -104,7 +104,7 @@ class TestReceivingResolution(ReceivingStockFixture, TransactionCase):
                 self._step(case, self.warehouse_user, "respond", evidence=cause != "unknown")
                 self._step(case, self.manager, "agree")
                 before = self._quant(self.transit)
-                with self.assertRaises(ValidationError):
+                with self.assertRaises(AccessError if cause == "document_overstated" else ValidationError):
                     self._step(case, self.manager, "start", plan_id=plan.id, evidence=True)
                 with self.assertRaisesRegex(ValidationError, "nghĩa vụ"):
                     self._step(case, self.manager, "close")
@@ -113,6 +113,81 @@ class TestReceivingResolution(ReceivingStockFixture, TransactionCase):
                 self.assertFalse(plan.sudo().execution_scrap_id)
                 self.assertEqual(case.line_ids.remaining_qty, 2)
                 self.assertEqual(self._quant(self.transit), before)
+
+    def _overstated_dispatch(self, quantities):
+        lot = self.lots[0]
+        dispatch, receipt, _ = self._prepared(13, 11, 11, 0, self.tracked, lot, "match")
+        receipt.action_gs25_finalize_receipt()
+        receipt.action_gs25_store_accepted()
+        case = self._forward(receipt, "sl")
+        self._step(case, self.warehouse_user, "accept_dw")
+        plans = [self._propose(case, "reconcile", qty, "document_overstated") for qty in quantities]
+        self._step(case, self.warehouse_user, "respond", evidence=True)
+        self._step(case, self.manager, "agree")
+        return dispatch, case, plans, lot
+
+    def _enable_dw_stock_role(self):
+        self.warehouse_user.group_ids = [
+            Command.link(self.env.ref("gs25_replenishment.group_gs25_replenishment_central").id),
+        ]
+
+    def test_w10_rc01b_partial_corrections_exact_lot_and_traceability(self):
+        dispatch, case, plans, lot = self._overstated_dispatch([1, 1])
+        stock = lambda: tuple(self._quant(loc, self.tracked, lot) for loc in
+                              (self.dw.lot_stock_id, self.transit, self.nvt.lot_stock_id))
+        expiration = lot.expiration_date
+        self.assertEqual(stock(), ((0, 0), (2, 0), (11, 0)))
+        self.assertFalse(plans[0].with_user(self.warehouse_user).can_start_stock)
+        with self.assertRaises(AccessError):
+            self._step(case, self.warehouse_user, "start", plan_id=plans[0].id, evidence=True)
+        self._enable_dw_stock_role()
+        self.assertTrue(plans[0].with_user(self.warehouse_user).can_start_stock)
+        self.assertFalse(plans[0].with_user(self.manager).can_start_stock)
+        with self.assertRaises(ValidationError):
+            self._step(case, self.warehouse_user, "start", plan_id=plans[0].id)
+        outdated = self._quoted(case, self.warehouse_user, "start", plan_id=plans[0].id, evidence=True)
+        for index, plan in enumerate(plans, 1):
+            self._step(case, self.warehouse_user, "start", plan_id=plan.id, evidence=True)
+            correction = plan.execution_picking_id
+            self.assertEqual((plan.state, plan.executed_qty, correction.state), ("executed", 1, "done"))
+            self.assertEqual(correction.return_id, dispatch)
+            self.assertEqual(correction.move_ids.origin_returned_move_id, dispatch.move_ids)
+            self.assertEqual(correction.move_line_ids.lot_id, lot)
+            self.assertEqual(correction.move_ids.product_uom, self.tracked.uom_id)
+            self.assertEqual(lot.expiration_date, expiration)
+            self.assertEqual(stock(), ((index, 0), (2 - index, 0), (11, 0)))
+            self.assertEqual(case.line_ids.remaining_qty, 2 - index)
+            if index == 1:
+                with self.assertRaises(ValidationError):
+                    outdated.action_confirm()
+                with self.assertRaises(ValidationError):
+                    self._step(case, self.warehouse_user, "start", plan_id=plan.id, evidence=True)
+                with self.assertRaises(ValidationError):
+                    self._step(case, self.manager, "close")
+        forecast = self.nvt._gs25_qualified_forecast(self.tracked)[self.tracked.id]
+        self.assertEqual((forecast["eligible"], forecast["incoming"], forecast["forecast"]), (11, 0, 11))
+        self.assertEqual(len(dispatch.move_ids.returned_move_ids), 2)
+        self._step(case, self.manager, "close")
+        self.assertEqual(case.state, "closed")
+
+    def test_w10_rc01b_transit_reservation_blocks_correction_atomically(self):
+        dispatch, case, plans, lot = self._overstated_dispatch([2])
+        self._enable_dw_stock_role()
+        plan = plans[0]
+        move = self.env["stock.move"].create({
+            "company_id": self.company.id, "product_id": self.tracked.id, "product_uom": self.tracked.uom_id.id,
+            "product_uom_qty": 1, "location_id": self.transit.id, "location_dest_id": self.dw.lot_stock_id.id,
+            "picking_type_id": self.dw.int_type_id.id,
+        })
+        move._action_confirm()
+        move._action_assign()
+        self.assertEqual(self._quant(self.transit, self.tracked, lot), (2, 1))
+        version = case.resolution_version
+        with self.assertRaisesRegex(ValidationError, "Tồn khả dụng"):
+            self._step(case, self.warehouse_user, "start", plan_id=plan.id, evidence=True)
+        self.assertEqual((case.resolution_version, plan.state, plan.executed_qty), (version, "agreed", 0))
+        self.assertFalse(plan.execution_picking_id | dispatch.move_ids.returned_move_ids.picking_id)
+        self.assertEqual(self._quant(self.transit, self.tracked, lot), (2, 1))
 
     def test_w10_rc01_verified_count_error_keeps_versions_and_closes_after_intake(self):
         _, receipt, _ = self._prepared(13, 11, 11, 0)

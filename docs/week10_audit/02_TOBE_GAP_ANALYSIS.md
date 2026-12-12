@@ -22,7 +22,7 @@ AUDIT-02 đánh giá Receiving theo 27 bước đến hoàn tất nhập và cá
 | Quy trình | Bằng chứng tuần 10 | Khoảng trống còn theo dõi |
 | --- | --- | --- |
 | Đặt bổ sung | W10-RP01 và CORE01 đã kiểm thử cách ly POS lịch sử, nguồn tồn và nhu cầu. | Kiểm trước xuất, checklist và bàn giao DW thuộc RP-03. |
-| Nhập kho | RC01 đã kiểm thử cách ly đếm lại, nhập phần đạt, xử lý từng phần và tách giao bù. | Hai nhánh FIX-02 còn BLOCKED; kiểm đếm, video và ba nhóm lượng QC theo RC-02/03. |
+| Nhập kho | RC01 đã kiểm thử cách ly đếm lại, nhập phần đạt, xử lý từng phần và tách giao bù. RC01B bổ sung hiệu chỉnh xuất ghi thừa từ trung chuyển về DW. | Ghi giảm thất thoát trung chuyển còn BLOCKED. Kiểm đếm, video và ba nhóm lượng QC theo RC-02/03. |
 | Hạn sử dụng | Source DC vẫn ở 19.0.10.0.0; CORE01 đọc lượng được duyệt loại bỏ. | DC-01–05, cách ly dùng chung, ma trận SEC và Dashboard đã duyệt thiết kế, chưa hoàn tất triển khai. |
 
 Giữ thống kê 67 mục là số liệu AUDIT-02 tại tuần 7. Đối chiếu từng mã với bản TO-BE gốc còn **PENDING_SOURCE**.

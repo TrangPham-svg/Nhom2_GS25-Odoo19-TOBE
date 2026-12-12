@@ -164,7 +164,10 @@ class ReceivingExceptionPlan(models.Model):
                 "in_transit": ("Đối chiếu phiếu xuất DW, phiếu nhập NVT và phần thiếu đang ở trung chuyển. "
                                "Chưa có quy trình ghi nhận hoàn tất đối soát tồn trung chuyển khi chưa xác minh."),
                 "unshipped": "Đối chiếu số lượng đặt và số lượng DW thực xuất.",
-                "document_overstated": "Giữ nghĩa vụ mở cho đến khi có quy trình điều chỉnh chứng từ xuất ghi thừa.",
+                "document_overstated": (
+                    "Sau khi NVT ghi sổ phần thực nhận, nhân viên DW có quyền xuất kho thực hiện hiệu chỉnh "
+                    "từ trung chuyển về vị trí xuất gốc, kèm biên bản xác minh hàng còn tại DW."
+                ),
                 "transport_loss": "Giữ nghĩa vụ mở cho đến khi có quy trình phê duyệt và ghi nhận mất hàng.",
                 "count_error": "Quản lý có thể mở lần đếm lại có lưu lịch sử trước khi phiếu nhập được ghi sổ.",
             }
@@ -212,10 +215,18 @@ class ReceivingExceptionPlan(models.Model):
             plan.can_verified_recount = active and manager and plan._gs25_verified_recount_allowed()
 
     @api.depends("state", "method", "origin", "verification", "execution_state", "line_id.posted_isolation_qty",
-                 "line_id.exception_id.state")
+                 "case_id.state", "case_id.picking_id.gs25_inventory_completed", "case_id.picking_id.state")
     @api.depends_context("uid")
     def _compute_rc4_stock_actions(self):
         for plan in self:
+            if plan._gs25_is_transit_return():
+                plan.can_start_stock = (
+                    plan.state == "agreed" and plan.origin == "dw" and plan.case_id.state == "handling"
+                    and plan.case_id.picking_id.gs25_inventory_completed and plan.case_id.picking_id.state == "done"
+                    and plan._gs25_can_execute_transit_return()
+                )
+                plan.can_finish_stock = False
+                continue
             eligible = (plan.method in (*PHYSICAL, *SUPPLY) and plan.origin == "dw"
                         and plan.line_id.exception_id.state == "handling"
                         and self.env.user.has_group(ROLE + plan._gs25_execution_role()))
@@ -241,9 +252,20 @@ class ReceivingExceptionPlan(models.Model):
     )
 
     def _gs25_execution_role(self, finish=False):
-        if self.method in SUPPLY:
+        if self.method in SUPPLY or self._gs25_is_transit_return():
             return "warehouse"
         return "manager" if finish or self.method in ("scrap", "release") else "user"
+
+    def _gs25_is_transit_return(self):
+        return self.method == "reconcile" and self.verification == "document_overstated"
+
+    def _gs25_can_execute_transit_return(self):
+        user = self.env.user
+        return (
+            user.has_group(ROLE + "warehouse")
+            and user.has_group("gs25_replenishment.group_gs25_replenishment_central")
+            and user.has_group("stock.group_stock_user")
+        )
 
     def _gs25_can_prepare_as_store_user(self):
         user = self.env.user
@@ -459,17 +481,106 @@ class ReceivingExceptionPlan(models.Model):
         store.product_uom_qty = receipt._gs25_move_quantity(store, quantity)
         return dispatch, incoming
 
+    def _gs25_return_overstated_dispatch(self, case, attachments):
+        if not self._gs25_can_execute_transit_return():
+            raise AccessError("Chỉ nhân viên DW có quyền thao tác chứng từ kho được hiệu chỉnh xuất ghi thừa.")
+        if not attachments:
+            raise ValidationError("Cần biên bản xác minh hàng vẫn còn tại DW.")
+        line = self.line_id
+        receipt = case.picking_id
+        count = line.count_line_id
+        source = line.source_move_line_id
+        dw = case.central_warehouse_id
+        transit = receipt.location_id
+        product = line.product_id
+        lot = line.lot_id
+        unit = product.uom_id
+        if (receipt.state != "done" or not receipt.gs25_inventory_completed
+                or line.kind != "shortage" or not source or transit.usage != "transit"):
+            raise ValidationError("Cần hoàn tất ghi sổ phần thực nhận và xác định dòng xuất gốc tại trung chuyển.")
+        source.check_access("read")
+        origin = source.move_id
+        _lock_stock_records(origin)
+        source.invalidate_recordset()
+        dispatch = source.picking_id
+        destination = source.location_id
+        return_type = dispatch.picking_type_id.return_picking_type_id
+        if (dispatch not in case.dispatch_ids or dispatch.company_id != case.company_id
+                or dispatch.picking_type_id != dw.out_type_id or dispatch.state != "done"
+                or origin.state != "done" or source.state != "done" or dispatch.gs25_proposal_id != case.proposal_id
+                or source.location_dest_id != transit or destination != dw.lot_stock_id
+                or source.product_id != product or source.lot_id != lot or not product.is_storable
+                or (product.tracking != "none" and not lot)
+                or source.owner_id or source.package_id or source.result_package_id
+                or not return_type.active or return_type.code != "incoming" or return_type.warehouse_id != dw
+                or return_type.default_location_dest_id != destination):
+            raise ValidationError("Dòng xuất gốc, lô hoặc tuyến hiệu chỉnh trung chuyển về DW chưa đủ căn cứ.")
+        downstream = origin.move_dest_ids.filtered(lambda move: move.state != "cancel")
+        if (downstream != count.receipt_move_id
+                or origin.move_line_ids.filtered(lambda row: row.lot_id == lot) != source):
+            raise ValidationError("Dòng xuất cùng lô có nhiều phân bổ. Cần đối chiếu nguồn trước khi hiệu chỉnh.")
+        corrections = origin.returned_move_ids.filtered(lambda move: move.state != "cancel")
+        if any(move.state != "done" for move in corrections):
+            raise ValidationError("Đã có chứng từ hiệu chỉnh dòng xuất đang xử lý.")
+        returned = sum(corrections.move_line_ids.filtered(
+            lambda row: row.location_id == transit and row.lot_id == lot
+        ).mapped("quantity_product_uom"))
+        quantity = self.uom_id._compute_quantity(self.quantity, unit, round=False)
+        missing = count.uom_id._compute_quantity(count.shipped_qty - count.counted_qty, unit, round=False)
+        if (unit.compare(quantity, 0) <= 0 or unit.compare(returned + quantity, missing) > 0
+                or (product.tracking == "serial" and unit.compare(quantity, 1) != 0)):
+            raise ValidationError("Lượng hiệu chỉnh vượt phần xuất ghi thừa còn lại hoặc sai đơn vị của số sê-ri.")
+
+        dw._gs25_lock_stock_rows(lot)
+        quants = self.env["stock.quant"].search([
+            ("company_id", "=", case.company_id.id), ("location_id", "=", transit.id),
+            ("product_id", "=", product.id), ("lot_id", "=", lot.id or False),
+            ("owner_id", "=", False), ("package_id", "=", False),
+        ])
+        dw._gs25_lock_stock_rows(quants, exclusive=True)
+        if unit.compare(sum(quant.quantity - quant.reserved_quantity for quant in quants), quantity) < 0:
+            raise ValidationError("Tồn khả dụng của lô tại trung chuyển không đủ để hiệu chỉnh.")
+        self._gs25_rc4_no_push(receipt, dw, destination)
+        picking = self.env["stock.picking"].create({
+            "company_id": case.company_id.id, "picking_type_id": return_type.id,
+            "location_id": transit.id, "location_dest_id": destination.id,
+            "return_id": dispatch.id, "origin": case.display_name,
+            "move_ids": [Command.create({
+                "product_id": product.id, "product_uom": unit.id, "product_uom_qty": quantity,
+                "location_id": transit.id, "location_dest_id": destination.id,
+                "origin_returned_move_id": origin.id,
+            })],
+        })
+        picking.action_confirm()
+        move = picking.move_ids
+        move._do_unreserve()
+        allocation = [(transit.id, lot.id or False, quantity)]
+        dw._gs25_reserve_qualified_move(move, allocation)
+        dw._gs25_check_qualified_move_plan(move, allocation)
+        move.picked = True
+        picking.with_context(skip_backorder=True, skip_sms=True).button_validate()
+        if picking.state != "done" or move.state != "done":
+            raise ValidationError("Odoo chưa hoàn tất chứng từ hiệu chỉnh xuất ghi thừa.")
+        dw._gs25_check_qualified_move_plan(move, allocation)
+        return picking
+
     def _gs25_rc4_start(self, version, note, attachments=None):
         case = self._gs25_lock_execution(version, ("agreed",))
         if not note:
             raise ValidationError("Cần ghi căn cứ bắt đầu thực hiện.")
         if self.execution_picking_id or self.execution_scrap_id or self.replacement_receipt_id:
             raise ValidationError("Phương án đã gắn chứng từ.")
+        now = fields.Datetime.now()
+        opening = {"execution_started_at": case.execution_started_at or now}
+        if self._gs25_is_transit_return():
+            picking = self._gs25_return_overstated_dispatch(case, attachments)
+            self._gs25_rc4_write({"execution_picking_id": picking.id, "started_at": now, "state": "executing"})
+            case._gs25_rc4_event("start", note, plan=self, attachments=attachments, changes=opening)
+            self._gs25_rc4_record_progress(self.quantity, note)
+            return
         if self.method in ("reconcile", "hold", "recheck"):
             raise ValidationError("Nghĩa vụ còn chờ căn cứ đối soát hoặc chính sách thực thi đã được phê duyệt.")
         policy = self._gs25_stock_policy(case)
-        now = fields.Datetime.now()
-        opening = {"execution_started_at": case.execution_started_at or now}
         if self.method in SUPPLY:
             picking, incoming = self._gs25_rc4_supply(case, policy, attachments)
             self._gs25_rc4_write({"execution_picking_id": picking.id, "replacement_receipt_id": incoming.id,

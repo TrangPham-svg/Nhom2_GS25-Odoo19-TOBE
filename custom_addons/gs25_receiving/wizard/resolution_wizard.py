@@ -53,12 +53,14 @@ class ReceivingResolutionWizard(models.TransientModel):
         "gs25.receiving.exception.plan", compute="_compute_response_context", string="Phương án đã lưu",
     )
 
-    @api.depends("operation", "plan_id.method")
+    @api.depends("operation", "plan_id.method", "plan_id.verification")
     def _compute_confirmation_requirements(self):
         for wizard in self:
-            scrap = wizard.operation == "start" and wizard.plan_id.method == "scrap"
-            wizard.note_required = wizard.operation not in SHORT_CONFIRMATIONS or scrap
-            wizard.evidence_required = (scrap or wizard.operation in ("reinspect", "recount_verified")
+            verified_execution = wizard.operation == "start" and (
+                wizard.plan_id.method == "scrap" or wizard.plan_id._gs25_is_transit_return()
+            )
+            wizard.note_required = wizard.operation not in SHORT_CONFIRMATIONS or verified_execution
+            wizard.evidence_required = (verified_execution or wizard.operation in ("reinspect", "recount_verified")
                                         or (wizard.operation == "start" and wizard.plan_id.method == "makeup"))
 
     @api.depends("plan_id.line_id", "line_id")

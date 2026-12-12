@@ -69,7 +69,8 @@ CORE01 đã kiểm và giữ nguồn lúc đặt. W10-RP02 còn kiểm trước 
 
 - DW ghi nguyên nhân theo chứng từ và đính biên bản để xác minh sai sót đếm, chứng từ ghi thừa hoặc thất thoát. Nguyên nhân chưa rõ vẫn giữ hồ sơ mở. Xác minh nguyên nhân chưa phải thao tác ghi sổ.
 - Nếu xác minh sai sót kiểm đếm khi chưa ghi sổ, quản lý được mở phiên bản mới khi toàn bộ dòng sai lệch hiện hành có phương án đếm lại đã thống nhất. Phiên bản cũ và biên bản được giữ. Nếu vẫn còn chênh lệch, cùng hồ sơ quay lại bổ sung và xác minh. Nếu đã khớp, chỉ đóng sau khi QC và nhập/lưu kho hoàn tất.
-- **BLOCKED:** W10-RC01B khảo sát riêng hiệu chỉnh chứng từ DW ghi xuất thừa và ghi giảm tồn trung chuyển do thất thoát đã xác minh. Còn thiếu căn cứ về loại chứng từ, vị trí liên quan và thẩm quyền. Giữ nguyên chứng từ gốc và lượng trung chuyển trong khi chờ, không mặc định cấp thêm quyền hoặc chọn vị trí tổn thất.
+- **W10-RC01B – Xuất ghi thừa:** Sau khi NVT ghi sổ phần thực nhận và quản lý NVT thống nhất phương án, nhân viên DW có quyền kho hiện hành đính kèm biên bản xác minh hàng vẫn ở DW. Chứng từ chuẩn Odoo hiệu chỉnh từ trung chuyển về vị trí xuất gốc và liên kết DW/OUT. Hồ sơ ghi nhận tiến độ dựa trên chứng từ hoàn tất.
+- **BLOCKED – Thất thoát vận chuyển:** Thiếu vị trí tổn thất và thẩm quyền ghi giảm áp dụng cho tồn trung chuyển. Giữ nguyên tồn trung chuyển và nghĩa vụ. Trường hợp chưa xác định nguyên nhân tiếp tục mở hồ sơ, phần hàng đạt vẫn được xử lý theo RC01.
 
 **PENDING:** Nguyên nhân và cách xử lý thực tế của SL-00001 chờ xác minh nghiệp vụ.
 

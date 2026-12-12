@@ -41,3 +41,11 @@
 - HEAD đầu đợt là CORE01 `7e3f34ee22fa6909ade6ef299779eea19bebc202`. Lưu riêng RC01 tại `4f89da2c4075304e29203af70165500bf90d7a41` trên `feature/week10-improvements`.
 - Đối chiếu 12 tài liệu và source. Ghi 23 thiết kế đã duyệt, ma trận quyền mục tiêu, liên kết FIX/DATA/IMP/NEW, kế hoạch và ca nghiệm thu. Giữ FIX-02 và FIX-05 PARTIAL; FUTURE-01 DEFERRED; nguồn TO-BE và AUDIT-01 còn PENDING_SOURCE.
 - Commit tổng hợp chỉ gồm tài liệu trong `docs/week10_audit/`. Dùng lại bằng chứng kiểm thử hiện có. DEV, DEMO và các tài khoản nằm ngoài phạm vi; W10-RC01B chờ đợt riêng.
+
+## 12/12/2026 · W10-RC01B
+
+- Receiving lên `19.0.18.0.0`, tái sử dụng phương án đối soát, phiên bản hồ sơ và wizard thực hiện. Replenishment và Date Check giữ nguyên source.
+- Nhánh xuất ghi thừa tạo picking chuẩn từ trung chuyển về vị trí xuất gốc của DW. Picking và move liên kết chứng từ xuất bằng `return_id` và `origin_returned_move_id`. Tiến độ và lịch sử chỉ cập nhật khi Odoo đã ghi sổ đúng nguồn, lô và lượng.
+- Giữ quyền nhóm hiện hành. Nhân viên DW có cả vai trò phản hồi Receiving và vai trò Kho tổng hiện có của Replenishment thực hiện chứng từ với quyền Inventory kế thừa. Quản lý NVT thống nhất phương án và đóng hồ sơ khi đủ điều kiện. Không thêm ACL, trạng thái hay menu.
+- Giới hạn hiệu chỉnh ở tuyến có vị trí trả thuộc DW xác định, nguồn lô phân bổ rõ và tồn trung chuyển khả dụng. Các phân bổ nguồn không rõ, hàng có chủ sở hữu/kiện, hoặc chứng từ hiệu chỉnh còn mở phải được đối chiếu riêng. Chứng từ gốc hoàn tất và HSD giữ nguyên.
+- Thất thoát đã xác minh tiếp tục **BLOCKED**; Scrap chỉ được khảo sát trên fixture, chính sách tiêu hủy hàng cách ly hiện tại không cấp thẩm quyền ghi giảm thất thoát trung chuyển. Chưa rõ nguyên nhân vẫn giữ nghĩa vụ mở.

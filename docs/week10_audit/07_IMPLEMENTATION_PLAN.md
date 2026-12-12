@@ -14,7 +14,7 @@
 | Thứ tự | Gói | Đầu ra và điều kiện bắt đầu |
 | ---: | --- | --- |
 | 1 | W10-CONSOLIDATE | Checkpoint RC01, đồng bộ thiết kế, mã và bằng chứng trong hồ sơ. |
-| 2 | W10-RC01B | Khảo sát hai nhánh FIX-02: chứng từ xuất thừa và thất thoát. Ưu tiên Inventory chuẩn. Chỉ đề xuất cách xử lý, chứng từ, vị trí, chứng cứ, quyền và kiểm thử. Chuyển sang triển khai khi chủ dự án duyệt đủ căn cứ. |
+| 2 | W10-RC01B | Tích hợp chứng từ Inventory chuẩn cho xuất ghi thừa theo nguồn gốc đã xác minh. Giữ nhánh thất thoát mở cho đến khi có vị trí tổn thất và thẩm quyền ghi giảm được duyệt. |
 | 3 | W10-RP02 | Hoàn thiện tiếp nhận yêu cầu, kiểm và bàn giao DW trên DW/OUT. Dùng điều kiện nguồn CORE01. Tách nghiệp vụ bàn giao khỏi trách nhiệm/bồi thường vận chuyển. |
 | 4 | W10-RC02 | Hoàn thiện kiểm đếm, video, chứng cứ, QC theo nhóm lượng và hỗ trợ bàn phím. Tận dụng phiên bản, cách ly và hồ sơ RC01. |
 | 5 | W10-DC | Chia theo phụ thuộc: DC-02/03 chốt dữ liệu và quyết định; DC-04 tích hợp cách ly/thực thi; DC-01 lịch và thông báo; DC-05 dựng nguồn báo cáo và liên thông. Các phần lịch/cảnh báo độc lập có thể chuẩn bị sớm cùng hợp đồng dữ liệu. |

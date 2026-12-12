@@ -7,7 +7,24 @@
 | W10-INIT | Kiểm tra khởi tạo | Đã kiểm tra Git, manifest và bộ tài liệu. Đây là kiểm tra hành chính, không phải bộ test Odoo. | [Nhật ký](10_IMPLEMENTATION_LOG.md) |
 | W10-INIT | Backend, quyền, đồng thời, Chrome, upgrade | NOT_RUN | Phạm vi W10-INIT chỉ cho phép khởi tạo nhánh và tài liệu. |
 | W10-CONSOLIDATE | Rà source, tài liệu, checkpoint và bằng chứng | Đã rà tài liệu | Dùng lại kết quả cách ly RP01/CORE01/RC01, không chạy thêm ca Odoo. |
-| W10-RC01B trở đi | Các ca trong kế hoạch | NOT_RUN | Hai ca ghi sổ RC01B vẫn BLOCKED nghiệp vụ. Việc khảo sát và các gói khác chờ đợt riêng. |
+| W10-RC01B | Chứng từ hiệu chỉnh xuất ghi thừa và khảo sát thất thoát | PARTIAL | Hiệu chỉnh và hồi quy đã kiểm trên bản cách ly. Ghi giảm thất thoát vẫn BLOCKED. |
+
+## W10-RC01B
+
+Môi trường Odoo 19 và PostgreSQL cách ly `gs25_w10_rp01_week7`. Fixture 13 xuất trên chứng từ, 11 thực nhận, 2 cần đối soát. Không dùng SL-00001 thật.
+
+| Kiểm thử | Kết quả | Bằng chứng |
+|---|---|---|
+| Reverse Transfer chuẩn, sau đó tích hợp vào hồ sơ | PASS | Tồn DW / trung chuyển / NVT từ 0 / 2 / 11 thành 2 / 0 / 11, giữ lô, HSD, UoM và nguồn DW/OUT. Hai lần hiệu chỉnh từng phần 1 + 1 giảm nghĩa vụ từ 2 đến 0. |
+| Tồn đã giữ chỗ, quyền, minh chứng, wizard cũ và đóng sớm | PASS | ORM chặn trước khi ghi sổ, giữ phiên bản và tiến độ trên lần bị từ chối. Đóng hồ sơ thành công sau cả hai chứng từ hoàn tất. |
+| Đồng thời cùng phương án | PASS | Hai giao dịch PostgreSQL độc lập cùng đọc phiên bản 5. PID 786 ghi sổ một chứng từ, PID 787 làm mới sau khi nhận lỗi phiên bản. NVT vẫn 11, DW nhận đúng 2. |
+| Chưa rõ nguyên nhân | PASS | NVT ghi sổ 11 đạt, 2 còn trung chuyển; hồ sơ vẫn mở. |
+| Scrap từ trung chuyển, kiểm chứng cơ chế chuẩn | PASS kỹ thuật | Trên fixture, 2 vào vị trí điều chỉnh tồn thử và không quay về DW. Yêu cầu 3 khi có 2 mở cảnh báo thiếu tồn. Thử nghiệm đã rollback. |
+| Ghi giảm thất thoát trên quy trình GS25 | BLOCKED | Thiếu vị trí tổn thất chính thức và quyền thực hiện phù hợp. Receiving Manager đơn thuần bị ACL Scrap chặn. Quyền Inventory hiện hành cũng không xác lập thẩm quyền ghi giảm thất thoát. |
+| Hồi quy và nạp registry | PASS | 175 ca Odoo trên ba module, 0 lỗi. Gồm đếm lại, phần đạt, giao bù tách chuyến, tồn đủ điều kiện/POS/bổ sung kệ và hàng KĐ/trả kho. Nâng cấp Receiving `19.0.17.0.0` → `19.0.18.0.0` trên database cách ly. |
+| Chrome | PASS | Nhân viên và quản lý NVT xem phương án. DW mở wizard, nhập căn cứ, tải biên bản và xác nhận trên trình duyệt; phương án hiển thị Đã thực hiện. |
+
+Log Odoo cách ly tại `/tmp/gs25-w10-rc01b-focused.log`, `/tmp/gs25-w10-rc01b-orm.log`, `/tmp/gs25-w10-rc01b-race.log` và `/tmp/gs25-w10-rc01b-browser.log`. Ảnh Chrome nằm trong `%TEMP%/gs25-w10-rc01b-chrome-81zu4bri`, bên ngoài repository.
 
 ## W10-RP01
 
