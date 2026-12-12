@@ -228,29 +228,38 @@ class ReceivingShelfRule(models.Model):
             ("location_id", "=", location.id), ("owner_id", "=", False),
         ], order=self.env["stock.quant"]._get_removal_strategy_order("fefo"))
 
-    def _gs25_shelf_commitments(self, shelf_stock, storage_stock, exclude=None):
-        self.ensure_one()
-        shelf = self.shelf_id
+    def _gs25_shelf_pending(self, eligible_locations, exclude=None):
+        layout = self.layout_id
+        layout.ensure_one()
+        shelf = layout.shelf_id
         Move = self.env["stock.move"]
         domain = [
-            ("company_id", "=", self.company_id.id), ("product_id", "=", self.product_id.id),
+            ("company_id", "=", layout.company_id.id), ("product_id", "in", self.product_id.ids),
             ("state", "in", PENDING_MOVES),
         ]
         if exclude:
             domain.append(("picking_id", "!=", exclude.id))
         incoming = Move.search(domain + [
             ("location_dest_id", "=", shelf.id), ("location_id", "!=", shelf.id),
-            ("location_id", "in", list(storage_stock["eligible_locations"])),
+            ("location_id", "in", list(eligible_locations)),
         ])
         outgoing = Move.search(domain + [("location_id", "=", shelf.id), ("location_dest_id", "!=", shelf.id)])
         # A sale from the stock root can reserve a specific shelf. Direct shelf
         # moves already account for their reservations through the same budget.
         indirect = self.env["stock.move.line"].search([
-            ("company_id", "=", self.company_id.id), ("product_id", "=", self.product_id.id),
+            ("company_id", "=", layout.company_id.id), ("product_id", "in", self.product_id.ids),
             ("location_id", "=", shelf.id), ("location_dest_id", "!=", shelf.id),
             ("move_id.state", "in", PENDING_MOVES), ("move_id.location_id", "!=", shelf.id),
             ("owner_id", "=", False),
         ])
+        return incoming, outgoing, indirect
+
+    def _gs25_shelf_commitments(self, shelf_stock, storage_stock, exclude=None, pending=None):
+        self.ensure_one()
+        shelf = self.shelf_id
+        incoming, outgoing, indirect = (
+            self._gs25_shelf_pending(storage_stock["eligible_locations"], exclude) if pending is None else pending
+        )
         warehouse = self.warehouse_id
 
         def reservation_budget(snapshot):
@@ -295,15 +304,18 @@ class ReceivingShelfRule(models.Model):
 
     def _gs25_shelf_snapshot(self, exclude=None, lock_lots=False):
         self.ensure_one()
-        base = self.product_id.uom_id
-        unit = self.uom_id
-        threshold = unit._compute_quantity(self.minimum_qty, base, round=False)
-        target = unit._compute_quantity(self.target_qty, base, round=False)
         product = self.product_id
         warehouse = self.warehouse_id
         shelf_stock = warehouse._gs25_qualified_stock(product, locations=self.shelf_id, lock=lock_lots)[product.id]
         storage_stock = warehouse._gs25_qualified_stock(product, locations=self.storage_id, supply=True, lock=lock_lots)
         inbound, outbound = self._gs25_shelf_commitments(shelf_stock, storage_stock[product.id], exclude)
+        return self._gs25_shelf_values(shelf_stock, storage_stock, inbound, outbound)
+
+    def _gs25_shelf_values(self, shelf_stock, storage_stock, inbound, outbound):
+        base = self.product_id.uom_id
+        unit = self.uom_id
+        threshold = unit._compute_quantity(self.minimum_qty, base, round=False)
+        target = unit._compute_quantity(self.target_qty, base, round=False)
         effective = base.round(shelf_stock["eligible"] + inbound - outbound)
         need = base.round(target - effective) if base.compare(effective, threshold) < 0 else 0.0
         eligible, reasons = self._gs25_eligible_shelf_stock(stock=storage_stock)
@@ -325,14 +337,37 @@ class ReceivingShelfRule(models.Model):
             "remaining": max(0.0, base.round(target - effective - transfer)) if need or inbound else 0.0,
         }
 
+    def _gs25_read_shelf_snapshots(self):
+        snapshots = {}
+        readable = self.filtered(lambda rule: rule.layout_id.active and rule.active
+                                 and rule.company_id in self.env.companies and rule.product_id)
+        for layout, rules in readable.grouped("layout_id").items():
+            # Same scoped inventory read as the original per-rule computation.
+            technical = rules.sudo().with_context({}, allowed_company_ids=[layout.company_id.id])
+            warehouse = technical.warehouse_id
+            products = technical.product_id
+            shelf_stock = warehouse._gs25_qualified_stock(products, locations=technical.shelf_id)
+            storage_stock = warehouse._gs25_qualified_stock(products, locations=technical.storage_id, supply=True)
+            pending = technical._gs25_shelf_pending(storage_stock[products[0].id]["eligible_locations"])
+            by_product = [records.grouped("product_id") for records in pending]
+            for rule in technical:
+                product = rule.product_id
+                pending_product = tuple(groups.get(product, records.browse([]))
+                                        for groups, records in zip(by_product, pending))
+                inbound, outbound = rule._gs25_shelf_commitments(
+                    shelf_stock[product.id], storage_stock[product.id], pending=pending_product,
+                )
+                snapshots[rule.id] = rule._gs25_shelf_values(shelf_stock[product.id], storage_stock, inbound, outbound)
+        return snapshots
+
     @api.depends("layout_id.active", "layout_id.storage_id", "layout_id.shelf_id", "layout_id.write_date",
                  "product_id", "uom_id", "minimum_qty", "target_qty", "active")
     @api.depends_context("uid")
     def _compute_shelf_need(self):
+        snapshots = self._gs25_read_shelf_snapshots()
         for rule in self:
-            can_read = rule.layout_id.active and rule.active and rule.company_id in self.env.companies and rule.product_id
-            preview = rule.sudo().with_context({}, allowed_company_ids=[rule.company_id.id])._gs25_shelf_snapshot() \
-                if can_read else {}
+            preview = snapshots.get(rule.id, {})
+            can_read = bool(preview)
             unit, base = rule.uom_id, rule.product_id.uom_id
 
             def display(key):

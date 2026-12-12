@@ -1,0 +1,10 @@
+<odoo>
+    <record id="action_dashboard" model="ir.actions.client">
+        <field name="name">Tổng quan quản lý hạn sử dụng</field>
+        <field name="path">gs25-date-check-overview</field>
+        <field name="tag">gs25_dashboard.overview</field>
+        <field name="params" eval="{'model': 'gs25.date.check.dashboard'}"/>
+    </record>
+    <menuitem id="menu_dashboard" parent="menu_gs25_date_check_reporting" action="action_dashboard"
+              name="Tổng quan" sequence="1" groups="group_gs25_date_check_manager,base.group_system"/>
+</odoo>

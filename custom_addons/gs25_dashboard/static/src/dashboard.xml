@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="gs25_dashboard.Dashboard">
+        <main class="o_gs25_dashboard overflow-auto h-100 p-3 p-lg-4">
+            <h1 class="h3 mb-2" t-esc="props.action.name"/>
+            <t t-if="state.data">
+                <p class="text-muted mb-3">Công ty đang chọn · <t t-esc="state.data.company"/></p>
+                <nav class="nav nav-tabs flex-wrap mb-3" aria-label="Các mục báo cáo">
+                    <button t-foreach="Object.entries(state.data.tabs)" t-as="tab" t-key="tab[0]"
+                            type="button" class="nav-link"
+                            t-att-class="{active: tab[0] === state.tab}"
+                            t-att-aria-current="tab[0] === state.tab ? 'page' : undefined"
+                            t-att-disabled="state.loading" t-on-click="() => this.load(tab[0])">
+                        <t t-esc="tab[1].label"/>
+                    </button>
+                </nav>
+                <form t-if="state.data.tabs[state.tab].period" class="d-flex flex-wrap align-items-end gap-3 mb-3" t-on-submit="apply">
+                    <div>
+                        <label class="form-label mb-1" for="gs25_dashboard_date_from">Từ ngày</label>
+                        <DateTimeInput id="'gs25_dashboard_date_from'" class="'form-control'" type="'date'"
+                                       format="'dd/MM/yyyy'" value="this.dateValue(state.dateFrom)"
+                                       onApply="(value) => this.setDate('dateFrom', value)"/>
+                    </div>
+                    <div>
+                        <label class="form-label mb-1" for="gs25_dashboard_date_to">Đến ngày</label>
+                        <DateTimeInput id="'gs25_dashboard_date_to'" class="'form-control'" type="'date'"
+                                       format="'dd/MM/yyyy'" value="this.dateValue(state.dateTo)"
+                                       onApply="(value) => this.setDate('dateTo', value)"/>
+                    </div>
+                    <button class="btn btn-primary" t-att-disabled="state.loading">Áp dụng</button>
+                </form>
+            </t>
+            <div t-if="state.loading" class="alert alert-info" role="status">Đang tải dữ liệu…</div>
+            <div t-elif="state.error" class="alert alert-danger" role="alert">
+                <p class="mb-2" t-esc="state.error"/>
+                <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.load()">Thử lại</button>
+            </div>
+            <t t-elif="state.data">
+                <p class="text-muted" t-esc="state.data.scope"/>
+                <p t-if="state.data.tabs[state.tab].period" class="text-muted">Kỳ đã áp dụng · <t t-esc="state.data.period_label"/></p>
+                <div class="o_gs25_kpis mb-3">
+                    <div t-foreach="state.data.cards" t-as="card" t-key="card_index"
+                         class="card p-3 o_gs25_kpi" t-att-data-tone="card.tone">
+                        <button t-if="card.action" type="button" class="btn btn-link text-start p-0"
+                                t-on-click="() => this.open(card.action)" t-esc="card.label"/>
+                        <span t-else="" t-esc="card.label"/>
+                        <div><strong class="fs-4" t-esc="card.display"/> <span class="text-muted" t-esc="card.unit"/></div>
+                        <small t-if="card.detail" class="text-muted" t-esc="card.detail"/>
+                    </div>
+                </div>
+                <p t-if="state.data.empty" class="alert alert-light" role="status">Chưa có dữ liệu trong phạm vi này.</p>
+                <section t-foreach="state.data.charts || []" t-as="chart" t-key="chart_index" class="card p-3 mb-3">
+                    <h2 class="h5" t-esc="chart.title"/>
+                    <p t-if="!chart.rows.length" class="text-muted mb-0">Chưa có dữ liệu.</p>
+                    <div t-foreach="chart.rows" t-as="row" t-key="row_index" class="o_gs25_chart_row mb-2">
+                        <button t-if="row.action" type="button" class="btn btn-link text-start p-0"
+                                t-on-click="() => this.open(row.action)" t-esc="row.label"/>
+                        <span t-else="" t-esc="row.label"/>
+                        <div class="o_gs25_chart_track" aria-hidden="true"><div t-att-data-tone="row.tone" t-att-style="'width: ' + this.barWidth(chart, row)"/></div>
+                        <span><t t-esc="row.display"/> <t t-esc="row.unit"/></span>
+                    </div>
+                </section>
+                <section t-foreach="state.data.tables || []" t-as="table" t-key="table_index" class="card p-3 mb-3">
+                    <h2 class="h5" t-esc="table.title"/>
+                    <div class="table-responsive">
+                        <table class="table table-sm mb-0">
+                            <thead><tr><th t-foreach="table.columns" t-as="col" t-key="col_index" scope="col" t-esc="col"/></tr></thead>
+                            <tbody>
+                                <tr t-foreach="table.rows" t-as="row" t-key="row_index">
+                                    <th scope="row">
+                                        <button t-if="row.action" type="button" class="btn btn-link text-start p-0"
+                                                t-on-click="() => this.open(row.action)" t-esc="row.label"/>
+                                        <t t-else="" t-esc="row.label"/>
+                                    </th>
+                                    <td t-foreach="row.cells" t-as="cell" t-key="cell_index" t-esc="cell"/>
+                                </tr>
+                                <tr t-if="!table.rows.length"><td t-att-colspan="table.columns.length">Chưa có dữ liệu.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+                <div t-if="state.data.links?.length" class="d-flex flex-wrap gap-2">
+                    <button t-foreach="state.data.links" t-as="link" t-key="link_index" type="button"
+                            class="btn btn-outline-secondary" t-on-click="() => this.open(link)" t-esc="link.name"/>
+                </div>
+            </t>
+        </main>
+    </t>
+</templates>

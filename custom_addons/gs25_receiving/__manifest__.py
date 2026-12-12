@@ -9,8 +9,8 @@
     """,
     'author': 'Nhom 2',
     'category': 'Inventory',
-    'version': '19.0.23.0.0',
-    'depends': ['stock', 'product_expiry', 'mail', 'gs25_replenishment'],
+    'version': '19.0.24.0.0',
+    'depends': ['stock', 'product_expiry', 'mail', 'gs25_replenishment', 'gs25_dashboard'],
     'data': [
         'security/security.xml',
         'security/exception_security.xml',
@@ -28,6 +28,7 @@
         'wizard/shelf_preview_views.xml',
         'views/shelf_views.xml',
         'views/receiving_report_views.xml',
+        'views/dashboard_views.xml',
         'data/receiving_cron_data.xml',
     ],
     'assets': {

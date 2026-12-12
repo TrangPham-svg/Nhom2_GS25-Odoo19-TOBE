@@ -149,3 +149,26 @@ W10-UX để trong working tree trên `feature/week10-improvements` để nghi�
 - Rà toàn bộ 16 file W10-UX trước closeout theo checkpoint W10-SEC. Giữ ba bản manifest, XML ID, luồng nghiệp vụ, quyền và nguồn báo cáo. Thêm `models/shelf_stock.py` vào phạm vi vì dòng FEFO của wizard dùng định dạng số `%g`. Dùng formatter Odoo theo locale tài khoản và độ chính xác `Product Unit`, cùng độ chính xác với trường Số lượng đề xuất chuyển. Dữ liệu phân bổ và phép tính FEFO giữ nguyên.
 - Trong view phiếu Date Check, đổi nhãn Barcode và Tổng tồn snapshot thành Mã vạch và Tổng tồn lúc chụp. Ngày giờ tiếp tục dùng widget ngày giờ chuẩn theo locale và múi giờ tài khoản.
 - Nâng cấp cách ly hai Add-on có thay đổi closeout và chạy lại các ca liên quan. Registry nạp thành công, 16/16 ca ORM đạt. Các phiên bản giữ nguyên vì gói W10-UX đang chờ nghiệm thu. [Bảng kiểm thử closeout](11_TESTING_RESULTS.md#w10-ux-closeout)
+
+## 12/12/2026 · W10-REPORT
+
+- Checkpoint W10-UX `80a7c36785b7361eaa00011822192bfc95625794`. UX-STD giữ PARTIAL và chuyển xác minh khôi phục focus sang nghiệm thu DEV. Hai tài liệu ERD sẵn có nằm ngoài scope.
+- Replenishment `19.0.17.0.0`, Receiving `19.0.24.0.0` và Date Check `19.0.14.0.0`. Cả ba dùng thành phần kỹ thuật `gs25_dashboard` `19.0.1.0.0` để chia sẻ giao diện OWL và các helper ORM. Thành phần này không có menu, bảng dữ liệu hoặc ACL mới. Receiving giữ dependency nghiệp vụ hiện hữu trên Replenishment. Date Check tiếp tục cài được độc lập với hai Add-on nghiệp vụ còn lại.
+- Dashboard đọc theo công ty đang chọn và quyền hiệu lực trên từng nguồn. Kỳ ngày là hai đầu mút nhập liệu theo múi giờ tài khoản, đầu cuối quy đổi UTC để lọc Datetime. Các chỉ số tồn, tình trạng lịch và ngoại lệ là snapshot. Số lượng hiển thị theo sản phẩm và UoM. Ngày kỳ hiển thị DD/MM/YYYY.
+- Quyền mở dữ liệu dashboard gồm quản lý Add-on tương ứng và quản trị có quyền nguồn. Vai trò DW bị chặn ở RPC, kể cả khi kiêm nhóm quản lý. Các liên kết List/Pivot/Graph tiếp tục đi qua ACL và record rules của dữ liệu nguồn. Date Check chỉ có liên kết nguồn cách ly Receiving khi tài khoản có quyền đọc báo cáo đó.
+- Khi đo snapshot kệ trên 200 định mức, nguồn đọc theo từng dòng tạo nhiều truy vấn lặp. Phần đọc báo cáo nay chuẩn bị tồn và các dịch chuyển chờ theo từng cấu hình kệ, rồi chạy lại cùng phép tính cho từng sản phẩm. Nghiệp vụ xác nhận vẫn dùng snapshot dưới khóa. Bổ sung ca đối chiếu hai cách đọc với hai sản phẩm và một phiếu đang chuyển.
+
+| Dashboard | Mục và nguồn | Truy xuất chi tiết |
+| --- | --- | --- |
+| Replenishment | **Tổng quan** đếm DX theo trạng thái và dòng POS `done` đã ghi xuất hoặc xác nhận lịch sử. **Nhu cầu** dùng bộ ứng viên CORE01 hiện tại, gồm tồn vật lý, tồn đủ điều kiện, dự báo, đề xuất, nguồn DW và thiếu nguồn. **Cung ứng** dùng tiến độ DW, mốc bàn giao, NVT/IN hoàn tất, số lượng DX đề xuất/duyệt/đặt và move Done theo sản phẩm, UoM. | Báo cáo POS, báo cáo dòng DX, định mức nguồn, danh sách chứng từ kho liên kết DX. Hai lối tắt vào Nhu cầu và Cung ứng mở mục tương ứng. Bảng xem trước có giới hạn ghi tại tiêu đề. |
+| Receiving | **Tiếp nhận hàng** đếm phiếu và ngoại lệ từ báo cáo receipt, kèm chi tiết kiểm đếm hiện hành. **Chất lượng hàng nhập** đếm dòng QC hiện hành theo nhóm kết quả, tỷ lệ dùng SQL View tháng trọn theo kho, sản phẩm và UoM. **Xử lý ngoại lệ** đếm hồ sơ phân biệt và quá hạn, cùng dòng tồn cách ly. **Bổ sung lên kệ** dùng các trường live của định mức và lịch sử picking Done. | Tám báo cáo sẵn có. KPI hồ sơ đếm hồ sơ phân biệt, danh sách ngoại lệ chi tiết vẫn hiển thị từng dòng nghĩa vụ. QC có thể thuộc nhiều nhóm kết quả. |
+| Date Check | **Hạn sử dụng** đếm lô còn tồn bán từ quant người dùng được đọc và phân loại HSD chuẩn hiện có. **Xử lý hàng hóa** dùng thời điểm xử lý cho Done, ngày kiểm tra cho Approved, phương án cuối cùng. **Lịch kiểm tra** dùng lịch định kỳ đang hiệu lực và lô đang theo dõi còn tồn. **Hàng cách ly** dùng phạm vi vị trí cách ly Receiving, tách số lô hết hạn. | Ba báo cáo đã có, Calendar lịch định kỳ, danh sách lô và nguồn hồ sơ cách ly khi có quyền. |
+
+| Phạm vi | File |
+| --- | --- |
+| `custom_addons/gs25_dashboard/` | `__init__.py`, `__manifest__.py`, `dashboard.py`, `static/src/dashboard.js`, `static/src/dashboard.xml`, `static/src/dashboard.scss` |
+| Mỗi Add-on nghiệp vụ | `__manifest__.py`, `models/__init__.py`, `models/dashboard.py`, `views/dashboard_views.xml` |
+| Receiving · đọc kệ và hồi quy | `models/shelf_replenishment.py`, `tests/test_receiving_shelf.py` |
+| `docs/week10_audit/` | `05_BUSINESS_DECISIONS.md`, `10_IMPLEMENTATION_LOG.md`, `11_TESTING_RESULTS.md` |
+
+Khi có phê duyệt triển khai, thêm `gs25_dashboard` vào addons path. Cài dependency và cập nhật ba Add-on bằng một tiến trình CLI trong cửa sổ bảo trì. Lệnh tương ứng đã dùng trên bản cách ly là `-i gs25_dashboard -u gs25_replenishment,gs25_receiving,gs25_date_check --no-http --max-cron-threads=0 --stop-after-init`.

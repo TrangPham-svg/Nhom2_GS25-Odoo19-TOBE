@@ -1,0 +1,141 @@
+from datetime import timedelta
+
+from odoo import fields, models
+from odoo.exceptions import AccessError
+from odoo.tools import formatLang
+
+
+PREFIX = "gs25_receiving."
+REPORT = "gs25.receiving.report."
+SHELF = "gs25.receiving.shelf.rule"
+
+
+class ReceivingDashboard(models.AbstractModel):
+    _name = "gs25.receiving.dashboard"
+    _inherit = "gs25.dashboard"
+    _description = "Dashboard GS25 nhập kho và kiểm đếm"
+    _dashboard_tabs = (
+        ("receipts", "Tiếp nhận hàng", True), ("quality", "Chất lượng hàng nhập", True),
+        ("exceptions", "Xử lý ngoại lệ", False), ("shelf", "Bổ sung lên kệ", True),
+    )
+
+    def _check_dashboard_actor(self):
+        user = self.env.user
+        if user._gs25_inventory_role() == "dw" or not (
+            user.has_group(PREFIX + "group_receiving_manager") or user.has_group("base.group_system")
+        ):
+            raise AccessError("Dashboard nhập kho dành cho quản lý cửa hàng.")
+
+    def _report_link(self, key, label, domain):
+        models = {"shelf_need": SHELF, "shelf_history": "stock.picking", "quality_rate": REPORT + "quality.rate"}
+        return self._window(models.get(key, REPORT + key), label, domain, xml_id=PREFIX + "action_report_" + key)
+
+    def _dashboard_section(self, tab, start, stop):
+        if tab == "quality":
+            return self._quality(start, stop)
+        if tab == "exceptions":
+            return self._exceptions()
+        if tab == "shelf":
+            return self._shelf(start, stop)
+        domain = self._company_domain() + self._period_domain("scheduled_date", start, stop)
+        chart = self._status_chart(REPORT + "receipt", domain, "receiving_state", "Tiến độ tiếp nhận", "phiếu",
+                                   xml_id=PREFIX + "action_report_receipt")
+        total = sum(row["value"] for row in chart["rows"])
+        sl = self.env[REPORT + "receipt"].search_count(domain + [("sl_count", ">", 0)])
+        kd = self.env[REPORT + "receipt"].search_count(domain + [("kd_count", ">", 0)])
+        cards = [
+            self._indicator("Phiếu tiếp nhận", total, "phiếu", action=self._report_link("receipt", "Tiến độ tiếp nhận hàng", domain)),
+            self._indicator("Phiếu có sai lệch", sl, "phiếu", tone="warning", action=self._report_link(
+                "receipt", "Phiếu tiếp nhận có sai lệch", domain + [("sl_count", ">", 0)],
+            )),
+            self._indicator("Phiếu có hàng không đạt hoặc chờ xác minh", kd, "phiếu", tone="danger",
+                            action=self._report_link("receipt", "Phiếu có ngoại lệ chất lượng", domain + [("kd_count", ">", 0)])),
+        ]
+        counts = self._company_domain() + self._period_domain("counted_at", start, stop) + [("is_current", "=", True)]
+        return {"scope": "Phiếu tiếp nhận theo ngày dự kiến. Chi tiết sai lệch theo ngày xác nhận kiểm đếm.",
+                "cards": cards, "charts": [chart], "empty": not total,
+                "links": [self._report_link("count", "Phân tích sai lệch số lượng", counts)]}
+
+    def _quality(self, start, stop):
+        domain = self._company_domain() + self._period_domain("checked_at", start, stop) + [("is_current", "=", True)]
+        source = self.env[REPORT + "quality"]
+        cards = []
+        for label, extra, tone in (
+            ("Dòng QC hiện hành", [], ""),
+            ("Dòng có hàng đạt", [("accepted_qty", ">", 0)], "success"),
+            ("Dòng có hàng không đạt", [("rejected_qty", ">", 0)], "danger"),
+            ("Dòng có hàng chờ xác minh", [("pending_qty", ">", 0)], "warning"),
+        ):
+            scope = domain + extra
+            cards.append(self._indicator(label, source.search_count(scope), "dòng", tone=tone,
+                                         action=self._report_link("quality", label, scope)))
+        # This report's SQL buckets use the Vietnam timezone and whole months.
+        viet = self.with_context(tz="Asia/Ho_Chi_Minh")
+        first_month = fields.Datetime.context_timestamp(viet, start).date().replace(day=1)
+        last_month = fields.Datetime.context_timestamp(viet, stop - timedelta(seconds=1)).date().replace(day=1)
+        months = self._company_domain() + [("month", ">=", first_month), ("month", "<=", last_month)]
+        rate_report = self.env[REPORT + "quality.rate"].search_fetch(
+            months, ["product_id", "uom_id", "warehouse_id", "month", "inspected_qty", "accepted_qty", "acceptance_rate"],
+            limit=50,
+        )
+        summary = [{"label": row.product_id.display_name, "cells": [
+            row.warehouse_id.display_name, row.month.strftime("%m/%Y"), row.uom_id.display_name,
+            self._number(row.inspected_qty, row.uom_id), self._number(row.accepted_qty, row.uom_id),
+            formatLang(self.env, row.acceptance_rate, digits=2) + "%",
+        ], "action": self._report_link("quality_rate", "Tỷ lệ đạt chất lượng", months + [("id", "=", row.id)])}
+            for row in rate_report]
+        return {"scope": "Theo ngày xác nhận QC, chỉ lấy phiên bản hiện hành. Một dòng có thể chứa nhiều nhóm kết quả.",
+                "cards": cards, "empty": not cards[0]["value"],
+                "charts": [{"title": "Dòng QC có từng nhóm kết quả", "rows": cards[1:]}],
+                "tables": [{"title": "Tỷ lệ đạt theo tháng trọn, kho, sản phẩm và đơn vị · Tối đa 50 nhóm",
+                            "columns": ["Sản phẩm", "Kho", "Tháng", "ĐVT", "Đã kiểm tra", "Đạt", "Tỷ lệ"],
+                            "rows": summary}],
+                "links": [self._report_link("quality_rate", "Phân tích tỷ lệ đạt theo tháng trọn", months)]}
+
+    def _exceptions(self):
+        domain = self._company_domain()
+        report = self.env[REPORT + "exception"]
+        labels = dict(report.fields_get(["state"], ["selection"])["state"]["selection"])
+        counts = report._read_group(domain, ["state"], ["case_id:count_distinct"])
+        overdue = domain + [("overdue", "=", True)]
+        total_overdue = report._read_group(overdue, [], ["case_id:count_distinct"])[0][0]
+        quarantine = self.env[REPORT + "quarantine"].search_count(domain)
+        rows = [self._indicator(labels.get(state, state), count, "hồ sơ", action=self._report_link(
+            "exception", "Hồ sơ theo trạng thái", domain + [("state", "=", state)],
+        )) for state, count in counts]
+        total = sum(row["value"] for row in rows)
+        cards = [
+            self._indicator("Hồ sơ có dòng nghĩa vụ", total, "hồ sơ", action=self._report_link(
+                "exception", "Tiến độ và thời hạn xử lý", domain,
+            )),
+            self._indicator("Hồ sơ quá hạn", total_overdue, "hồ sơ", tone="danger",
+                            action=self._report_link("exception", "Hồ sơ quá hạn", overdue)),
+            self._indicator("Dòng tồn cách ly", quarantine, "dòng", tone="warning",
+                            action=self._report_link("quarantine", "Theo dõi hàng cách ly", domain),
+                            detail="Theo sản phẩm, lô và vị trí; không cộng các đơn vị tồn khác nhau."),
+        ]
+        return {"scope": "Tiến độ, thời hạn cấu hình và tồn cách ly hiện tại. Mỗi hồ sơ chỉ được tính một lần.",
+                "cards": cards, "charts": [{"title": "Hồ sơ theo trạng thái", "rows": rows}], "empty": not total and not quarantine}
+
+    def _shelf(self, start, stop):
+        domain = self._company_domain() + [("active", "=", True), ("layout_id.active", "=", True)]
+        rules = self.env[SHELF].search(domain)
+        # Prefetch and reuse the same live fields as the existing shelf report.
+        rules.read(["need_qty", "transfer_qty", "remaining_qty", "inbound_qty"])
+        cards = []
+        for field, label, tone in (
+            ("need_qty", "Cần bổ sung lên kệ", "info"), ("transfer_qty", "Có thể điều chuyển", "success"),
+            ("remaining_qty", "Thiếu hàng lưu trữ", "warning"), ("inbound_qty", "Đang bổ sung lên kệ", "secondary"),
+        ):
+            matching = rules.filtered(lambda rule: rule[field] > 0)
+            cards.append(self._indicator(label, len(matching), "định mức", tone=tone,
+                                         action=self._report_link("shelf_need", label, domain + [("id", "in", matching.ids)])))
+        history = self._company_domain() + [("gs25_shelf_rule_id", "!=", False), ("state", "=", "done")]
+        history += self._period_domain("date_done", start, stop)
+        count = self.env["stock.picking"].search_count(history)
+        cards.append(self._indicator("Phiếu bổ sung kệ hoàn tất trong kỳ", count, "phiếu",
+                                     action=self._report_link("shelf_history", "Lịch sử bổ sung lên kệ", history)))
+        return {"scope": "Nhu cầu và tồn kệ tại thời điểm tải. Phiếu hoàn tất theo kỳ đã chọn.",
+                "cards": cards, "empty": not rules and not count,
+                "charts": [{"title": "Định mức theo điều kiện hiện tại", "rows": cards[:-1]}],
+                "links": [self._report_link("shelf_need", "Nhu cầu bổ sung lên kệ", domain)]}

@@ -1,0 +1,35 @@
+.o_gs25_dashboard {
+    $tones: (success: #198754, warning: #997404, danger: #bb2d3b, info: #0b7285, secondary: #6c757d);
+
+    .o_gs25_kpis {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+        gap: 1rem;
+    }
+
+    .o_gs25_kpi {
+        border-inline-start: 0.25rem solid #714b67;
+    }
+
+    .o_gs25_chart_row {
+        display: grid;
+        grid-template-columns: minmax(9rem, 1fr) minmax(3rem, 3fr) minmax(5rem, auto);
+        align-items: center;
+        gap: .75rem;
+    }
+
+    .o_gs25_chart_track {
+        background: #e9ecef;
+        border-radius: .25rem;
+        > div {
+            height: .8rem;
+            background: #714b67;
+            border-radius: .25rem;
+        }
+    }
+
+    @each $tone, $color in $tones {
+        .o_gs25_kpi[data-tone="#{$tone}"] { border-inline-start-color: $color; }
+        .o_gs25_chart_track > [data-tone="#{$tone}"] { background: $color; }
+    }
+}

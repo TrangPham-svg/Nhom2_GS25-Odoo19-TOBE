@@ -1,0 +1,10 @@
+<odoo>
+    <record id="action_dashboard" model="ir.actions.client">
+        <field name="name">Tổng quan nhập kho và kiểm đếm</field>
+        <field name="path">gs25-receiving-overview</field>
+        <field name="tag">gs25_dashboard.overview</field>
+        <field name="params" eval="{'model': 'gs25.receiving.dashboard'}"/>
+    </record>
+    <menuitem id="menu_dashboard" parent="menu_receiving_reports" action="action_dashboard"
+              name="Tổng quan" sequence="1" groups="group_receiving_manager,base.group_system"/>
+</odoo>

@@ -1,0 +1,46 @@
+<odoo>
+    <record id="action_dashboard" model="ir.actions.client">
+        <field name="name">Tổng quan đặt bổ sung</field>
+        <field name="path">gs25-replenishment-overview</field>
+        <field name="tag">gs25_dashboard.overview</field>
+        <field name="params" eval="{'model': 'gs25.replenishment.dashboard'}"/>
+    </record>
+    <menuitem id="menu_dashboard" parent="menu_gs25_replenishment_reporting" action="action_dashboard"
+              name="Tổng quan" sequence="1" groups="group_gs25_replenishment_manager,base.group_system"/>
+
+    <record id="action_dashboard_need" model="ir.actions.client">
+        <field name="name">Nhu cầu đặt bổ sung</field>
+        <field name="path">gs25-replenishment-need</field>
+        <field name="tag">gs25_dashboard.overview</field>
+        <field name="params" eval="{'model': 'gs25.replenishment.dashboard', 'tab': 'need'}"/>
+    </record>
+    <menuitem id="menu_dashboard_need" parent="menu_gs25_replenishment_reporting" action="action_dashboard_need"
+              sequence="25" groups="group_gs25_replenishment_manager,base.group_system"/>
+
+    <record id="action_dashboard_supply" model="ir.actions.client">
+        <field name="name">Theo dõi tiến độ cung ứng</field>
+        <field name="path">gs25-replenishment-supply</field>
+        <field name="tag">gs25_dashboard.overview</field>
+        <field name="params" eval="{'model': 'gs25.replenishment.dashboard', 'tab': 'supply'}"/>
+    </record>
+    <menuitem id="menu_dashboard_supply" parent="menu_gs25_replenishment_reporting" action="action_dashboard_supply"
+              sequence="40" groups="group_gs25_replenishment_manager,base.group_system"/>
+
+    <record id="view_dashboard_supply_list" model="ir.ui.view">
+        <field name="name">stock.picking.gs25.dashboard.supply</field>
+        <field name="model">stock.picking</field>
+        <field name="arch" type="xml">
+            <list create="false" edit="false" delete="false">
+                <field name="name"/>
+                <field name="gs25_proposal_id"/>
+                <field name="picking_type_id"/>
+                <field name="location_id"/>
+                <field name="location_dest_id"/>
+                <field name="gs25_dispatch_handed_at"/>
+                <field name="gs25_dispatch_progress"/>
+                <field name="date_done"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+</odoo>

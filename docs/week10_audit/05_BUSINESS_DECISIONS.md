@@ -173,6 +173,8 @@ W10-UX đạt **TESTED ISOLATED** trong phạm vi màn hình đã kiểm. Closeo
 
 **APPROVED DESIGN · PENDING dashboard, có ba báo cáo nguồn.** Bốn tab Hạn sử dụng, Xử lý hàng hóa, Lịch kiểm tra và Hàng cách ly. Giữ tên Tình trạng hạn sử dụng, Kết quả xử lý hàng hóa và Theo dõi kiểm tra lại. Dùng Calendar chuẩn nếu phù hợp. Theo dõi ngày còn lại, vị trí, trạng thái HSD, tiến độ, lịch định kỳ/kiểm tra lại và hàng cách ly. Dùng chung dữ liệu cách ly với Receiving và nhận diện nguồn.
 
+**W10-REPORT · IMPLEMENTED SOURCE.** UX-RPT-01–04 đã có ba dashboard và các lối vào báo cáo chi tiết. Nguồn, vai trò và giới hạn của từng KPI được ghi trong nhật ký W10-REPORT. Nghiệm thu DEV vẫn chờ phê duyệt triển khai. [Nhật ký](10_IMPLEMENTATION_LOG.md#12122026--w10-report)
+
 ## SEC-01 · Replenishment
 
 **W10-SEC · Source.** POS và dòng dữ liệu dành cho quản lý NVT. Người lập đề xuất vẫn dùng số bán tổng hợp theo công ty và kho NVT. Kho tổng chỉ đọc DX đã đặt và dòng liên quan.

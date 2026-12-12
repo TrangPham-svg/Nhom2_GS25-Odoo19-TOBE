@@ -14,6 +14,7 @@
 | W10-SEC | Quyền, tích hợp và kiểm kê | TESTED ISOLATED trong phạm vi bên dưới | 191 ORM PASS, 0 FAIL, 0 lỗi. Chrome PASS với sáu tài khoản fixture. |
 | W10-UX | Hồi quy, quyền, nâng cấp và giao diện | TESTED ISOLATED trong phạm vi bên dưới | 191 ORM PASS. Chạy lại 4 ca xem trước bổ sung kệ sau chỉnh bố cục cuối. |
 | W10-UX-CLOSEOUT | Locale, bàn phím, kích thước cửa sổ và luồng từ lịch sử Receiving | TESTED ISOLATED trong phạm vi bên dưới | 16 ORM PASS sau hai chỉnh sửa hiển thị. |
+| W10-REPORT | Dashboard, KPI, quyền và hiệu năng | TESTED ISOLATED trong phạm vi bên dưới | 31 ORM đạt lượt phối hợp và 34 ORM Receiving đạt lượt cuối. |
 
 ## W10-UX
 
@@ -53,6 +54,28 @@ Chrome chạy trên `gs25_w10_rp01_week7`, dùng tài khoản fixture `vi_VN` v�
 Hai lỗi công cụ đã được tái kiểm gồm chuỗi assertion tiếng Việt bị lỗi mã hóa PowerShell và phím Enter qua CDP thiếu sự kiện nhập ký tự. Timeout khi mở action ở cửa sổ hẹp được kiểm riêng vì Odoo có thể gom smart button vào mục Thêm.
 
 Ảnh Chrome ngoài repository tại `%TEMP%\gs25-w10-ux-closeout-shelf-glx2fndg` (POS, DX và wizard kệ), `%TEMP%\gs25-w10-ux-closeout-dc-d7t5m84q` (hai wizard và kết quả Scrap), `%TEMP%\gs25-w10-ux-closeout-intake-06t8svfl` (từ danh sách lịch sử đến nhập và lưu kho), `%TEMP%\gs25-w10-ux-closeout-rc-widths-t3ambv0a` (sáu ảnh kiểm đếm và lịch sử Receiving).
+
+## W10-REPORT
+
+Các ca chạy trên database `gs25_w10_rp01_week7` cách ly, múi giờ Việt Nam, với tài khoản fixture riêng. Lượt 31 ca phối hợp và lượt 34 ca Receiving sau gom truy vấn có ca trùng, không cộng hai lượt thành một tổng.
+
+| Ca | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| RPT-01 · Cài thành phần chung và nâng cấp phối hợp | PASS | Registry nạp `gs25_dashboard 19.0.1.0.0`, Replenishment `19.0.17.0.0`, Receiving `19.0.24.0.0`, Date Check `19.0.14.0.0`. Log `/tmp/gs25-w10-report-upgrade.log` và `/tmp/gs25-w10-report-regression.log`. |
+| RPT-02 · KPI Replenishment | PASS | Đếm dòng POS xác nhận lịch sử cùng điều kiện của báo cáo POS, đối chiếu drill theo ngày. Fixture có nhu cầu/thiếu nguồn, DW bàn giao và NVT hoàn tất. Số chứng từ ghi một lần theo mốc của từng chặng. |
+| RPT-03 · KPI Receiving | PASS | Phiếu receipt fixture 5763 thuộc đúng drill-down. Đối chiếu tổng receipt, QC hiện hành, báo cáo tháng trọn, hồ sơ theo trạng thái và các nhóm định mức kệ. QC dùng tỷ lệ SQL View đã có và giữ chốt không cộng lẫn UoM. |
+| RPT-04 · KPI Date Check | PASS | Lô hết hạn còn tồn bán có trong drill, lô hết tồn và lô tại DW bị loại. Phiếu đã thực hiện phương án Monitor, lịch quá hạn và lô cách ly có trong đúng nguồn. Quản lý riêng Date Check không có liên kết tới báo cáo Receiving. |
+| RPT-05 · Phạm vi công ty và vai trò | PASS | ORM từ chối nhân viên, DW kiêm nhóm quản lý và công ty không được phép. Quản lý và Admin dùng quyền gán trên fixture. Dashboard đọc nguồn bằng quyền actor, giữ ACL và record rules. |
+| RPT-06 · Kỳ rỗng, kỳ đảo ngược và drill-down | PASS | Kiểm kỳ rỗng, dữ liệu nguồn, UTC đầu ngày theo múi giờ tài khoản, số dòng trong domain của các thẻ KPI đếm và xác minh trường hợp có dữ liệu. |
+| RPT-07 · Hồi quy ORM | PASS | 31/31 ca phối hợp. Sau chỉnh đường đọc kệ, 34/34 ca Receiving, gồm ca mới so sánh snapshot theo lô và từng định mức với hàng theo lô và cam kết đang chuyển. Bao gồm hồi quy FEFO, giữ chỗ, cách ly, quyền và bộ lọc RC9. |
+| RPT-08 · Hiệu năng | PASS trên fixture | 11 mục ở lượt ORM cuối mất khoảng 11–277 ms, đo trong tiến trình shell với cache dùng chung. Với 200 định mức tổng hợp bổ sung, dashboard kệ từ khoảng 8,46 s / 3.288 truy vấn xuống 0,53 s / 291 truy vấn. Fixture kiểm hiệu năng được rollback. Mỗi lần đổi mục hoặc áp dụng kỳ dùng một RPC tổng hợp. |
+| RPT-09 · Kiểm trên DEV và quy mô dài hạn | NOT TESTED | Chưa nghiệm thu trên DEV, chưa đo tải POS lịch sử hoặc lịch sử nhiều công ty và nhiều năm. Đưa các bộ lọc kỳ dài, nhiều vị trí kệ và kiểm công ty thật vào W10-TEST. |
+| RPT-10 · Chrome vi_VN và assets | PASS | Mở ba dashboard và 11 mục, kiểm 1280, 1024 và 768 px, định dạng bộ chọn ngày DD/MM/YYYY, màu biểu đồ và drill-down. Kiểm kỳ rỗng, kỳ lỗi, quản lý, admin, nhân viên và DW kiêm quyền. Không ghi nhận lỗi JavaScript ở lượt cuối. |
+| RPT-11 · Phần bằng chứng còn thiếu | PARTIAL | Chưa chạy chuyển đổi giữa hai công ty được cấp quyền trong cùng một phiên Chrome và chưa đo truy vấn khi dữ liệu lịch sử lớn. Chuyển W10-TEST. |
+
+Các lỗi bản nháp đã được sửa và chạy lại. SQL View tỷ lệ QC thay phần cộng thô mà nguồn gốc chặn. SCSS tránh phép `min()` trộn đơn vị làm compiler Odoo lỗi. Bộ chọn ngày dùng component chuẩn Odoo để hiển thị DD/MM/YYYY. Lần Chrome ngắt CDP trước đó được kiểm lại ở phiên khác.
+
+Ảnh cuối nằm ngoài repository tại `%TEMP%\gs25-w10-report-final-chrome-_js3e0gt`. Thư mục có màn tổng quan, các mục con, ảnh mở báo cáo chi tiết và trạng thái rỗng/lỗi. Không có ca W10-REPORT còn FAIL hoặc BLOCKED. Trạng thái các FIX giữ nguyên.
 
 ## W10-SEC
 

@@ -19,8 +19,8 @@
     """,
     'author': 'Nhom 2',
     'category': 'Inventory',
-    'version': '19.0.13.0.0',
-    'depends': ['stock', 'product_expiry', 'mail'],
+    'version': '19.0.14.0.0',
+    'depends': ['stock', 'product_expiry', 'mail', 'gs25_dashboard'],
     'data': [
     'security/security.xml',
     'security/ir.model.access.csv',
@@ -31,6 +31,7 @@
     'views/date_check_report_views.xml',
     'views/expiry_warning_views.xml',
     'views/weekly_inspection_views.xml',
+    'views/dashboard_views.xml',
     'wizard/cancel_date_check_wizard_views.xml',
     'wizard/process_date_check_wizard_views.xml',
     ],

@@ -18,8 +18,8 @@
     """,
     'author': 'Nhom 2',
     'category': 'Inventory',
-    'version': '19.0.16.0.0',
-    'depends': ['stock', 'product_expiry', 'mail'],
+    'version': '19.0.17.0.0',
+    'depends': ['stock', 'product_expiry', 'mail', 'gs25_dashboard'],
     'data': [
     'security/security.xml',
     'security/access_scope.xml',
@@ -31,6 +31,7 @@
     'views/stock_orderpoint_views.xml',
     'views/replenishment_proposal_views.xml',
     'views/stock_picking_views.xml',
+    'views/dashboard_views.xml',
     'wizard/reject_proposal_wizard_views.xml',
     'wizard/proposal_lifecycle_wizard_views.xml',
     ],

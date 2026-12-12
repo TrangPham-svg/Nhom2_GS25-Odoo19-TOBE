@@ -157,6 +157,22 @@ class TestReceivingShelfPreview(ShelfFixture, TransactionCase):
         config_view = self.env.ref("gs25_receiving.view_shelf_rule_config")
         self.assertNotIn("gs25_shelf_need_list", config_view.arch)
 
+    def test_dashboard_shelf_batch_matches_individual_snapshots(self):
+        layout = self._shelf_layout()
+        plain = self._shelf_rule(layout)
+        tracked = self._shelf_rule(layout, product=self.tracked)
+        self._put(layout.shelf_id, 5)
+        self._put(layout.storage_id, 20)
+        self._put(layout.storage_id, 8, self.tracked, self.lots[0])
+        self._shelf_picking(plain)
+
+        rules = (plain | tracked).with_user(self.manager)
+        batched = rules._gs25_read_shelf_snapshots()
+        technical = rules.sudo().with_context({}, allowed_company_ids=[self.company.id])
+        self.assertEqual(batched, {rule.id: rule._gs25_shelf_snapshot() for rule in technical})
+        self.assertGreater(batched[plain.id]["inbound"], 0)
+        self.assertEqual(batched[tracked.id]["inbound"], 0)
+
 
 @tagged("post_install", "-at_install")
 class TestReceivingShelf(ShelfFixture, TransactionCase):
