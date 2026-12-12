@@ -65,3 +65,10 @@
 - Tái sử dụng wizard tiếp nhận, `ir.attachment`, filestore và phục vụ tệp chuẩn Odoo. Sau khi gửi SL/KĐ, bằng chứng phù hợp thuộc hồ sơ để áp quyền DW sau khi chuyển. Phiếu và dòng nguồn giữ liên kết đến cùng attachment. Lịch sử xác nhận lưu ID tệp.
 - QC giữ tổng ngoại lệ cũ để tương thích, bổ sung lượng chờ xác minh tường minh và phân bổ nguyên nhân theo nhóm. Di trú thay khóa duy nhất theo dòng nguồn/phiên bản để cho phép tách nhóm KĐ và chờ xác minh. Báo cáo dùng số phân loại mới khi có, áp quy tắc cũ cho lịch sử.
 - Fixture 11/10 phân loại 7 đạt, 2 không đạt, 1 chờ xác minh. Có SL thiếu 1 và KĐ riêng theo nhóm. Nhập 7 vào tồn bán, 2 vào cách ly, giữ 1 vật lý chờ xác minh. Phần SL và phần chờ chưa đủ căn cứ vẫn nằm tại trung chuyển trên Odoo. FIX-02 và nhánh thất thoát giữ trạng thái RC01B.
+
+## 12/12/2026 · W10-DC
+
+- Checkpoint RC02 `770abcdaeee019dc2d19326dd344c59ad6579fb4`. Date Check `19.0.11.0.0`, Receiving `19.0.21.0.0`, Replenishment `19.0.14.0.0`. W10-DC giữ trong working tree.
+- DC-A bổ sung lịch kiểm tra, lượt kiểm bình thường và snapshot từng vị trí. Đối soát dùng chứng từ chuẩn đã hoàn tất và giữ lịch sử phiên bản.
+- DC-B tách quyết định của quản lý khỏi đề xuất và thực đếm. Nhân viên ghi nhận cách ly và tiến độ thực tế. Quản lý xác nhận chứng từ chuẩn trong phạm vi lô, công ty và vị trí.
+- DC-C giữ các action báo cáo Date Check, bổ sung truy xuất nguồn RC/DC trong báo cáo cách ly, dùng lượng giữ đúng vị trí trong CORE01 và giữ cơ chế tương thích với phiếu cũ.

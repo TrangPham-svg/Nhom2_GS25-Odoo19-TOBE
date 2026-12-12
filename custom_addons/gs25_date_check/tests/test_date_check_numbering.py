@@ -55,10 +55,12 @@ class TestDateCheckNumbering(TransactionCase):
         ))
 
     def _new_draft(self, **values):
-        return self.records.with_user(self.staff).create({
+        record = self.records.with_user(self.staff).create({
             "lot_id": self.lot.id, "checked_quantity": 1,
             "quality_result": "good", "proposed_action": "monitor", **values,
         })
+        record._gs25_workflow_write({"inspection_required": False})
+        return record
 
     def _assign_legacy_code(self, record):
         # Mô phỏng bản ghi được cấp mã lúc tạo trước phiên bản này.
@@ -149,6 +151,9 @@ class TestDateCheckNumbering(TransactionCase):
         self.assertFalse(record.sudo().scrap_ids)
         self.assertTrue(record.can_delete_draft)
         self.assertFalse(record.name)
+        record.action_gs25_take_snapshot()
+        for line in record.current_inspection_line_ids:
+            line.write({"counted_qty": max(line.system_qty, 0), "counted": True})
         record.action_submit()
         self.assertEqual(record.state, "waiting")
         with self.assertRaises(AccessError):

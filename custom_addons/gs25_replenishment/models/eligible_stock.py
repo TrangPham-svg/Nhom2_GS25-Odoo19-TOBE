@@ -58,12 +58,17 @@ class StockWarehouse(models.Model):
         draft = {(rec.location_id.id, rec.product_id.id, rec.lot_id.id or False) for rec in scraps}
         quantities = defaultdict(float)
         if self.gs25_store_scope and lots and "gs25.date.check.record" in self.env:
-            cases = self.env["gs25.date.check.record"].sudo().search([
-                ("company_id", "=", self.company_id.id), ("lot_id", "in", lots.ids),
-                ("state", "in", ("draft", "waiting", "approved")),
-            ])
+            Case = self.env["gs25.date.check.record"].sudo()
+            supports_positions = hasattr(Case, "_gs25_position_commitments")
+            scope = [("state", "in", ("draft", "waiting", "approved"))]
+            if supports_positions:
+                scope = ["|", ("quarantine_reported_at", "!=", False), *scope]
+            cases = Case.search([("company_id", "=", self.company_id.id), ("lot_id", "in", lots.ids), *scope])
             if lock:
                 self._gs25_lock_stock_rows(cases)
+            if supports_positions:
+                quantities.update(cases._gs25_position_commitments())
+                cases = cases.filtered(lambda case: not case.inspection_required)
             for case in cases.filtered(lambda rec: rec.state == "approved" and rec.proposed_action == "remove"):
                 quantities[case.lot_id.id] += max(0, case.checked_quantity)
         return draft, quantities
@@ -121,6 +126,8 @@ class StockWarehouse(models.Model):
                 reason = self._gs25_stock_lot_reason(product, lot, now)
             if reason and quant.location_id.id in eligible_ids and not quant.package_id:
                 holds[lot.id] = max(0.0, holds[lot.id] - max(0.0, quant.quantity))
+                key = (quant.location_id.id, lot.id)
+                holds[key] = max(0.0, holds[key] - max(0.0, quant.quantity))
             prepared.append((quant, reason))
 
         for quant, reason in prepared:
@@ -129,8 +136,12 @@ class StockWarehouse(models.Model):
             if reason:
                 qualified = 0.0
             else:
-                held = min(max(0.0, quantity), holds[lot.id])
-                holds[lot.id] -= held
+                key = (quant.location_id.id, lot.id)
+                exact_hold = min(max(0.0, quantity), holds[key])
+                holds[key] -= exact_hold
+                legacy_hold = min(max(0.0, quantity - exact_hold), holds[lot.id])
+                holds[lot.id] -= legacy_hold
+                held = exact_hold + legacy_hold
                 qualified = quantity - held
                 if held:
                     reason = "Đang chờ loại bỏ"

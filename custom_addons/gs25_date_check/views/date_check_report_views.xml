@@ -14,7 +14,10 @@
                 <field name="product_id" options="{'no_open': True}"/>
                 <field name="name" string="Số lô"/>
                 <field name="expiration_date" string="Hạn sử dụng"/>
-                <field name="gs25_nvt_quantity" string="Tồn NVT"/>
+                <field name="gs25_nvt_quantity" string="Tồn bán NVT"/>
+                <field name="gs25_dc_quarantine_qty"/>
+                <field name="gs25_dc_days_remaining"/>
+                <field name="gs25_dc_stock_positions" optional="show"/>
                 <field name="gs25_expiry_status" string="Trạng thái hạn sử dụng"
                        widget="badge"
                        decoration-success="gs25_expiry_status == 'normal'"
@@ -66,12 +69,21 @@
                 <field name="state" widget="badge"
                        decoration-info="state == 'approved'"
                        decoration-success="state == 'done'"/>
-                <field name="proposed_action" string="Phương án xử lý"/>
+                <field name="proposed_action" string="Phương án đề xuất"/>
+                <field name="handling_action" string="Phương án cuối cùng"/>
                 <field name="check_date"/>
                 <field name="checked_quantity" optional="hide"/>
                 <field name="processed_quantity"/>
+                <field name="decision_quantity" optional="show"/>
+                <field name="physically_processed_qty" optional="show"/>
+                <field name="inventory_posted_qty" optional="show"/>
+                <field name="remaining_action_qty" optional="show"/>
                 <field name="processed_by_id" options="{'no_open': True}"/>
                 <field name="processed_date"/>
+                <field name="confirmed_by_id" optional="show"/>
+                <field name="confirmed_at" optional="hide"/>
+                <field name="quarantine_picking_ids" widget="many2many_tags" groups="stock.group_stock_user" optional="hide"/>
+                <field name="scrap_ids" widget="many2many_tags" groups="stock.group_stock_user" optional="hide"/>
             </list>
         </field>
     </record>
@@ -93,11 +105,11 @@
                         domain="[('state', '=', 'approved')]"/>
                 <separator/>
                 <filter name="priority_sale" string="Ưu tiên bán"
-                        domain="[('proposed_action', '=', 'priority_sale')]"/>
+                        domain="[('handling_action', '=', 'priority_sale')]"/>
                 <filter name="monitor" string="Tiếp tục theo dõi"
-                        domain="[('proposed_action', '=', 'monitor')]"/>
+                        domain="[('handling_action', '=', 'monitor')]"/>
                 <filter name="remove" string="Loại bỏ"
-                        domain="[('proposed_action', '=', 'remove')]"/>
+                        domain="[('handling_action', '=', 'remove')]"/>
                 <separator/>
                 <filter name="filter_processed_date" string="Thời điểm xử lý"
                         date="processed_date"/>
@@ -107,7 +119,7 @@
                     <filter name="group_by_product" string="Sản phẩm"
                             context="{'group_by': 'product_id'}"/>
                     <filter name="group_by_action" string="Phương án xử lý"
-                            context="{'group_by': 'proposed_action'}"/>
+                            context="{'group_by': 'handling_action'}"/>
                     <filter name="group_by_processor" string="Người xử lý"
                             context="{'group_by': 'processed_by_id'}"/>
                     <filter name="group_by_state" string="Trạng thái"
@@ -128,10 +140,13 @@
         <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
         <field name="arch" type="xml">
             <pivot string="Số phiếu theo phương án và trạng thái" display_quantity="1">
-                <field name="proposed_action" type="row"/>
+                <field name="handling_action" type="row"/>
                 <field name="state" type="col"/>
                 <field name="checked_quantity" invisible="1"/>
                 <field name="processed_quantity" invisible="1"/>
+                <field name="decision_quantity" invisible="1"/>
+                <field name="physically_processed_qty" invisible="1"/>
+                <field name="inventory_posted_qty" invisible="1"/>
             </pivot>
         </field>
     </record>
@@ -143,10 +158,13 @@
         <field name="group_ids" eval="[(4, ref('group_gs25_date_check_manager'))]"/>
         <field name="arch" type="xml">
             <graph string="Số phiếu theo phương án và trạng thái" type="bar" stacked="0">
-                <field name="proposed_action"/>
+                <field name="handling_action"/>
                 <field name="state"/>
                 <field name="checked_quantity" invisible="1"/>
                 <field name="processed_quantity" invisible="1"/>
+                <field name="decision_quantity" invisible="1"/>
+                <field name="physically_processed_qty" invisible="1"/>
+                <field name="inventory_posted_qty" invisible="1"/>
             </graph>
         </field>
     </record>
@@ -161,12 +179,14 @@
             <list string="Theo dõi kiểm tra lại"
                   create="false" edit="false" delete="false" duplicate="false"
                   default_order="gs25_next_check_date asc, id asc"
-                  decoration-danger="gs25_monitor_overdue">
+                  decoration-danger="gs25_monitor_overdue and not gs25_monitor_completed_at">
                 <field name="product_id" options="{'no_open': True}"/>
                 <field name="name" string="Số lô"/>
                 <field name="gs25_nvt_quantity" string="Tồn NVT"/>
                 <field name="gs25_monitor_quantity"/>
                 <field name="gs25_next_check_date"/>
+                <field name="gs25_monitor_owner_id"/>
+                <field name="gs25_monitor_completed_at"/>
                 <field name="gs25_monitor_overdue" widget="boolean"/>
             </list>
         </field>
@@ -182,9 +202,11 @@
                 <field name="product_id"/>
                 <field name="name" string="Số lô"/>
                 <filter name="due_today" string="Đến hạn hôm nay"
-                        domain="[('gs25_monitor_due_today', '=', True)]"/>
+                        domain="[('gs25_monitor_due_today', '=', True), ('gs25_monitor_completed_at', '=', False)]"/>
                 <filter name="overdue" string="Quá hạn"
-                        domain="[('gs25_monitor_overdue', '=', True)]"/>
+                        domain="[('gs25_monitor_overdue', '=', True), ('gs25_monitor_completed_at', '=', False)]"/>
+                <filter name="recheck_done" string="Đã kiểm tra lại"
+                        domain="[('gs25_monitor_completed_at', '!=', False)]"/>
             </search>
         </field>
     </record>
@@ -205,7 +227,7 @@ action = {
     "res_model": "stock.lot",
     "views": [(env.ref("gs25_date_check.view_gs25_date_check_expiry_report_list").id, "list")],
     "search_view_id": (env.ref("gs25_date_check.view_gs25_date_check_expiry_report_search").id, False),
-    "domain": [("gs25_nvt_quantity", ">", 0)],
+    "domain": ["|", ("gs25_nvt_quantity", ">", 0), ("gs25_dc_quarantine_qty", ">", 0)],
 }
         ]]></field>
     </record>
@@ -252,7 +274,7 @@ action = {
     "domain": [
         ("gs25_handling_status", "=", "monitor"),
         ("gs25_next_check_date", "!=", False),
-        ("gs25_nvt_quantity", ">", 0),
+        "|", ("gs25_nvt_quantity", ">", 0), ("gs25_monitor_completed_at", "!=", False),
     ],
 }
         ]]></field>

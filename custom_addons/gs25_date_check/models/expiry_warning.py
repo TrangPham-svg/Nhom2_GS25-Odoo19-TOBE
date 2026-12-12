@@ -1,3 +1,5 @@
+from collections import defaultdict
+
 from markupsafe import Markup
 
 from odoo import api, fields, models
@@ -52,12 +54,13 @@ class GS25StockLotExpiryWarning(models.Model):
 
     @api.model
     def _gs25_cron_expiry_warning(self):
-        managers = self.env.ref("gs25_date_check.group_gs25_date_check_manager").all_user_ids.filtered(
+        users = self.env.ref("gs25_date_check.group_gs25_date_check_user").all_user_ids.filtered(
             lambda user: user.active and not user.share
+            and not self.env["gs25.date.check.record"]._gs25_is_warehouse_actor(user)
         )
-        for company in managers.company_ids:
+        for company in users.company_ids:
             lots = self.with_context(allowed_company_ids=[company.id], tz=company.partner_id.tz or "Asia/Ho_Chi_Minh")
-            recipients = managers.filtered(lambda user: company in user.company_ids)
+            recipients = users.filtered(lambda user: company in user.company_ids)
             lots._gs25_send_company_expiry_warnings(recipients)
 
     @api.model
@@ -70,7 +73,7 @@ class GS25StockLotExpiryWarning(models.Model):
         Quant = self.env["stock.quant"]
         Notice = self.env["gs25.date.check.expiry.notice"]
         stages = dict(EXPIRY_STAGES)
-        quant_domain = self._gs25_expiry_warning_quant_domain(location)
+        quant_domain = self._gs25_sales_quant_domain(location)
         candidates = self.search([
             ("company_id", "in", [False, company.id]), ("gs25_expiry_status", "in", list(stages)),
         ], order="id")
@@ -78,6 +81,7 @@ class GS25StockLotExpiryWarning(models.Model):
         form = self.env.ref("gs25_date_check.view_gs25_expiry_warning_lot_form")
         author = self.env.ref("base.partner_root")
 
+        batches = defaultdict(list)
         for lot in candidates:
             if lot.product_id.uom_id.compare(stock.get(lot, 0), 0) <= 0:
                 continue
@@ -94,7 +98,9 @@ class GS25StockLotExpiryWarning(models.Model):
                 "expiration_date": lot.expiration_date, "stage": stage,
             }
             sent = Notice.search([(key, "=", value) for key, value in notice.items()]).user_id
-            pending = (recipients - sent).filtered(lambda user: lot.with_user(user).has_access("read"))
+            pending = (recipients - sent).filtered(lambda user: lot.with_user(user).with_context(
+                allowed_company_ids=[company.id]
+            ).has_access("read"))
             if not pending:
                 continue
 
@@ -103,21 +109,24 @@ class GS25StockLotExpiryWarning(models.Model):
             ], [], ["quantity:sum"])
             if lot.product_id.uom_id.compare(quantity or 0, 0) <= 0:
                 continue
-            for user in pending:
-                locale = self.with_context(lang=user.lang or "vi_VN")
-                body = Markup(
+            body = Markup(
                     "<p><strong>%s</strong></p>"
                     "<p>Công ty: %s<br/>Vị trí tồn bán: %s<br/>Sản phẩm: %s<br/>Lô: %s<br/>"
                     "Hạn sử dụng: %s<br/>Tồn hiện có: %s %s</p>"
                     '<p><a href="/odoo/stock.lot/%s?view_id=%s">Mở lô trong Kiểm tra hạn sử dụng</a></p>'
                 ) % (
                     stages[stage], company.display_name, location.complete_name, lot.product_id.display_name, lot.name,
-                    format_datetime(locale.env, lot.expiration_date, tz=self.env.context["tz"], dt_format="dd/MM/yyyy HH:mm"),
-                    formatLang(locale.env, quantity, dp="Product Unit"), lot.product_id.uom_id.name,
+                    format_datetime(self.env, lot.expiration_date, tz=self.env.context["tz"], dt_format="dd/MM/yyyy HH:mm"),
+                    formatLang(self.env, quantity, dp="Product Unit"), lot.product_id.uom_id.name,
                     lot.id, form.id,
-                )
-                lot.with_context(mail_notify_force_send=False).message_notify(
-                    partner_ids=user.partner_id.ids, author_id=author.id,
-                    subject=f"GS25 - {stages[stage]} - {lot.name}", body=body,
-                )
-                Notice.create(dict(notice, user_id=user.id))
+            )
+            batches[stage, tuple(sorted(pending.ids))].append((lot, body))
+            Notice.create([dict(notice, user_id=user.id) for user in pending])
+        for (stage, ids), rows in batches.items():
+            first = rows[0][0]
+            subject = first.name if len(rows) == 1 else "%s lô tại NVT" % len(rows)
+            first.with_context(mail_notify_force_send=False).message_notify(
+                partner_ids=recipients.browse(ids).partner_id.ids, author_id=author.id,
+                subject=f"GS25 - {stages[stage]} - {subject}",
+                body=Markup("").join(body for _lot, body in rows),
+            )

@@ -10,6 +10,17 @@
 | W10-RC01B | Chứng từ hiệu chỉnh xuất ghi thừa và khảo sát thất thoát | PARTIAL | Hiệu chỉnh và hồi quy đã kiểm trên bản cách ly. Ghi giảm thất thoát vẫn BLOCKED. |
 | W10-RP02 | DW soạn hàng, kiểm tra, bàn giao và NVT tiếp nhận từng chuyến | TESTED ISOLATED | 178 ORM PASS, 0 FAIL. Đồng thời, Chrome và nâng cấp cách ly PASS. |
 | W10-RC02 | Kiểm đếm, video SL, QC ba nhóm và quyền minh chứng | TESTED ISOLATED | 180 ORM PASS, 0 FAIL; hai ca PostgreSQL và nâng cấp cách ly PASS. |
+| W10-DC | Lịch, kiểm đếm, cách ly, thực hiện và báo cáo | TESTED ISOLATED, upgrade smoke | 187 ORM PASS; 5 kịch bản PostgreSQL PASS; Chrome PASS trong phạm vi bên dưới. |
+
+## W10-DC
+
+- Kiểm thử trên `gs25_w10_rp01_week7` cách ly. Phân vai bằng tài khoản fixture của Date Check, Inventory và Receiving.
+- Hồi quy chốt có 187 ORM PASS, 0 FAIL, 0 lỗi. Log `/tmp/gs25-w10-dc-acceptance.log` trong môi trường cách ly. Không cộng lượt hồi quy trước đó.
+- DC-A kiểm lịch, lượt bình thường, thông báo nhắc, kiểm đếm 0, sai lệch vị trí và bảo toàn phiên bản. DC-B kiểm quản lý chọn phương án, nhân viên báo thực hiện, ghi tồn cách ly, giữ nguyên reservation và ghi Scrap. DC-C kiểm nguồn báo cáo RC/DC và tồn CORE01 trước/sau khi ghi cách ly.
+- Kiểm tra bổ sung bằng Odoo Shell xác nhận đối soát từ Inventory Adjustment chuẩn và giải phóng cách ly bằng điều chuyển chuẩn. Chứng từ fixture được rollback sau kiểm tra; hai ca ghi riêng khỏi tổng 187.
+- PostgreSQL dùng giao dịch độc lập kiểm hai thao tác gửi, hai lần xác nhận cách ly, hai quyết định và hai lần xác nhận Scrap. Mỗi cặp có một giao dịch thành công, giao dịch còn lại bị từ chối. Kịch bản thứ năm chạy cách ly, POS và bổ sung kệ đồng thời, chỉ cách ly thành công và không phát sinh chứng từ bán/bổ sung. Reservation đã có được kiểm riêng qua ORM.
+- Chrome thao tác tạo lịch, ghi lượt kiểm bình thường, đếm hai vị trí, cách ly toàn bộ lô, gửi, duyệt, báo thực hiện và xác nhận Scrap. Quản lý mở ba báo cáo và tài khoản DW bị chặn mở phiếu. Ảnh nằm ngoài repository, thư mục `gs25-w10-dc-chrome-wkypwyt4`.
+- Upgrade smoke xác nhận registry, ba phiên bản đích, tên phiếu cho phép NULL với UNIQUE, hai cấu hình Cron Date Check và ba chứng từ fixture từ gói trước còn Done. Chưa đối chiếu fingerprint toàn bộ hồ sơ DC legacy trên bản sao này.
 
 ## W10-RC02
 

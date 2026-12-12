@@ -162,12 +162,15 @@ class GS25DateCheckRecord(models.Model):
                 "processing_note", "next_check_date", "scrap_ids", "create_uid",
                 "has_been_submitted", "company_id"}
 
+    def _gs25_workflow_write(self, values):
+        return super(GS25DateCheckRecord, self).write(values)
+
     can_edit_draft = fields.Boolean(compute="_compute_draft_permissions")
     can_delete_draft = fields.Boolean(compute="_compute_draft_permissions")
     can_cancel = fields.Boolean(compute="_compute_cancel_permission")
 
     @api.depends("state", "create_uid", "has_been_submitted", "returned_date",
-                 "returned_by_id", "processed_date", "scrap_ids")
+                 "returned_by_id", "processed_date", "scrap_ids", "quarantine_reported_at")
     @api.depends_context("uid")
     def _compute_draft_permissions(self):
         is_manager = self.env.user.has_group(
@@ -180,17 +183,18 @@ class GS25DateCheckRecord(models.Model):
                 record._origin.id and record.state == "draft"
                 and (is_owner or is_manager)
                 and not record._gs25_has_submission_history()
+                and not record.quarantine_reported_at
                 and record._origin.has_access("unlink")
             )
 
     @api.depends("state", "create_uid", "has_been_submitted", "returned_date",
-                 "returned_by_id", "processed_date", "scrap_ids")
+                 "returned_by_id", "processed_date", "scrap_ids", "quarantine_reported_at", "execution_reported_at")
     @api.depends_context("uid")
     def _compute_cancel_permission(self):
         for record in self:
             record.can_cancel = bool(
                 record._origin.id
-                and (record.state != "draft" or record._gs25_has_submission_history())
+                and (record.state != "draft" or record._gs25_has_submission_history() or record.quarantine_reported_at)
                 and record._gs25_can_cancel()
                 and record._origin.has_access("write")
             )
@@ -199,9 +203,9 @@ class GS25DateCheckRecord(models.Model):
     @api.constrains("checked_quantity")
     def _check_quantity(self):
         for record in self:
-            if not isfinite(record.checked_quantity) or record.checked_quantity <= 0:
+            if not isfinite(record.checked_quantity) or record.checked_quantity < 0:
                 raise ValidationError(
-                    "Số lượng kiểm tra phải lớn hơn 0."
+                    "Số lượng kiểm tra không được âm."
                 )
 
     # 5. KIỂM SOÁT TẠO PHIẾU
@@ -210,8 +214,6 @@ class GS25DateCheckRecord(models.Model):
         for vals in vals_list:
             for key in self._gs25_protected_fields():
                 vals.pop(key, None)
-                if key not in ("create_uid", "scrap_ids", "company_id"):
-                    vals[key] = False
             if vals.get("state", "draft") != "draft":
                 raise AccessError(
                     "Phiếu mới phải ở trạng thái Nháp."
@@ -227,8 +229,8 @@ class GS25DateCheckRecord(models.Model):
             vals["returned_date"] = False
 
         clean_context = dict(self.env.context)
-        clean_context.pop("default_create_uid", None)
-        clean_context.pop("default_scrap_ids", None)
+        for key in self._gs25_protected_fields():
+            clean_context.pop(f"default_{key}", None)
         records = super(GS25DateCheckRecord, self.with_context(clean_context)).create(vals_list)
         records._gs25_check_sale_lots()
         return records
@@ -254,7 +256,7 @@ class GS25DateCheckRecord(models.Model):
                 )
 
             # Bắt buộc nhân viên chọn đề xuất xử lý
-            if not record.proposed_action:
+            if not record.proposed_action and not record.inspection_required:
                 raise ValidationError(
                     "Bạn chưa chọn đề xuất xử lý.\n\n"
                     "Vui lòng chọn một trong các phương án: "
@@ -279,10 +281,13 @@ class GS25DateCheckRecord(models.Model):
             if (
                 record.expiration_date
                 and record.expiration_date <= fields.Datetime.now()
-                and record.proposed_action == "priority_sale"
+                and (
+                    record.proposed_action == "priority_sale"
+                    or record.inspection_required and record.proposed_action == "monitor"
+                )
             ):
                 raise ValidationError(
-                    "Không thể đề xuất ưu tiên bán "
+                    "Không thể đề xuất ưu tiên bán hoặc tiếp tục theo dõi "
                     "đối với hàng đã hết hạn sử dụng.\n\n"
                     "Vui lòng chọn phương án xử lý phù hợp."
                 )
@@ -318,6 +323,11 @@ class GS25DateCheckRecord(models.Model):
 
             # Kiểm tra kết quả và đề xuất xử lý
             record._check_inspection_result()
+            if record.inspection_required:
+                record._gs25_check_count_submission()
+                continue
+            if not record.checked_quantity:
+                raise ValidationError("Số lượng kiểm tra phải lớn hơn 0 đối với phiếu cũ.")
 
             # Kiểm tra tồn kho thực tế của lô tại NVT
             lot = record.lot_id.with_company(record.company_id)
@@ -360,6 +370,8 @@ class GS25DateCheckRecord(models.Model):
 
         # Chuyển trạng thái bằng phương thức nội bộ
         self._gs25_update_state("waiting")
+        for record in self.filtered("inspection_required"):
+            record._gs25_notify_work("Phiếu chờ quản lý quyết định", managers=True)
         return True
 
     # 8. QUẢN LÝ XÁC NHẬN PHIẾU
@@ -385,6 +397,9 @@ class GS25DateCheckRecord(models.Model):
             # Kiểm tra lại kết quả trước khi xác nhận
             record._check_inspection_result()
 
+        if self.filtered("inspection_required"):
+            self.ensure_one()
+            return self.action_open_decision()
         self._gs25_update_state("approved")
         return True
 
@@ -424,6 +439,8 @@ class GS25DateCheckRecord(models.Model):
                 "returned_by_id": self.env.user.id,
                 "returned_date": fields.Datetime.now(),
             })
+            if record.inspection_required:
+                record._gs25_notify_work("Phiếu cần bổ sung", detail=record.return_reason)
 
         return True
 
@@ -728,9 +745,10 @@ class GS25DateCheckRecord(models.Model):
         lot = self.lot_id
         if (
             self.state != "done"
-            or self.proposed_action != "monitor"
+            or self.handling_action != "monitor"
             or lot.gs25_handling_status != "monitor"
             or lot.gs25_reminder_sent
+            or lot.gs25_monitor_completed_at
             or not lot.gs25_next_check_date
             or lot.gs25_next_check_date > fields.Datetime.now()
             or self.next_check_date != lot.gs25_next_check_date
@@ -747,8 +765,13 @@ class GS25DateCheckRecord(models.Model):
             ("active", "=", True), ("share", "=", False),
             ("company_ids", "in", [self.env.company.id]),
         ])
+        manager_group = "gs25_date_check.group_gs25_date_check_manager"
         users = users.filtered(lambda user: user.has_group(group_xmlid)
-                               and self.with_user(user).has_access("read"))
+                               and (user == self.create_uid or user.has_group(manager_group))
+                               and not self._gs25_is_warehouse_actor(user)
+                               and self.with_user(user).with_context(
+                                   allowed_company_ids=[self.company_id.id]
+                               ).has_access("read"))
         for user in users:
             body = Markup("<p><strong>Đến hạn kiểm tra lại hàng hóa</strong></p>"
                           "<p>Phiếu theo dõi: %s<br/>Sản phẩm: %s<br/>Số lô: %s<br/>"

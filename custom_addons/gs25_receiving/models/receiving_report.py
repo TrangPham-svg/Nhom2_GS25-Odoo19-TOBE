@@ -333,6 +333,7 @@ class QuarantineReport(models.Model):
     available_qty = fields.Float(string="Khả dụng", digits="Product Unit", aggregator=None)
     isolation_at = fields.Datetime(string="Ngày cách ly có chứng từ của nghĩa vụ còn mở")
     cases = fields.Char(string="Hồ sơ KĐ/SL liên quan")
+    dc_sources = fields.Char(compute="_compute_dc_sources", string="Nguồn Date Check")
     obligations = fields.Char(compute="_compute_obligations", string="Còn xử lý theo hồ sơ và đơn vị")
 
     def _compute_obligations(self):
@@ -351,6 +352,26 @@ class QuarantineReport(models.Model):
         for report in self:
             key = (report.company_id.id, report.location_id.id, report.product_id.id, report.lot_id.id)
             report.obligations = " | ".join(labels[key])
+
+    def _compute_dc_sources(self):
+        Picking = self.env["stock.picking"]
+        by_position = defaultdict(list)
+        if "gs25_date_check_id" in Picking._fields:
+            transfers = Picking.sudo().search([
+                ("company_id", "in", self.company_id.ids), ("location_dest_id", "in", self.location_id.ids),
+                ("gs25_date_check_stock_kind", "=", "quarantine"), ("state", "=", "done"),
+            ])
+            for transfer in transfers:
+                record = transfer.gs25_date_check_id
+                available = record.quarantine_posted_qty - record.inventory_posted_qty - record.released_qty
+                if available > 0:
+                    key = (transfer.company_id.id, transfer.location_dest_id.id, record.product_id.id, record.lot_id.id)
+                    label = record.display_name if record.with_user(self.env.user).has_access("read") else "Date Check"
+                    if label not in by_position[key]:
+                        by_position[key].append(label)
+        for report in self:
+            key = (report.company_id.id, report.location_id.id, report.product_id.id, report.lot_id.id)
+            report.dc_sources = " | ".join(by_position[key])
 
     def init(self):
         self._gs25_create_view(SQL("""

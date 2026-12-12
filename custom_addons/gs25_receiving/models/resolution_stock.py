@@ -28,7 +28,9 @@ def _check_quarantine_sources(locations):
 
 def _authorized_stock_operation(picking, scrap):
     return ((picking.id in _stock_execution.get() and picking.gs25_resolution_plan_id)
-            or bool(scrap and scrap.id == _authorized_scrap.get()))
+            or bool(scrap and scrap.id == _authorized_scrap.get())
+            or getattr(picking, "_gs25_dc_native_allowed", lambda: False)()
+            or getattr(scrap, "_gs25_dc_native_allowed", lambda: False)())
 
 
 class StockPicking(models.Model):
@@ -131,7 +133,9 @@ class StockScrap(models.Model):
     _inherit = "stock.scrap"
 
     def do_scrap(self):
-        _check_quarantine_sources(self.sudo().filtered(lambda s: s.id != _authorized_scrap.get()).location_id)
+        _check_quarantine_sources(self.sudo().filtered(
+            lambda s: not _authorized_stock_operation(s.env["stock.picking"], s)
+        ).location_id)
         return super().do_scrap()
 
 class ReceivingExceptionPlan(models.Model):

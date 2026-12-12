@@ -1,0 +1,283 @@
+<odoo>
+    <record id="view_dc_inspection_line_list" model="ir.ui.view">
+        <field name="name">gs25.date.check.inspection.line.list</field>
+        <field name="model">gs25.date.check.inspection.line</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" create="false" delete="false" decoration-warning="is_difference">
+                <field name="editable" column_invisible="True"/>
+                <field name="is_difference" column_invisible="True"/>
+                <field name="location_name"/>
+                <field name="system_qty"/>
+                <field name="counted_qty" readonly="not editable"/>
+                <field name="counted" readonly="not editable"/>
+                <field name="hold_editable" column_invisible="True"/>
+                <field name="hold_input_qty" readonly="not hold_editable"/>
+                <field name="hold_post_qty" optional="show"/>
+                <field name="difference_qty"/>
+                <field name="snapshot_at"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_dc_inspection_extension" model="ir.ui.view">
+        <field name="name">gs25.date.check.record.weekly.inspection</field>
+        <field name="model">gs25.date.check.record</field>
+        <field name="inherit_id" ref="view_gs25_date_check_record_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_gs25_take_snapshot" type="object" string="Chụp tồn theo vị trí"
+                        invisible="not can_edit_draft or inspection_revision"/>
+                <button name="action_gs25_inspection_lines" type="object" string="Kiểm đếm theo vị trí"
+                        invisible="not inspection_revision"/>
+                <button name="action_gs25_request_recount" type="object" string="Yêu cầu kiểm tra lại"
+                        groups="gs25_date_check.group_gs25_date_check_manager"
+                        invisible="not inspection_revision or state not in ('waiting', 'approved')"/>
+                <button name="action_gs25_open_quarantine" type="object" string="Xác nhận cách ly vật lý"
+                        invisible="not inspection_revision or quarantine_reported_at or state not in ('draft','waiting','approved') or create_uid != uid"/>
+                <button name="action_gs25_post_quarantine" type="object" string="Ghi sổ cách ly"
+                        groups="gs25_date_check.group_gs25_date_check_manager"
+                        invisible="quarantine_unposted_qty &lt;= 0 or state not in ('waiting','approved','cancelled')"/>
+                <button name="action_gs25_open_execution" type="object" string="Báo cáo thực hiện"
+                        invisible="not decision_action or state != 'approved' or create_uid != uid"/>
+                <button name="action_gs25_confirm_execution" type="object" string="Xác nhận kết quả"
+                        groups="gs25_date_check.group_gs25_date_check_manager"
+                        invisible="not execution_reported_at or state != 'approved'"/>
+                <button name="action_gs25_open_reconciliation" type="object" string="Xác nhận đối soát tồn"
+                        groups="gs25_date_check.group_gs25_date_check_manager"
+                        invisible="inspection_status != 'difference' or reconciled_at"/>
+                <button name="action_gs25_open_release" type="object" string="Giải phóng cách ly"
+                        groups="gs25_date_check.group_gs25_date_check_manager"
+                        invisible="quarantine_kind != 'verify' or quarantine_posted_qty &lt;= released_qty"/>
+            </xpath>
+            <xpath expr="//button[@name='action_open_process_wizard']" position="attributes">
+                <attribute name="invisible" add="inspection_required" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='checked_quantity'][1]" position="attributes">
+                <attribute name="string">Số lượng đề xuất xử lý</attribute>
+            </xpath>
+            <xpath expr="//sheet" position="inside">
+                <field name="create_uid" invisible="1"/>
+                <group string="Kiểm tra toàn bộ lô" invisible="not inspection_required">
+                    <group>
+                        <field name="inspection_required" invisible="1"/>
+                        <field name="barcode"/>
+                        <field name="expiry_status" widget="badge"/>
+                        <field name="expiry_remaining_days" invisible="not expiration_date"/>
+                        <field name="schedule_id" readonly="not can_edit_draft" options="{'no_create': True}"/>
+                    </group>
+                    <group>
+                        <field name="inspection_revision"/>
+                        <field name="inspection_status" widget="badge"/>
+                        <field name="snapshot_total"/>
+                        <field name="counted_total"/>
+                        <field name="recount_reason" groups="gs25_date_check.group_gs25_date_check_manager"
+                               invisible="not inspection_revision or state not in ('waiting','approved')"/>
+                    </group>
+                </group>
+                <group string="Quyết định xử lý" invisible="not decision_action">
+                    <field name="decision_action"/>
+                    <field name="decision_quantity"/>
+                    <field name="decision_review_at" invisible="decision_action != 'monitor'"/>
+                    <field name="decision_reason"/>
+                    <field name="decided_by_id"/>
+                    <field name="decided_at"/>
+                </group>
+                <group string="Cách ly và kết quả thực hiện" invisible="not inspection_required">
+                    <group>
+                        <field name="quarantine_kind"/>
+                        <field name="quarantine_reported_at"/>
+                        <field name="quarantine_physical_qty"/>
+                        <field name="quarantine_posted_qty"/>
+                        <field name="quarantine_unposted_qty"/>
+                        <field name="released_qty"/>
+                        <field name="quarantine_picking_ids" widget="many2many_tags" groups="stock.group_stock_user"/>
+                    </group>
+                    <group>
+                        <field name="physically_processed_qty"/>
+                        <field name="execution_reported_at"/>
+                        <field name="execution_report_note"/>
+                        <field name="inventory_posted_qty"/>
+                        <field name="remaining_action_qty"/>
+                        <field name="confirmed_by_id"/>
+                        <field name="reconciled_at"/>
+                        <field name="reconciliation_note"/>
+                    </group>
+                </group>
+                <group string="Lịch sử snapshot" invisible="not inspection_revision">
+                    <field name="inspection_line_ids" nolabel="1">
+                        <list create="false" delete="false" decoration-warning="is_difference">
+                            <field name="is_difference" column_invisible="True"/>
+                            <field name="revision"/>
+                            <field name="location_name"/>
+                            <field name="system_qty"/>
+                            <field name="counted_qty"/>
+                            <field name="counted"/>
+                            <field name="difference_qty"/>
+                            <field name="snapshot_at"/>
+                            <field name="snapshot_expiry" optional="hide"/>
+                            <field name="counted_by_id" optional="show"/>
+                            <field name="reason" optional="show"/>
+                        </list>
+                    </field>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_dc_decision_form" model="ir.ui.view">
+        <field name="name">gs25.date.check.decision.form</field>
+        <field name="model">gs25.date.check.decision</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="record_id"/>
+                    <field name="revision" invisible="1"/>
+                    <field name="action"/>
+                    <field name="quantity"/>
+                    <field name="review_at" invisible="action != 'monitor'" required="action == 'monitor'"/>
+                    <field name="reason" placeholder="Giải thích nếu đổi phương án hoặc lượng đề xuất"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Duyệt phương án" class="btn-primary"/>
+                    <button special="cancel" string="Đóng"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="view_dc_execution_form" model="ir.ui.view">
+        <field name="name">gs25.date.check.execution.form</field>
+        <field name="model">gs25.date.check.execution</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="record_id"/>
+                    <field name="operation" invisible="1"/>
+                    <field name="revision" invisible="1"/>
+                    <field name="kind" invisible="operation != 'quarantine'" required="operation == 'quarantine'"/>
+                    <field name="quantity" invisible="operation != 'report'"/>
+                    <field name="move_ids" widget="many2many_tags" domain="[('state', '=', 'done')]"
+                           options="{'no_create': True}" invisible="operation != 'reconcile'"/>
+                    <field name="note"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Xác nhận" class="btn-primary"/>
+                    <button special="cancel" string="Đóng"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="view_dc_schedule_list" model="ir.ui.view">
+        <field name="name">gs25.date.check.schedule.list</field>
+        <field name="model">gs25.date.check.schedule</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="due_state == 'late'">
+                <field name="name"/>
+                <field name="assignee_id"/>
+                <field name="next_due_at"/>
+                <field name="due_state" widget="badge"/>
+                <field name="last_checked_at"/>
+                <field name="last_checked_by_id" optional="show"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_dc_schedule_search" model="ir.ui.view">
+        <field name="name">gs25.date.check.schedule.search</field>
+        <field name="model">gs25.date.check.schedule</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="assignee_id"/>
+                <filter name="due" string="Đến hạn hôm nay" domain="[('next_due_at', '&gt;=', datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc()), ('next_due_at', '&lt;', datetime.datetime.combine(context_today() + relativedelta(days=1), datetime.time(0,0,0)).to_utc())]"/>
+                <filter name="late" string="Quá hạn" domain="[('next_due_at', '&lt;', datetime.datetime.combine(context_today(), datetime.time(0,0,0)).to_utc())]"/>
+                <filter name="completed" string="Đã thực hiện" domain="[('last_checked_at', '!=', False)]"/>
+            </search>
+        </field>
+    </record>
+    <record id="view_dc_schedule_form" model="ir.ui.view">
+        <field name="name">gs25.date.check.schedule.form</field>
+        <field name="model">gs25.date.check.schedule</field>
+        <field name="arch" type="xml">
+            <form>
+                <header><button name="action_log_normal" type="object" string="Ghi nhận kiểm tra bình thường"
+                                class="btn-primary"/></header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="company_id"/>
+                            <field name="assignee_id"/>
+                            <field name="product_id"/>
+                            <field name="category_id"/>
+                            <field name="location_id" groups="stock.group_stock_user"/>
+                            <field name="active"/>
+                        </group>
+                        <group>
+                            <field name="next_due_at"/>
+                            <field name="repeat_count"/>
+                            <field name="repeat_unit"/>
+                            <field name="last_checked_at"/>
+                            <field name="last_checked_by_id"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_dc_schedule_calendar" model="ir.ui.view">
+        <field name="name">gs25.date.check.schedule.calendar</field>
+        <field name="model">gs25.date.check.schedule</field>
+        <field name="arch" type="xml">
+            <calendar date_start="next_due_at" quick_create="false" color="assignee_id">
+                <field name="name"/>
+                <field name="assignee_id"/>
+            </calendar>
+        </field>
+    </record>
+    <record id="action_dc_schedule" model="ir.actions.act_window">
+        <field name="name">Lịch kiểm tra định kỳ</field>
+        <field name="res_model">gs25.date.check.schedule</field>
+        <field name="view_mode">list,calendar,form</field>
+        <field name="search_view_id" ref="view_dc_schedule_search"/>
+    </record>
+    <record id="view_dc_visit_list" model="ir.ui.view">
+        <field name="name">gs25.date.check.visit.list</field>
+        <field name="model">gs25.date.check.visit</field>
+        <field name="arch" type="xml">
+            <list edit="false" delete="false">
+                <field name="checked_at"/>
+                <field name="checked_by_id"/>
+                <field name="schedule_id"/>
+                <field name="lot_id"/>
+                <field name="note"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_dc_visit_form" model="ir.ui.view">
+        <field name="name">gs25.date.check.visit.form</field>
+        <field name="model">gs25.date.check.visit</field>
+        <field name="arch" type="xml">
+            <form edit="false" delete="false" duplicate="false">
+                <sheet>
+                    <group>
+                        <field name="schedule_id" options="{'no_create': True}"/>
+                        <field name="expected_due_at" invisible="1" force_save="1"/>
+                        <field name="lot_id" options="{'no_create': True}"/>
+                        <field name="note"/>
+                        <field name="checked_at" invisible="not id"/>
+                        <field name="checked_by_id" invisible="not id"/>
+                        <field name="product_id" invisible="not id"/>
+                        <field name="category_id" invisible="not id"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_dc_visit" model="ir.actions.act_window">
+        <field name="name">Kết quả kiểm tra bình thường</field>
+        <field name="res_model">gs25.date.check.visit</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_dc_schedule" name="Lịch kiểm tra định kỳ" parent="menu_gs25_date_check_operations"
+              action="action_dc_schedule" sequence="30" groups="gs25_date_check.group_gs25_date_check_user"/>
+    <menuitem id="menu_dc_visit" name="Kết quả kiểm tra bình thường" parent="menu_gs25_date_check_operations"
+              action="action_dc_visit" sequence="40" groups="gs25_date_check.group_gs25_date_check_user"/>
+</odoo>

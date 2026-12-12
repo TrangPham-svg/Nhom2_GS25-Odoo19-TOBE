@@ -363,6 +363,7 @@
                 <field name="available_qty"/>
                 <field name="isolation_at"/>
                 <field name="cases"/>
+                <field name="dc_sources" optional="show"/>
                 <field name="obligations"/>
                 <field name="warehouse_id"/>
                 <field name="company_id" optional="hide"/>

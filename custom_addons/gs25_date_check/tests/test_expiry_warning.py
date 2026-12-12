@@ -72,7 +72,7 @@ class TestGS25ExpiryWarning(TransactionCase):
             ("message_type", "=", "user_notification"), ("subject", "like", "GS25 - %"),
         ])
 
-    def test_cron_only_notifies_store_manager_for_sale_stock(self):
+    def test_cron_notifies_store_manager_and_staff_for_sale_stock(self):
         now = fields.Datetime.now()
         near = self._lot("Cận hạn", now + timedelta(hours=18), self.sale)
         expired = self._lot("Hết hạn", now - timedelta(minutes=5), self.nvt.lot_stock_id)
@@ -88,12 +88,12 @@ class TestGS25ExpiryWarning(TransactionCase):
         messages = self._notices(lots)
         self.assertEqual(len(messages), 2)
         self.assertEqual(set(messages.mapped("res_id")), {near.id, expired.id})
-        self.assertEqual(messages.partner_ids, self.manager.partner_id)
+        self.assertEqual(messages.partner_ids, (self.manager | self.staff).partner_id)
         self.assertEqual(messages.author_id, self.env.ref("base.partner_root"))
         self.assertEqual(set(messages.mapped("subject")), {"GS25 - Cận hạn - Cận hạn", "GS25 - Hết hạn - Hết hạn"})
         self.assertFalse(self.manager.has_group("stock.group_stock_manager"))
         self.assertFalse(self.manager.has_group("stock.group_stock_user"))
-        for outsider in self.staff | self.dw_user | self.admin | self.foreign:
+        for outsider in self.dw_user | self.admin | self.foreign:
             self.assertNotIn(outsider.partner_id, messages.partner_ids)
         form = self.env.ref("gs25_date_check.view_gs25_expiry_warning_lot_form")
         for lot in near | expired:
@@ -103,7 +103,7 @@ class TestGS25ExpiryWarning(TransactionCase):
             self.assertTrue(lot.with_user(self.manager).has_access("read"))
             self.assertEqual(lot.with_user(self.manager).read(["name"])[0]["name"], lot.name)
         inbox = self.env["mail.notification"].search([("mail_message_id", "in", messages.ids)])
-        self.assertEqual(len(inbox), 2)
+        self.assertEqual(len(inbox), 4)
         self.assertEqual(set(inbox.mapped("notification_type")), {"inbox"})
         self.assertFalse(self.env["mail.activity"].search_count([("res_model", "=", "stock.lot"), ("res_id", "in", lots.ids)]))
 

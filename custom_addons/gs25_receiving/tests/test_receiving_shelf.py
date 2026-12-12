@@ -471,6 +471,7 @@ class TestReceivingShelf(ShelfFixture, TransactionCase):
             "lot_id": lot.id, "checked_quantity": 4, "quality_result": "bad", "proposed_action": "remove",
             "note": "Bao bì hư hỏng trong tình huống kiểm thử.",
         })
+        record._gs25_workflow_write({"inspection_required": False})
         record.action_submit()
         record.with_user(self.manager).action_approve()
         self.assertEqual(record.state, "approved")

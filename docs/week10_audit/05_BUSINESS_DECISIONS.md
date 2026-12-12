@@ -123,21 +123,31 @@ Ma trận mục tiêu đã duyệt tại SEC-02/04. Quyền hiện hành theo c�
 
 ## DC-01 · Lịch kiểm tra và thông báo
 
+**W10-DC · Triển khai trên nhánh feature.** Lịch theo người phụ trách và phạm vi, theo dõi bằng danh sách và Calendar. Lượt kiểm bình thường lưu riêng. Cron hiện có nhắc lịch, cảnh báo HSD và nhắc kiểm tra lại theo từng loại công việc.
+
 **APPROVED DESIGN · PARTIAL ở baseline.** Cảnh báo HSD và nhắc kiểm tra lại đã có. Tách riêng lịch định kỳ, cảnh báo tự động và lịch kiểm tra lại. Quản lý cấu hình lịch, phạm vi và người phụ trách. Nhân viên vẫn kiểm ngoài lịch, có thể ghi kết quả bình thường và tiến độ. Không sinh hàng loạt phiếu DC khi đến lịch. OdooBot gửi đúng người phụ trách và vai trò có quyền mở hồ sơ, loại trùng và không gửi DW. Lịch định kỳ, dữ liệu lượt kiểm và chính sách người nhận mới thuộc W10-DC.
 
 ## DC-02 · Kiểm đếm và sai lệch tồn
+
+**W10-DC · Triển khai trên nhánh feature.** Snapshot lưu cả lô theo vị trí tồn bán và giữ từng phiên bản kiểm đếm. Quản lý đối chiếu từng chênh lệch với stock move hoàn tất từ chứng từ Inventory.
 
 **APPROVED DESIGN · PARTIAL ở baseline.** Giữ một phiếu cho một sản phẩm/lô và kiểm lại tồn khả dụng khi xử lý. Mở rộng kiểm toàn bộ lô trong tồn bán NVT, snapshot hệ thống và thực tế theo vị trí. Tách lượng kiểm khỏi lượng xử lý; phát hiện lệch tổng lượng hoặc lệch vị trí. Kiểm đếm lại lưu phiên bản và nguyên mã. Điều chỉnh qua nghiệp vụ Inventory hợp lệ và người có thẩm quyền, không chỉnh quant trực tiếp hoặc dùng Scrap để hợp thức hóa lệch đếm.
 
 ## DC-03 · Quyết định phương án
 
+**W10-DC · Triển khai trên nhánh feature.** Quyết định và số lượng cuối lưu riêng với đề xuất. Nhân viên phụ trách nhận liên kết khi duyệt.
+
 **APPROVED DESIGN · PARTIAL ở baseline.** Giữ ưu tiên bán, tiếp tục theo dõi và loại bỏ; hàng hết hạn không được ưu tiên bán hoặc quay lại tồn bán. Nhân viên có thể gửi mà chưa đề xuất. Quản lý quyết định trực tiếp phương án cuối, giữ dữ liệu kiểm và đề xuất ban đầu, ghi lý do nếu thay đổi, không trả phiếu chỉ để nhân viên đổi phương án. Duyệt loại bỏ do con người thực hiện. Gửi thông báo cho nhân viên khi duyệt. Kiểm lại điều kiện gửi/duyệt, phân tách trường và người nhận trong W10-DC.
 
 ## DC-04 · Cách ly và xử lý thực tế
 
+**W10-DC · Triển khai trên nhánh feature.** Báo cáo cách ly vật lý và xác nhận ghi sổ là hai mốc riêng. Điều chuyển, giải phóng và Scrap dùng chứng từ chuẩn, số lượng theo tài liệu thực tế và tồn khả dụng.
+
 **APPROVED DESIGN · PARTIAL ở baseline.** Scrap chuẩn đã có. Thiết kế mới dùng vị trí cách ly chung với Receiving cho hàng hết hạn hoặc cần xác minh; nhân viên chủ động đưa hàng đi, có chứng từ điều chuyển hợp lệ và tách lượng giữ vật lý khỏi lượng ghi sổ. Nếu lệch, không tạo tồn giả. Quản lý quyết định, nhân viên thực hiện và báo cáo. Quản lý xác nhận Scrap hoặc giải phóng hợp lệ. Chỉ đánh dấu hoàn thành khi đạt đủ điều kiện; lưu nguồn RC/DC, chống xử lý trùng lượng. Hồi quy CORE01 sau khi có cách ly và kiểm đếm theo vị trí.
 
 ## DC-05 · Báo cáo và liên thông
+
+**W10-DC · Triển khai trên nhánh feature.** Bổ sung thông tin cho ba báo cáo hiện có, liên kết nguồn DC vào báo cáo cách ly chung và loại trừ lượng đang giữ đúng vị trí bán trong CORE01.
 
 **APPROVED DESIGN · PARTIAL ở baseline.** Giữ ba báo cáo hiện có. Bổ sung tách tồn bán và cách ly, phương án đề xuất/cuối cùng, lượng đã xử lý/còn lại, lịch kiểm tra lại và người phụ trách. Dùng nguồn báo cáo cách ly của Receiving, nhận diện nguồn nghiệp vụ và dùng lại CORE01 thay vì tạo tồn hay công thức riêng. Giao diện báo cáo theo UX-RPT-04.
 

@@ -153,6 +153,7 @@ class TestReceivingPosShelf(ShelfFixture, TransactionCase):
             "lot_id": blocked.id, "checked_quantity": 2, "quality_result": "bad",
             "proposed_action": "remove", "note": "Bao bì hư hỏng trong tình huống kiểm thử.",
         })
+        record._gs25_workflow_write({"inspection_required": False})
         record.action_submit()
         record.with_user(self.manager).action_approve()
         batch = self._pos_file("RC11-DATE-CHECK", [(self.tracked, 4)])
@@ -185,6 +186,7 @@ class TestReceivingPosShelf(ShelfFixture, TransactionCase):
                 "lot_id": good.id, "checked_quantity": 1, "quality_result": "bad", "proposed_action": "remove",
                 "note": "Giữ lại một đơn vị của lô để loại bỏ.",
             })
+            hold._gs25_workflow_write({"inspection_required": False})
             hold.action_submit()
             hold.with_user(self.manager).action_approve()
         hold_qty = 1 if "gs25.date.check.record" in self.env else 0

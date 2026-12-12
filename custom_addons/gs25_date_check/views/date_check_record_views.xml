@@ -377,7 +377,8 @@
 
                 <field name="name"/>
                 <field name="lot_id"/>
-                <field name="product_id"/>
+                <field name="product_id" string="Sản phẩm, mã hoặc barcode"
+                       filter_domain="['|', '|', ('product_id.name', 'ilike', self), ('product_id.default_code', 'ilike', self), ('product_id.barcode', '=', self)]"/>
                 <field name="checker_id"/>
                 <field name="create_uid" string="Người tạo phiếu"/>
                 <field name="processed_by_id"/>

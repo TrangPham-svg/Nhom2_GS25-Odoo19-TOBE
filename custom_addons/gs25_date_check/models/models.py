@@ -56,10 +56,17 @@ class GS25StockLot(models.Model):
         return self.env["stock.quant"].search([
             ("lot_id", "=", self.id),
             ("product_id", "=", self.product_id.id),
-            ("location_id", "child_of", location.id),
-            ("location_id.usage", "=", "internal"),
-            ("company_id", "=", self.env.company.id),
+            *self._gs25_sales_quant_domain(location),
         ])
+
+    @api.model
+    def _gs25_sales_quant_domain(self, root):
+        company = self.env.company.sudo()
+        warehouse = getattr(company, "_gs25_get_store_warehouse", lambda: False)()
+        if warehouse and hasattr(warehouse, "_gs25_eligible_stock_locations"):
+            return [("company_id", "=", company.id),
+                    ("location_id", "in", warehouse._gs25_eligible_stock_locations()[1].ids)]
+        return self.sudo()._gs25_expiry_warning_quant_domain(root)
 
     @api.depends_context("company")
     def _compute_gs25_nvt_quantity(self):
@@ -76,11 +83,9 @@ class GS25StockLot(models.Model):
         if not location:
             return
 
-        quants = self.env["stock.quant"].search([
+        quants = self.env["stock.quant"].sudo().search([
             ("lot_id", "in", self.ids),
-            ("location_id", "child_of", location.id),
-            ("location_id.usage", "=", "internal"),
-            ("company_id", "=", self.env.company.id),
+            *self._gs25_sales_quant_domain(location),
         ])
 
         quantity_by_lot = {}
@@ -117,11 +122,9 @@ class GS25StockLot(models.Model):
         if not location:
             return [("id", "=", 0)]
 
-        quants = self.env["stock.quant"].search([
-            ("location_id", "child_of", location.id),
-            ("location_id.usage", "=", "internal"),
+        quants = self.env["stock.quant"].sudo().search([
             ("lot_id", "!=", False),
-            ("company_id", "=", self.env.company.id),
+            *self._gs25_sales_quant_domain(location),
         ])
 
         quantity_by_lot = {}
@@ -502,11 +505,18 @@ class GS25StockLot(models.Model):
         return super().write(vals)
 
     def _gs25_cron_monitor_reminder(self):
+        self.env["gs25.date.check.schedule"]._gs25_cron_due()
+        users = self.env.ref("gs25_date_check.group_gs25_date_check_user").sudo().all_user_ids
+        for company in users.company_ids:
+            self.with_context(allowed_company_ids=[company.id])._gs25_remind_company()
+
+    def _gs25_remind_company(self):
         lots = self.search([
             ("gs25_handling_status", "=", "monitor"),
             ("gs25_next_check_date", "!=", False),
             ("gs25_next_check_date", "<=", fields.Datetime.now()),
             ("gs25_reminder_sent", "=", False),
+            ("gs25_monitor_completed_at", "=", False),
             ("gs25_nvt_quantity", ">", 0),
         ], order="id")
 
@@ -523,6 +533,8 @@ class GS25StockLot(models.Model):
             if (
                 lot.gs25_handling_status != "monitor"
                 or lot.gs25_reminder_sent
+                or lot.gs25_monitor_completed_at
+                or lot.expiration_date and lot.expiration_date <= fields.Datetime.now()
                 or not lot.gs25_next_check_date
                 or lot.gs25_next_check_date > fields.Datetime.now()
             ):
@@ -536,7 +548,7 @@ class GS25StockLot(models.Model):
             record = self.env["gs25.date.check.record"].search([
                 ("lot_id", "=", lot.id),
                 ("state", "=", "done"),
-                ("proposed_action", "=", "monitor"),
+                ("handling_action", "=", "monitor"),
                 ("next_check_date", "=", lot.gs25_next_check_date),
                 ("processed_date", "=", lot.gs25_last_handling_date),
             ], order="id desc", limit=1)

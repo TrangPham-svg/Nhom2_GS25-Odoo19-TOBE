@@ -22,7 +22,7 @@
     <record id="rule_gs25_date_check_lot_sales_scope" model="ir.rule">
         <field name="name">GS25 Date Check - Lô trong tồn bán</field>
         <field name="model_id" ref="stock.model_stock_lot"/>
-        <field name="domain_force">['&amp;', '|', ('company_id', '=', False), ('company_id', 'in', company_ids), ('gs25_nvt_quantity', '&gt;', 0)] if user.has_group('gs25_date_check.group_gs25_date_check_user') and not user.has_group('stock.group_stock_user') else [(1, '=', 1)]</field>
+        <field name="domain_force">(['&amp;', '|', ('company_id', '=', False), ('company_id', 'in', company_ids), '|', ('gs25_nvt_quantity', '&gt;', 0), ('gs25_date_check_record_ids', 'any', [('create_uid', '=', user.id), ('company_id', 'in', company_ids), ('inspection_required', '=', True)])] if not user.has_group('gs25_date_check.group_gs25_date_check_manager') else ['&amp;', '|', ('company_id', '=', False), ('company_id', 'in', company_ids), '|', '|', ('gs25_nvt_quantity', '&gt;', 0), ('gs25_dc_quarantine_qty', '&gt;', 0), ('gs25_monitor_completed_at', '!=', False)]) if user.has_group('gs25_date_check.group_gs25_date_check_user') and not user.has_group('stock.group_stock_user') else [(1, '=', 1)]</field>
     </record>
 
     <!-- Nhân viên được truy cập phiếu do mình tạo -->
@@ -106,5 +106,20 @@
         <field name="perm_write" eval="False"/>
         <field name="perm_create" eval="False"/>
         <field name="perm_unlink" eval="True"/>
+    </record>
+    <record id="rule_dc_inspection_line_scope" model="ir.rule">
+        <field name="name">Date Check - Kiểm đếm theo phạm vi phiếu</field>
+        <field name="model_id" ref="model_gs25_date_check_inspection_line"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)] + ([] if user.has_group('gs25_date_check.group_gs25_date_check_manager') else ['|', ('record_id.create_uid', '=', user.id), ('record_id.state', '=', 'done')])</field>
+    </record>
+    <record id="rule_dc_schedule_scope" model="ir.rule">
+        <field name="name">Date Check - Lịch theo công ty và người phụ trách</field>
+        <field name="model_id" ref="model_gs25_date_check_schedule"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)] + ([] if user.has_group('gs25_date_check.group_gs25_date_check_manager') else [('assignee_id', '=', user.id)])</field>
+    </record>
+    <record id="rule_dc_visit_scope" model="ir.rule">
+        <field name="name">Date Check - Lượt kiểm tra theo công ty và người thực hiện</field>
+        <field name="model_id" ref="model_gs25_date_check_visit"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)] + ([] if user.has_group('gs25_date_check.group_gs25_date_check_manager') else [('checked_by_id', '=', user.id)])</field>
     </record>
 </odoo>

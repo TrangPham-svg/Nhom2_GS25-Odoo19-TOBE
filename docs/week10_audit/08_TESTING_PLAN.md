@@ -21,3 +21,8 @@ Các kịch bản dưới đây là đề xuất. Chạy trên môi trường c�
 Trong hồi quy CORE01 sau W10-DC, kiểm hàng gần hạn còn hợp lệ, hết hạn, bị giữ, thiếu HSD, hàng cách ly, cam kết loại bỏ và lượng đồng thời thuộc nhiều điều kiện. Đối chiếu incoming/outgoing/reservation/DX, UoM, nguồn DW, Min/Target và forecast chuẩn. Kiểm lại lúc đặt hoặc chuyển kệ và tranh chấp POS/kệ/DC trên cùng lượng.
 
 Ghi từng ca với ID, dữ liệu, actor, kỳ vọng, thực tế, trạng thái `PASS`, `FAIL`, `BLOCKED` hoặc `NOT_RUN` và bằng chứng. Khi chạy lại, liên kết về lần cũ và báo cáo kết quả cuối của ca, không cộng các lần chạy trùng. Chỉ đưa bằng chứng đã kiểm tra không chứa thông tin xác thực vào hồ sơ.
+## Bổ sung kiểm thử W10-DC
+
+- Thực hiện lần lượt lịch và kiểm đếm, cách ly và thực hiện, rồi hồi quy liên module. Dùng bản sao cách ly của checkpoint RC02 và tắt Cron ngoài bài kiểm thử.
+- Đối chiếu snapshot 8 ở lưu trữ và 2 trên kệ với thực đếm 5/5. Thu thập phiên bản, mã phiếu và chứng từ đính kèm trước/sau khi đếm lại.
+- Đối chiếu tồn bán, cách ly, reservation, Scrap và số lượng của báo cáo theo từng vị trí. Lập phiên riêng cho nhân viên, quản lý và DW. Chạy các ca cạnh tranh bằng kết nối PostgreSQL độc lập.
