@@ -1,0 +1,18 @@
+# Backlog cải tiến tuần 10
+
+Mức ưu tiên của từng vấn đề chi tiết nằm trong [sổ FIX](09_BUG_FIX_REGISTER.md). Một hạng mục có thể cần kết quả từ nhiều đợt, nhưng giữ nguyên mã FIX.
+
+| Đợt | Quyết định / FIX | Ưu tiên | Điều kiện chấp nhận chính |
+| --- | --- | --- | --- |
+| W10-INIT | Tài liệu và nhánh | Khởi tạo | Nhánh đúng baseline, đủ 12 file, phân biệt dữ kiện với nguồn đang chờ. |
+| W10-RP01 | RP-01 · FIX-01, xác minh FIX-12 | P0/P1 | Mục đích bắt buộc, khóa sau xác nhận, chống trùng chéo. Lịch sử báo cáo được và không tạo chứng từ kho hoặc phát sinh nhu cầu. |
+| W10-CORE01 | RP-02, RC-05 · FIX-03/04 | P0 | Công thức đã chốt, không trừ lặp, đủ số liệu riêng để đối chiếu, không thay công thức Inventory chuẩn. |
+| W10-RC01 | RC-01, RC-04 · FIX-02 và một phần FIX-11 | P0/P1 | Tách đủ các nghĩa vụ, không đóng sớm, giữ hàng đạt đi riêng, mỗi hoạt động kho có căn cứ. |
+| W10-RP02 | RP-03 · FIX-05 | P0 | DW có check trước xuất, FEFO/HSD, bàn giao và dấu vết, không mở rộng vai trò. |
+| W10-RC02 | RC-02/03 · FIX-11 | P1 | Lưu đếm và QC, chứng cứ đúng điều kiện và quyền, không hồi tố hồ sơ cũ. |
+| W10-UX01 | UX-STD | P1 | Giao diện Việt hóa, dễ đi tiếp, kiểm theo actor và trạng thái. Backend giữ chốt quyền. |
+| Date Check | DC-01–05 · FIX-09/10 | Chờ | DC-01 có thiết kế chi tiết. DC-02 đến DC-05 chỉ xếp lịch khi có quyết định. |
+| Phân quyền tổng thể | FIX-06/07/08 và phần quyền liên quan | P0/P1, chờ | Ma trận DW/NVT được phê duyệt, bảo toàn tác nghiệp chuẩn và xác minh theo từng vai trò. |
+| Kiểm thử tích hợp và DEV | Tất cả đợt đã duyệt | Sau đạt tiêu chí | Minh chứng trên môi trường cách ly, kế hoạch nâng cấp phối hợp và rollback đã được chấp thuận. |
+
+Nguồn liên kết với audit: FIX-01 tương ứng A03-04/A04-07. FIX-02 tương ứng RP18/A03-06. FIX-03/04 liên quan A03-09 và AUDIT-04 phần D3. FIX-06–08 tương ứng các mục quyền trong A03-12 và AUDIT-04 phần C. Các việc chỉ sửa BPMN/tài liệu được ghi cùng hạng mục thay vì mở một mã lỗi mới.
