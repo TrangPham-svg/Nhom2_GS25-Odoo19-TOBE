@@ -1,6 +1,6 @@
 {
     "name": "GS25 - Thành phần báo cáo",
-    "version": "19.0.1.0.1",
+    "version": "19.0.1.0.2",
     "author": "Nhom 2",
     "license": "LGPL-3",
     "depends": ["web"],

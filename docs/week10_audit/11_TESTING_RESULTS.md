@@ -303,3 +303,19 @@ Chỉ đọc bằng SQL và Odoo ORM trên DEV. Fixture, kiểm thử bản sử
 | Phân quyền và công ty | PASS trong fixture | Nhân viên bị từ chối ba dashboard, công ty ngoài phạm vi bị từ chối, hai công ty được phép có số liệu theo công ty đang chọn. Quản trị kỹ thuật không thấy số liệu kệ hoặc lịch khi thiếu quyền nguồn. Quản lý Date Check không có link hồ sơ Receiving vẫn thấy chi tiết tồn cách ly trong phạm vi. |
 | Chrome và assets | PASS | 11 tab ở mỗi độ rộng 1280, 1024 và 768 px. Chart.js hiển thị cột, đường và doughnut, SCSS nạp thành công, không lỗi JS. Đã mở drill-down lô hết hạn và Calendar, áp dụng kỳ rỗng, kiểm lỗi ngày đảo ngược và trạng thái ẩn biểu đồ rỗng. Ảnh ở thư mục `%TEMP%/gs25-report-refinement-evidence`. |
 | Nghiệm thu DEV bản tinh chỉnh | PENDING | Chưa nâng cấp DEV. Giữ nguyên FIX-02 và các mục nghiệm thu còn PARTIAL. |
+
+### DEV-RP-01 · Hồi quy bổ sung
+
+Trước vá, Chrome giữ domain khi chuyển view trong cùng controller. Tái hiện mất scope trên fixture bằng cách bỏ `current_action` khỏi session storage rồi tải lại URL Pivot. Odoo nạp action lưu theo ID, query chỉ còn bộ lọc trạng thái mặc định, Pivot tăng từ 6 lên 8 dòng và List sau đó cũng hiện 8. Trường hợp này giải thích cơ chế mất domain; chưa xác minh điều kiện kích hoạt trên phiên Chrome DEV của người dùng.
+
+| Kiểm tra bản vá | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| DEV-RP-01 · Replenishment | PASS trên Chrome cách ly | Fixture 7 đề xuất, mỗi phiếu có một dòng. Kỳ 01–13/12 trả 5 dòng. List → Pivot → tải lại cùng phiên → List giữ 5 ở từng bước; RPC giữ công ty và hai mốc ngày. |
+| Receiving · List/Pivot/Graph/List | PASS trên Chrome cách ly | 2/3 phiếu nằm trong kỳ, cùng domain ngày dự kiến qua cả bốn bước. |
+| Date Check · List/Pivot/Graph/List | PASS trên Chrome cách ly | 2/3 phiếu hoàn tất trong kỳ, giữ trạng thái done và thời điểm xử lý trên mọi view. |
+| Mở URL tạm trong phiên mới | PASS | Khi không có window action trong phiên, quay về dashboard thay vì nạp báo cáo mặc định rộng hơn. |
+| Dashboard responsive | PASS | 33 lượt mở tab trên Chrome vi_VN tại 1280/1024/768 px. Không lỗi JavaScript. Đã kiểm Chart.js, Calendar, drill-down, kỳ rỗng và ngày đảo ngược. |
+| Upgrade và ORM | PASS | Nâng cấp bốn Add-on trên PostgreSQL cách ly. 80 ca ORM gồm regression scope, mẫu QC và bảng hồ sơ quá hạn, 0 lỗi. |
+| Qua vai trò trên DEV | PENDING | Chưa triển khai phiên bản tinh chỉnh hoặc chạy ca giao dịch trên DEV. Trạng thái FIX và UX-STD giữ nguyên. |
+
+Ảnh Chrome lưu ngoài Git tại `%TEMP%/gs25-rp01-evidence`. Ca hồi quy không cộng vào tổng W10-TEST đã báo cáo.

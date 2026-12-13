@@ -45,31 +45,36 @@ class DashboardChart extends Component {
         const type = chart.type || "bar";
         const doughnut = type === "doughnut";
         const color = rows.map((row, index) => this.color(row, index));
+        const unit = rows[0].unit;
+        const horizontal = chart.horizontal;
+        const values = { beginAtZero: true, title: { display: true, text: unit } };
+        const categories = { ticks: { autoSkip: true, maxTicksLimit: 7 } };
+        const datasets = chart.series ? chart.series.map((label, index) => ({
+            label, data: rows.map((row) => row.values[index]), backgroundColor: PALETTE[index],
+        })) : [{
+            data: rows.map((row) => row.value),
+            backgroundColor: type === "line" ? PALETTE[0] : color,
+            borderColor: type === "line" ? PALETTE[0] : undefined,
+            borderWidth: doughnut ? 2 : undefined,
+            tension: 0.18,
+        }];
         return new window.Chart(canvas, {
             type,
-            data: {
-                labels: rows.map((row) => row.label),
-                datasets: [{
-                    data: rows.map((row) => row.value),
-                    backgroundColor: type === "line" ? PALETTE[0] : color,
-                    borderColor: type === "line" ? PALETTE[0] : undefined,
-                    borderWidth: doughnut ? 2 : undefined,
-                    tension: 0.18,
-                }],
-            },
+            data: { labels: rows.map((row) => row.label), datasets },
             options: {
+                indexAxis: horizontal ? "y" : "x",
                 maintainAspectRatio: false,
                 animation: false,
-                scales: doughnut ? undefined : {
-                    y: { beginAtZero: true, title: { display: true, text: rows[0].unit }, ticks: { precision: 0 } },
-                    x: { ticks: { autoSkip: true, maxTicksLimit: 7 } },
-                },
+                scales: doughnut ? undefined : horizontal ? { x: values, y: categories } : { y: values, x: categories },
                 plugins: {
-                    legend: { display: false },
-                    tooltip: { callbacks: { label: ({ dataIndex }) => {
+                    legend: { display: Boolean(chart.series) },
+                    tooltip: { callbacks: { label: ({ dataIndex, datasetIndex }) => {
                         const row = rows[dataIndex];
+                        if (chart.series) {
+                            return chart.series[datasetIndex] + ": " + row.displays[datasetIndex] + " " + unit;
+                        }
                         const percent = doughnut ? " · " + this.share(row) : "";
-                        return row.display + " " + row.unit + percent;
+                        return row.display + " " + unit + percent;
                     } } },
                 },
                 onClick: (_event, points) => {
@@ -147,7 +152,8 @@ class GS25Dashboard extends Component {
     }
 
     get charts() {
-        return (this.state.data?.charts || []).filter((chart) => chart.rows.some((row) => row.value > 0));
+        return (this.state.data?.charts || []).filter((chart) => chart.rows.some((row) =>
+            chart.show_zero || (row.values || [row.value]).some((value) => value > 0)));
     }
 
     get tables() {

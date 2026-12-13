@@ -51,6 +51,22 @@
         border-radius: 50%;
     }
 
+    .o_gs25_report_table {
+        th, td {
+            vertical-align: top;
+            overflow-wrap: anywhere;
+        }
+
+        thead th {
+            min-width: 6rem;
+        }
+
+        tbody th {
+            width: 23%;
+            min-width: 11rem;
+        }
+    }
+
     @media (max-width: 480px) {
         .o_gs25_kpis, .o_gs25_charts {
             grid-template-columns: minmax(0, 1fr);

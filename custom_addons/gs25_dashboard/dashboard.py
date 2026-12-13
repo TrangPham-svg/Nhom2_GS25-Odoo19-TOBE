@@ -67,6 +67,10 @@ class Dashboard(models.AbstractModel):
         })
         if action["res_model"] != model:
             raise ValidationError("Nguồn chi tiết không khớp với báo cáo.")
+        # A scoped window reuses report views, not the persisted action's URL.
+        # Restoring that URL would reload the unscoped action from the server.
+        for key in ("id", "path", "xml_id"):
+            action.pop(key, None)
         base = action.get("domain") or []
         if isinstance(base, str):
             base = literal_eval(base)

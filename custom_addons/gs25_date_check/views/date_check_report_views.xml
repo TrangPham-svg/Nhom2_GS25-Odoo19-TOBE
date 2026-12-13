@@ -11,8 +11,8 @@
                   default_order="expiration_date asc, id asc"
                   decoration-danger="gs25_expiry_status == 'expired'"
                   decoration-warning="gs25_expiry_status == 'near_expiry'">
-                <field name="product_id" options="{'no_open': True}"/>
-                <field name="name" string="Số lô"/>
+                <field name="product_id" width="220px" options="{'no_open': True}"/>
+                <field name="name" width="150px" string="Số lô"/>
                 <field name="expiration_date" string="Hạn sử dụng"/>
                 <field name="gs25_nvt_quantity" string="Tồn bán NVT"/>
                 <field name="gs25_dc_quarantine_qty"/>
@@ -65,7 +65,7 @@
                   default_order="processed_date desc, check_date desc, id desc">
                 <field name="name"/>
                 <field name="product_id" options="{'no_open': True}"/>
-                <field name="lot_id" options="{'no_open': True}"/>
+                <field name="lot_id" width="160px" options="{'no_open': True}"/>
                 <field name="state" widget="badge"
                        decoration-info="state == 'approved'"
                        decoration-success="state == 'done'"/>
@@ -180,8 +180,8 @@
                   create="false" edit="false" delete="false" duplicate="false"
                   default_order="gs25_next_check_date asc, id asc"
                   decoration-danger="gs25_monitor_overdue and not gs25_monitor_completed_at">
-                <field name="product_id" options="{'no_open': True}"/>
-                <field name="name" string="Số lô"/>
+                <field name="product_id" width="220px" options="{'no_open': True}"/>
+                <field name="name" width="150px" string="Số lô"/>
                 <field name="gs25_nvt_quantity" string="Tồn NVT"/>
                 <field name="gs25_monitor_quantity"/>
                 <field name="gs25_next_check_date"/>

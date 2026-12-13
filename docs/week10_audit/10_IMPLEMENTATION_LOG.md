@@ -233,3 +233,11 @@ Phân tích đề xuất và bán hàng có List/Pivot. QC và tỷ lệ QC có 
 Dashboard dùng Chart.js từ bundle Odoo, bố cục tự xuống hàng, số và đơn vị rõ ràng, legend có thao tác bàn phím và giữ các liên kết nếu thư viện biểu đồ tải lỗi. Không dùng CDN. Tăng bản vá Dashboard `19.0.1.0.1`, Replenishment `19.0.17.0.1`, Receiving `19.0.24.0.1` và Date Check `19.0.14.0.1`.
 
 Tài khoản quản trị kỹ thuật thiếu quyền đọc cấu hình kệ hoặc lịch Date Check sẽ thấy giải thích trong tab. Dữ liệu và liên kết được bảo vệ theo quyền model hiện hành.
+
+### DEV-RP-01 và phần bổ sung sau nghiệm thu
+
+- Scope drill-down được giữ trong window action động cùng domain, views và search view. Bỏ `id`, `path` và `xml_id` của bản ghi action gốc. Odoo 19 dùng các định danh này để phục hồi action từ URL và có thể gọi `/web/action/load` khi action tạm không còn. Menu báo cáo chuẩn, XML ID, bộ lọc và các chế độ xem giữ nguyên.
+- Hai lối vào Replenishment “Nhu cầu đặt bổ sung” và “Theo dõi tiến độ cung ứng” là client action đặt sẵn tab `need` và `supply`. Cả hai được thêm cùng W10-REPORT, không thay thế báo cáo độc lập. Giữ nguyên.
+- Bổ sung cơ cấu thiếu/đủ nguồn chỉ trên nhóm định mức cần bổ sung, biểu đồ thiếu nguồn tối đa 5 sản phẩm mỗi đơn vị, và cột nhóm đề xuất–duyệt–đặt tách theo đơn vị. Tối đa 4 đơn vị cho phần biểu đồ chi tiết. Bàn giao và nhập giữ nguồn, kỳ và đơn vị riêng. Chỉ số POS ghi rõ đơn vị là dòng CSV hợp lệ.
+- Receiving thêm biểu đồ tỷ lệ đọc trực tiếp từng nhóm tháng/kho/sản phẩm/đơn vị từ SQL View hiện có, không lấy trung bình các tỷ lệ. Danh sách quá hạn ưu tiên hồ sơ duy nhất, hiện tối đa 12 và giữ liên kết theo quyền. Báo cáo List ở cả ba Add-on có độ rộng ưu tiên cho cột sản phẩm hoặc lô.
+- Tăng phiên bản Dashboard `19.0.1.0.2`, Replenishment `19.0.17.0.2`, Receiving `19.0.24.0.2` và Date Check `19.0.14.0.2`. Tiếp tục trên nhánh tinh chỉnh để không đổi checkout đang mount trên DEV hoặc ghi đè tài liệu W10-DEPLOY chưa commit.

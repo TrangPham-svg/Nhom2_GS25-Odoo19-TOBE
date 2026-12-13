@@ -172,6 +172,17 @@ class TestGS25Replenishment(TransactionCase):
             "%Y-%m-%d %H:%M:%S"
         )
 
+    def test_dashboard_drilldown_keeps_scope_and_original_report_views(self):
+        report = self.env.ref("gs25_replenishment.action_gs25_replenishment_proposal_lines")
+        dashboard = self.env["gs25.replenishment.dashboard"].with_user(self.manager)
+        payload = dashboard.get_dashboard("overview", "2026-12-01", "2026-12-13")
+        scoped = payload["links"][0]
+        self.assertEqual(scoped["views"], report.views)
+        self.assertFalse({"id", "path", "xml_id"}.intersection(scoped))
+        self.assertIn(("company_id", "=", self.company.id), scoped["domain"])
+        self.assertIn(("proposal_date", ">=", "2026-11-30 17:00:00"), scoped["domain"])
+        self.assertIn(("proposal_date", "<", "2026-12-13 17:00:00"), scoped["domain"])
+
     def _make_csv(self, rows):
         content = "receipt_ref,line_no,sale_datetime,product_code,quantity\n"
         content += "\n".join(",".join(str(value) for value in row) for row in rows)

@@ -35,3 +35,12 @@ Trạng thái FIX-02 chỉ chuyển sau khi xử lý và kiểm đủ cả hai n
 | FIX-10 | TESTED ISOLATED | Kiểm đếm theo vị trí và giữ phiên bản/điều chỉnh chuẩn. INT-01 và race kiểm giữ chỗ trước khi cách ly. |
 | FIX-11 | TESTED ISOLATED | Ma trận HTTP và hồi quy quyền chứng từ nguồn. |
 | FIX-12 | TESTED ISOLATED | POS chỉ xuất từ kệ khi có cấu hình. Bộ hồi quy đủ và ca POS/kệ/Date Check trên PostgreSQL. |
+
+### Bổ sung theo nghiệm thu dashboard DEV
+
+| Mã | Trạng thái | Căn cứ |
+| --- | --- | --- |
+| DEV-RP-01 | FIXED SOURCE | Scoped window dùng cấu hình báo cáo gốc với domain động. Bản vá bỏ định danh điều hướng của action gốc để tránh phục hồi cửa sổ qua ID chỉ chứa domain mặc định. Chờ nghiệm thu bản vá trên DEV. |
+| GS25-0007 | ĐÚNG NGHIỆP VỤ | 30 đơn vị còn vật lý tại NVT/Tồn kho, cả 30 thuộc lô GS25-SW-TEST-NL05 đã hết hạn. Tồn đủ điều kiện và khả dụng đều bằng 0. |
+
+FIX-02, FIX-06, FIX-08, FIX-11 và UX-STD giữ nguyên trạng thái. Nhánh thất thoát vận chuyển của FIX-02 vẫn BLOCKED.

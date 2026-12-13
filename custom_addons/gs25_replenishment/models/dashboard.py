@@ -46,6 +46,7 @@ class ReplenishmentDashboard(models.AbstractModel):
             )
             sale_count = sum(item["value"] for item in sales["rows"])
             cards.append(self._indicator("Dòng bán hợp lệ đã xác nhận", sale_count, "dòng", tone="success",
+                                         detail="Đếm dòng CSV hợp lệ, độc lập với lượng sản phẩm bán.",
                                          action=self._window(POS, "Phân tích bán hàng", sales_domain,
                                                              xml_id=PREFIX + "action_gs25_pos_sale_lines")))
             charts.append(self._activity_chart(
@@ -78,6 +79,22 @@ class ReplenishmentDashboard(models.AbstractModel):
                                     ("Định mức thiếu nguồn DW", short, "warning")):
             action = self._need_window(report, points.ids, label)
             cards.append(self._indicator(label, len(points), "định mức", tone=tone, action=action))
+        sufficient = orderpoints - short
+        composition = [cards[1], self._indicator(
+            "Không thiếu nguồn DW", len(sufficient), "định mức", tone="success",
+            action=self._need_window(report, sufficient.ids, "Định mức không thiếu nguồn DW"),
+        )]
+        charts = [{"title": "Cơ cấu nguồn DW trong các định mức cần bổ sung",
+                   "type": "doughnut", "rows": composition}]
+        for unit, points in list(short.grouped("product_uom").items())[:4]:
+            rows = []
+            for point in points.sorted(lambda rec: (-data[rec.id]["source_shortage_qty"], rec.id))[:5]:
+                qty = data[point.id]["source_shortage_qty"]
+                rows.append(dict(self._indicator(point.product_id.display_name, qty, unit.display_name, tone="warning",
+                                                 action=self._need_window(report, point.ids, "Định mức thiếu nguồn DW")),
+                                 display=self._number(qty, unit)))
+            charts.append({"title": "Thiếu nguồn DW · Tối đa 5 sản phẩm theo %s" % unit.display_name,
+                           "horizontal": True, "rows": rows})
         rows = []
         for point in orderpoints.sorted(lambda rec: (rec not in short, rec.id))[:50]:
             line = data[point.id]
@@ -89,8 +106,8 @@ class ReplenishmentDashboard(models.AbstractModel):
             rows.append({"label": point.product_id.display_name, "cells": cells,
                          "action": self._need_window(report, point.ids, "Định mức của sản phẩm")})
         return {"cards": cards, "empty": not orderpoints,
-                "scope": "Tại thời điểm tải, theo kho cửa hàng và nguồn DW. Dùng cùng bộ ứng viên với thao tác lập đề xuất.",
-                "charts": [{"title": "Nhu cầu hiện tại và thiếu nguồn DW", "rows": cards}],
+                "scope": "Tại thời điểm tải, theo kho cửa hàng và nguồn DW. Biểu đồ thiếu nguồn hiển thị tối đa 4 đơn vị tính.",
+                "charts": charts,
                 "tables": [{"title": "Nhu cầu đặt bổ sung · Tối đa 50 định mức, ưu tiên thiếu nguồn",
                             "columns": ["Sản phẩm", "ĐVT", "Tồn vật lý", "Tồn đủ điều kiện", "Dự báo",
                                         "Đề xuất", "Khả dụng DW", "Thiếu nguồn"], "rows": rows}]}
@@ -130,15 +147,16 @@ class ReplenishmentDashboard(models.AbstractModel):
         lines_domain = self._company_domain() + self._period_domain("proposal_date", start, stop)
         approved_domain = lines_domain + [("proposal_state", "in", ["approved", "ordered"])]
         line_report = PREFIX + "action_gs25_replenishment_proposal_lines"
+        comparison, quantity_charts = self._supply_comparison(lines_domain, approved_domain, line_report)
         tables = [
-            self._supply_comparison(lines_domain, approved_domain, line_report),
+            comparison,
             self._supply_moves(dispatch, "Lượng DW bàn giao theo ngày bàn giao"),
             self._supply_moves(receipt, "Lượng thực nhập NVT theo ngày hoàn tất NVT/IN"),
         ]
         return {"cards": cards, "tables": tables,
-                "charts": [{"title": "Tiến độ xuất DW theo ngày dự kiến", "type": "doughnut", "rows": rows}],
+                "charts": [{"title": "Tiến độ xuất DW theo ngày dự kiến", "type": "doughnut", "rows": rows}, *quantity_charts],
                 "empty": not scheduled and not any(card["value"] for card in cards) and not any(table["rows"] for table in tables),
-                "scope": "Theo mốc ngày ghi trên từng chỉ số. Chuyến đã xuất thiếu mốc bàn giao chỉ xuất hiện trong tiến độ. "
+                "scope": "So sánh tối đa 4 đơn vị tính; bàn giao và nhập dùng mốc riêng. Chuyến thiếu mốc bàn giao chỉ xuất hiện trong tiến độ. "
                          "NVT/IN chỉ tính một lần, trước chặng lưu kho."}
 
     def _supply_comparison(self, domain, approved_domain, report):
@@ -150,13 +168,26 @@ class ReplenishmentDashboard(models.AbstractModel):
                                                     ["product_id", "proposal_state"], ["approved_qty:sum"]):
             approved, ordered = totals[product.id]
             totals[product.id] = (approved + qty, ordered + (qty if state == "ordered" else 0))
-        return {"title": "Đề xuất, duyệt và đặt theo ngày đề xuất · Tối đa 30 sản phẩm",
-                "columns": ["Sản phẩm", "ĐVT", "Đề xuất", "Duyệt", "Đặt"],
-                "rows": [{"label": product.display_name, "cells": [product.uom_id.display_name, *[
-                    self._number(qty, product.uom_id) for qty in (suggested, *totals[product.id])
-                ]], "action": self._window(LINES, "Phân tích theo sản phẩm", domain + [
-                    ("product_id", "=", product.id)
-                ], xml_id=report)} for product, suggested in proposed]}
+        rows = []
+        by_unit = {}
+        for product, suggested in proposed:
+            unit = product.uom_id
+            values = (suggested, *totals[product.id])
+            display = [self._number(qty, unit) for qty in values]
+            action = self._window(LINES, "Phân tích theo sản phẩm", domain + [
+                ("product_id", "=", product.id),
+            ], xml_id=report)
+            rows.append({"label": product.display_name, "cells": [unit.display_name, *display], "action": action})
+            by_unit.setdefault(unit, []).append({
+                "label": product.display_name, "unit": unit.display_name,
+                "values": values, "displays": display, "action": action,
+            })
+        table = {"title": "Đề xuất, duyệt và đặt theo ngày đề xuất · Tối đa 30 sản phẩm",
+                 "columns": ["Sản phẩm", "ĐVT", "Đề xuất", "Duyệt", "Đặt"], "rows": rows}
+        charts = [{"title": "Đề xuất, duyệt và đặt · %s · Tối đa 5 sản phẩm" % unit.display_name,
+                   "series": ["Đề xuất", "Duyệt", "Đặt"], "horizontal": True, "rows": points[:5]}
+                  for unit, points in list(by_unit.items())[:4]]
+        return table, charts
 
     def _supply_moves(self, picking_domain, title):
         Move = self.env["stock.move"]

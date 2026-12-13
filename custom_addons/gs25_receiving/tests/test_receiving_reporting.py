@@ -178,6 +178,7 @@ class TestReceivingReporting(ShelfFixture, TransactionCase):
         dashboard = self.env["gs25.receiving.dashboard"].with_user(self.manager).get_dashboard("quality")
         warning = next(card for card in dashboard["cards"] if card["label"] == "Dòng lịch sử thiếu lượng kiểm tra")
         self.assertEqual(warning["value"], 1)
+        self.assertEqual([row["value"] for row in dashboard["charts"][1]["rows"]], [80])
         self.assertEqual(self._report("quality").search(warning["action"]["domain"]).picking_id, legacy)
 
     def test_rc6_d_exception_progress_and_overdue_flags(self):
@@ -192,6 +193,10 @@ class TestReceivingReporting(ShelfFixture, TransactionCase):
         row.invalidate_recordset()
         self.assertTrue(row.overdue)
         self.assertEqual(row.state, "sent_dw")
+        dashboard = self.env["gs25.receiving.dashboard"].with_user(self.manager).get_dashboard("exceptions")
+        overdue = dashboard["tables"][0]["rows"]
+        self.assertEqual([entry["label"] for entry in overdue], [case.display_name])
+        self.assertEqual(self._report("exception").search(overdue[0]["action"]["domain"]).case_id, case)
         case._gs25_update({"state": "closed"})
         self.env.flush_all()
         row.invalidate_recordset()
