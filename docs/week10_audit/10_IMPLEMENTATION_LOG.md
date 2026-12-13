@@ -242,6 +242,13 @@ Dashboard dùng Chart.js từ bundle Odoo, bố cục tự xuống hàng, số v
 
 Tài khoản quản trị kỹ thuật thiếu quyền đọc cấu hình kệ hoặc lịch Date Check sẽ thấy giải thích trong tab. Dữ liệu và liên kết được bảo vệ theo quyền model hiện hành.
 
+### 13/12/2026 · W10-DEPLOY Dashboard Refinement
+
+- Bắt đầu bảo trì lúc 07:57:55 giờ Việt Nam. Checkpoint tài liệu lần triển khai trước `43747a52e1e5025f9e34070d24239ca5d6c86893`. Merge vào `feature/week10-improvements` tại `eb7a239470f94b112eb8a2bb9269a160ce0ec942`, giữ lịch sử `59f79f2` và `508ec53`. Xung đột chỉ ở ba tài liệu audit có nội dung bổ sung cuối tệp. Đã giữ cả hai phần nội dung, xác minh 159 file source đang mount khớp bản đã kiểm thử và hai tệp ERD giữ nguyên SHA-256.
+- Backup DEV `dashboard-refinement-20261213-075755` ngoài repository. Dump 10.695.060 byte, filestore 43.155.427 byte, image 921.135.104 byte. Lưu source và cấu hình cùng mốc, đủ 13 checksum SHA-256. Restore cách ly nạp registry của bản cũ, khớp 41/41 fingerprint và đọc 1.732 tệp đính kèm, 0 thiếu và 0 lệch checksum.
+- Một CLI với HTTP/Cron tắt nâng cấp phối hợp Dashboard `19.0.1.0.2`, Replenishment `19.0.17.0.2`, Receiving `19.0.24.0.2` và Date Check `19.0.14.0.2`. Exit 0, registry nạp, bốn module installed và 41/41 fingerprint khớp trước/sau. Không thay đổi quyền, thông tin xác thực hoặc dữ liệu nghiệp vụ. Không rollback.
+- Kết thúc bảo trì lúc 08:04:03 giờ Việt Nam. Chrome DEV và ORM smoke đạt trước khi mở Odoo chính. HTTP health và trang đăng nhập trả 200. Không restart PostgreSQL, không truy cập DEMO, không push hoặc merge vào develop/main. [Kết quả smoke](11_TESTING_RESULTS.md#w10-deploy--smoke-dashboard-refinement-trên-dev)
+
 ### DEV-RP-01 và phần bổ sung sau nghiệm thu
 
 - Scope drill-down được giữ trong window action động cùng domain, views và search view. Bỏ `id`, `path` và `xml_id` của bản ghi action gốc. Odoo 19 dùng các định danh này để phục hồi action từ URL và có thể gọi `/web/action/load` khi action tạm không còn. Menu báo cáo chuẩn, XML ID, bộ lọc và các chế độ xem giữ nguyên.

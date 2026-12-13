@@ -335,3 +335,18 @@ Trước vá, Chrome giữ domain khi chuyển view trong cùng controller. Tái
 | Qua vai trò trên DEV | PENDING | Chưa triển khai phiên bản tinh chỉnh hoặc chạy ca giao dịch trên DEV. Trạng thái FIX và UX-STD giữ nguyên. |
 
 Ảnh Chrome lưu ngoài Git tại `%TEMP%/gs25-rp01-evidence`. Ca hồi quy không cộng vào tổng W10-TEST đã báo cáo.
+
+### W10-DEPLOY · Smoke Dashboard Refinement trên DEV
+
+| Kiểm tra | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| Backup, restore và nâng cấp | PASS | 13 checksum hợp lệ, registry cũ nạp trên bản restore, 1.732 tệp kiểm được. CLI DEV exit 0, registry và bốn phiên bản đích đúng. |
+| Bảo toàn dữ liệu | PASS | 41/41 fingerprint khớp. Có 7 đề xuất, 31 chứng từ kho, 623 move, 989 quant, 380 lô, 22 phiếu Date Check, 2 hồ sơ Receiving, 200 sản phẩm GS25, 200 Min–Max bật GS25 và 200 định mức kệ. |
+| DEV-RP-01 · backend | PASS | Kỳ 01–13/12/2026 có 5 phiếu và 5 dòng drill-down. Kiểm tra domain công ty và thời gian, List/Pivot, cấu hình bộ lọc trạng thái của báo cáo gốc. |
+| Receiving và Date Check · backend | PASS | Kỳ trên có 4 phiếu tiếp nhận và 1 phiếu Date Check đã xử lý. List/Pivot/Graph đọc được định nghĩa và domain đúng ngày. Calendar nạp được định nghĩa view. Sáu SQL View Receiving truy vấn được, tỷ lệ QC giữ 8/10 = 80%. |
+| Dashboard và quyền · backend | PASS trong phạm vi smoke | 11 tab qua ORM với cả quản trị và quản lý. Bốn tài khoản còn lại bị từ chối theo quyền hiện hành. Kiểm kỳ rỗng và schema chuỗi dữ liệu biểu đồ. |
+| DEV-RP-01 · Chrome DEV | PASS | Tài khoản quản trị đăng nhập trực tiếp trong Chrome. List, Pivot, tải lại và List giữ 5 dòng cùng domain công ty và thời gian. Lối mở báo cáo trực tiếp giữ bộ lọc trạng thái mặc định. |
+| Receiving và Date Check · Chrome DEV | PASS | List/Pivot/Graph/List giữ 4 phiếu tiếp nhận và 1 phiếu đã xử lý tương ứng, cùng domain của drill-down. |
+| Giao diện, assets và JavaScript · Chrome DEV | PASS trong phạm vi smoke | Mở 11 tab, kiểm Chart.js, tooltip, kỳ rỗng, Calendar và drill-down. Bundle chính và Pivot lazy trả 200. Không lỗi JavaScript/OWL trong ca smoke đã chạy. |
+| Dịch vụ và Cron sau mở lại | PASS, #27 PENDING VERIFICATION | HTTP health và đăng nhập trả 200. Registry chính nạp và log DEV không ghi ERROR/CRITICAL tại 08:05:18. #22 tự chạy 08:04:59, số lỗi liên tiếp bằng 0. #27 vẫn bật, lượt dự kiến 08:45:09 chưa đến. #23–26 tiếp tục tắt. |
+| Nghiệm thu người dùng | PENDING | Bằng chứng ở trên là smoke tự động DEV với tài khoản quản trị. Nghiệm thu theo tài khoản và nghiệp vụ thật giữ ngoài kết quả PASS đã ghi. |

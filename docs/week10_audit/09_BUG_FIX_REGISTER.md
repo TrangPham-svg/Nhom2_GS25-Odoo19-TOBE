@@ -55,3 +55,8 @@ Trạng thái FIX-02 chỉ chuyển sau khi xử lý và kiểm đủ cả hai n
 | GS25-0007 | ĐÚNG NGHIỆP VỤ | 30 đơn vị còn vật lý tại NVT/Tồn kho, cả 30 thuộc lô GS25-SW-TEST-NL05 đã hết hạn. Tồn đủ điều kiện và khả dụng đều bằng 0. |
 
 FIX-02, FIX-06, FIX-08, FIX-11 và UX-STD giữ nguyên trạng thái. Nhánh thất thoát vận chuyển của FIX-02 vẫn BLOCKED.
+
+### Dashboard Refinement sau nâng cấp DEV
+
+- DEV-RP-01 đã triển khai trên DEV. Chrome với tài khoản quản trị xác nhận kỳ 01–13/12/2026 giữ 5 dòng qua List, Pivot, tải lại và List, đồng thời menu trực tiếp giữ bộ lọc mặc định. Nghiệm thu thủ công DEV vẫn chờ người dùng.
+- FIX-02, FIX-06, FIX-08 và UX-STD giữ PARTIAL. FIX-11 giữ TESTED ISOLATED. Nhánh ghi giảm thất thoát vận chuyển giữ BLOCKED.
