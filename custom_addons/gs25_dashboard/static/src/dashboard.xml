@@ -1,5 +1,38 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
+    <t t-name="gs25_dashboard.Chart">
+        <section class="card p-3 o_gs25_chart">
+            <h2 class="h5 mb-2" t-esc="props.chart.title"/>
+            <div class="o_gs25_chart_body" t-att-class="{'o_gs25_chart_doughnut': props.chart.type === 'doughnut'}">
+                <div t-if="this.chartAvailable" class="o_gs25_chart_canvas">
+                    <canvas t-ref="canvas" role="img" t-att-aria-label="props.chart.title"/>
+                </div>
+                <details t-if="props.chart.type === 'line' || props.chart.series" class="mt-2">
+                    <summary>Chi tiết theo kỳ</summary>
+                    <t t-call="gs25_dashboard.ChartValues"/>
+                </details>
+                <t t-else="" t-call="gs25_dashboard.ChartValues"/>
+            </div>
+        </section>
+    </t>
+    <t t-name="gs25_dashboard.ChartValues">
+        <ul class="o_gs25_chart_values list-unstyled mb-0 mt-2">
+            <li t-foreach="props.chart.rows" t-as="row" t-key="row_index">
+                <span aria-hidden="true" class="o_gs25_chart_dot"
+                      t-att-style="'background: ' + this.color(row, row_index)"/>
+                <button t-if="row.action" type="button" class="btn btn-link text-start p-0"
+                        t-on-click="() => props.open(row.action)" t-esc="row.label"/>
+                <span t-else="" t-esc="row.label"/>
+                <t t-if="props.chart.series">
+                    <small t-foreach="props.chart.series" t-as="series" t-key="series_index">
+                        <t t-esc="series"/> <strong t-esc="row.displays[series_index]"/> <t t-esc="row.unit"/>
+                    </small>
+                </t>
+                <strong t-else=""><t t-esc="row.display"/> <t t-esc="row.unit"/></strong>
+                <small t-if="props.chart.type === 'doughnut'" class="text-muted" t-esc="this.share(row)"/>
+            </li>
+        </ul>
+    </t>
     <t t-name="gs25_dashboard.Dashboard">
         <main class="o_gs25_dashboard overflow-auto h-100 p-3 p-lg-4">
             <h1 class="h3 mb-2" t-esc="props.action.name"/>
@@ -48,22 +81,16 @@
                         <small t-if="card.detail" class="text-muted" t-esc="card.detail"/>
                     </div>
                 </div>
-                <p t-if="state.data.empty" class="alert alert-light" role="status">Chưa có dữ liệu trong phạm vi này.</p>
-                <section t-foreach="state.data.charts || []" t-as="chart" t-key="chart_index" class="card p-3 mb-3">
-                    <h2 class="h5" t-esc="chart.title"/>
-                    <p t-if="!chart.rows.length" class="text-muted mb-0">Chưa có dữ liệu.</p>
-                    <div t-foreach="chart.rows" t-as="row" t-key="row_index" class="o_gs25_chart_row mb-2">
-                        <button t-if="row.action" type="button" class="btn btn-link text-start p-0"
-                                t-on-click="() => this.open(row.action)" t-esc="row.label"/>
-                        <span t-else="" t-esc="row.label"/>
-                        <div class="o_gs25_chart_track" aria-hidden="true"><div t-att-data-tone="row.tone" t-att-style="'width: ' + this.barWidth(chart, row)"/></div>
-                        <span><t t-esc="row.display"/> <t t-esc="row.unit"/></span>
-                    </div>
-                </section>
-                <section t-foreach="state.data.tables || []" t-as="table" t-key="table_index" class="card p-3 mb-3">
+                <p t-if="state.data.empty" class="alert alert-light" role="status"
+                   t-esc="state.data.empty_message || 'Chưa có dữ liệu trong phạm vi này.'"/>
+                <div t-if="this.charts.length" class="o_gs25_charts mb-3">
+                    <DashboardChart t-foreach="this.charts" t-as="chart" t-key="chart.title"
+                                    chart="chart" open.bind="open"/>
+                </div>
+                <section t-foreach="this.tables" t-as="table" t-key="table_index" class="card p-3 mb-3">
                     <h2 class="h5" t-esc="table.title"/>
                     <div class="table-responsive">
-                        <table class="table table-sm mb-0">
+                        <table class="table table-sm mb-0 o_gs25_report_table">
                             <thead><tr><th t-foreach="table.columns" t-as="col" t-key="col_index" scope="col" t-esc="col"/></tr></thead>
                             <tbody>
                                 <tr t-foreach="table.rows" t-as="row" t-key="row_index">

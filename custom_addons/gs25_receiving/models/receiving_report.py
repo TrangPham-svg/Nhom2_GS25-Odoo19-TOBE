@@ -230,9 +230,8 @@ class QualityRateReport(models.Model):
                    sum(inspected_qty) AS inspected_qty, sum(accepted_qty) AS accepted_qty,
                    100.0 * sum(accepted_qty) / nullif(sum(inspected_qty), 0) AS acceptance_rate
               FROM gs25_receiving_report_quality
-             WHERE is_current
+             WHERE is_current AND inspected_qty > 0
           GROUP BY company_id, warehouse_id, product_id, uom_id, month
-            HAVING sum(inspected_qty) > 0
         """))
 
 

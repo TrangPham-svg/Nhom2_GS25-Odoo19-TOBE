@@ -1,5 +1,7 @@
 from datetime import timedelta
 
+from odoo.tools import format_date, formatLang
+
 from odoo import fields, models
 
 
@@ -58,9 +60,20 @@ class DateCheckDashboard(models.AbstractModel):
                                  ("expired", "Hết hạn", "danger"), ("no_date", "Chưa có hạn sử dụng", "secondary")):
             matched = buckets.get(key, self.env[LOT])
             rows.append(self._indicator(label, len(matched), "lô", tone=tone, action=self._lot_link(label, matched)))
-        return {"scope": "Lô còn tồn bán NVT tại thời điểm tải, phân loại theo hạn của báo cáo Date Check.",
-                "cards": rows, "charts": [{"title": "Lô còn tồn bán theo hạn sử dụng", "rows": rows}],
+        priority = (buckets.get("expired", self.env[LOT]) | buckets.get("near_expiry", self.env[LOT]))
+        labels = dict(lots.fields_get(["gs25_expiry_status"], ["selection"])["gs25_expiry_status"]["selection"])
+        return {"scope": "Tồn vật lý trong phạm vi bán NVT, gồm lô hết hạn đã bị loại khỏi nguồn đủ điều kiện.",
+                "cards": rows, "charts": [{"title": "Cơ cấu hạn sử dụng", "type": "doughnut", "rows": rows}],
+                "tables": [{"title": "Ưu tiên kiểm tra · Tối đa 20 lô, hết hạn trước",
+                            "columns": ["Lô", "Sản phẩm", "Hạn sử dụng", "Trạng thái"],
+                            "rows": [{"label": lot.name, "cells": [lot.product_id.display_name,
+                                      self._expiry_date(lot), labels[lot.gs25_expiry_status]],
+                                      "action": self._lot_link("Lô ưu tiên kiểm tra", lot)}
+                                     for lot in priority.sorted(lambda lot: (lot.expiration_date, lot.id))[:20]]}],
                 "empty": not lots, "links": [self._lot_link("Tình trạng hạn sử dụng", lots | self._lot_scope(quarantine=True))]}
+
+    def _expiry_date(self, lot):
+        return format_date(self.env, fields.Datetime.context_timestamp(lot, lot.expiration_date).date()) if lot.expiration_date else "—"
 
     def _result_link(self, label, domain):
         view = "view_gs25_date_check_results_report_"
@@ -75,7 +88,7 @@ class DateCheckDashboard(models.AbstractModel):
         waiting = self._company_domain() + [("state", "=", "approved")] + self._period_domain("check_date", start, stop)
         record = self.env[RECORD]
         labels = dict(record.fields_get(["handling_action"], ["selection"])["handling_action"]["selection"])
-        rows = [self._indicator(labels.get(method) or "Chưa phân loại", count, "phiếu", tone="success",
+        rows = [self._indicator(labels.get(method) or "Chưa phân loại", count, "phiếu", tone={"monitor": "warning", "priority_sale": "info", "remove": "danger"}.get(method, ""),
                                 action=self._result_link("Phiếu đã xử lý", done + [("handling_action", "=", method)]))
                 for method, count in record._read_group(done, ["handling_action"], ["__count"])]
         done_count = sum(row["value"] for row in rows)
@@ -85,7 +98,11 @@ class DateCheckDashboard(models.AbstractModel):
                     self._indicator("Đã xử lý", done_count, "phiếu", tone="success", action=self._result_link("Đã xử lý", done)),
                     self._indicator("Đã xác nhận, chờ xử lý", waiting_count, "phiếu", tone="info",
                                     action=self._result_link("Đã xác nhận, chờ xử lý", waiting)),
-                ], "charts": [{"title": "Phiếu đã xử lý theo phương án cuối cùng", "rows": rows}],
+                ], "charts": [
+                    {"title": "Phương án xử lý cuối cùng", "type": "doughnut", "rows": rows},
+                    self._activity_chart(RECORD, done, "processed_date", start, stop, "Phiếu đã xử lý", "phiếu",
+                                         lambda domain: self._result_link("Phiếu đã xử lý", domain)),
+                ],
                 "empty": not done_count and not waiting_count}
 
     def _schedule(self):
@@ -93,15 +110,19 @@ class DateCheckDashboard(models.AbstractModel):
         day_start = self._dashboard_midnight(today)
         day_end = self._dashboard_midnight(today + timedelta(days=1))
         base = self._company_domain() + [("active", "=", True)]
+        Schedule = self.env[SCHEDULE]
+        can_read_schedule = Schedule.has_access("read")
         cards = []
-        for label, part, tone in (
+        conditions = (
             ("Lịch quá hạn", [("next_due_at", "<", day_start)], "danger"),
             ("Lịch đến hạn hôm nay", self._period_domain("next_due_at", day_start, day_end), "warning"),
             ("Lịch sắp đến", [("next_due_at", ">=", day_end)], "info"),
-        ):
+        )
+        for label, part, tone in conditions if can_read_schedule else ():
             domain = base + part
-            cards.append(self._indicator(label, self.env[SCHEDULE].search_count(domain), "lịch", tone=tone,
+            cards.append(self._indicator(label, Schedule.search_count(domain), "lịch", tone=tone,
                                          action=self._window(SCHEDULE, label, domain, xml_id=PREFIX + "action_dc_schedule")))
+        scheduled = list(cards)
         lots = self._lot_scope()
         recheck = lots.filtered_domain([("gs25_handling_status", "=", "monitor"),
                                         ("gs25_next_check_date", "!=", False), ("gs25_monitor_completed_at", "=", False)])
@@ -113,24 +134,56 @@ class DateCheckDashboard(models.AbstractModel):
             ), "warning"),
         ):
             cards.append(self._indicator(label, len(match), "lô", tone=tone, action=self._lot_link(label, match, "recheck")))
-        return {"scope": "Lịch định kỳ đang hiệu lực và lô còn tồn bán chưa hoàn tất kiểm tra lại. Mốc ngày theo múi giờ tài khoản.",
+        calendar = self._window(SCHEDULE, "Mở lịch kiểm tra", base, xml_id=PREFIX + "action_dc_schedule")
+        if calendar:
+            calendar["views"] = sorted(calendar["views"], key=lambda view: view[1] != "calendar")
+        scope = ("Lịch định kỳ đang hiệu lực. " if can_read_schedule else
+                 "Tài khoản chưa có quyền xem lịch định kỳ. ")
+        return {"scope": scope + "Lô còn tồn chưa hoàn tất kiểm tra lại. Mốc ngày theo múi giờ tài khoản.",
                 "cards": cards, "empty": not any(card["value"] for card in cards),
-                "charts": [{"title": "Lịch định kỳ đang hiệu lực", "rows": cards[:3]}],
-                "links": [self._window(SCHEDULE, "Lịch kiểm tra định kỳ", base, xml_id=PREFIX + "action_dc_schedule"),
-                          self._lot_link("Theo dõi kiểm tra lại", recheck, "recheck")]}
+                "empty_message": "Chưa có lịch đang hiệu lực hoặc lô đến hạn kiểm tra lại.",
+                "charts": [{"title": "Lịch định kỳ đang hiệu lực", "type": "doughnut", "rows": scheduled}],
+                "links": [action for action in (calendar, self._lot_link("Theo dõi kiểm tra lại", recheck, "recheck"))
+                          if action]}
 
     def _quarantine(self):
         lots = self._lot_scope(quarantine=True)
         expiry = lots.filtered_domain([("gs25_expiry_status", "=", "expired")])
+        source = self.env.get("gs25.receiving.report.quarantine")
+        domain = self._company_domain() + [("lot_id", "in", lots.ids)]
+        sources = {}
         link = False
-        if "gs25.receiving.report.quarantine" in self.env:
-            link = self._window("gs25.receiving.report.quarantine", "Nguồn hồ sơ và vị trí cách ly",
-                                self._company_domain() + [("lot_id", "in", lots.ids)],
+        if source is not None and source.has_access("read"):
+            link = self._window(source._name, "Nguồn hồ sơ và vị trí cách ly", domain,
                                 xml_id="gs25_receiving.action_report_quarantine")
+        quant = self.env["stock.quant"]
+        groups = quant._read_group(self.env[LOT]._gs25_dc_report_quarantine_domain() + [
+            ("lot_id", "in", lots.ids),
+        ], ["lot_id", "location_id"], ["quantity:sum"], order="lot_id,location_id",
+            having=[("quantity:sum", ">", 0)], limit=30)
+        if link and groups:
+            sources = {(row.lot_id, row.location_id): row for row in source.search(domain + [
+                ("lot_id", "in", [lot.id for lot, _, _ in groups]),
+                ("location_id", "in", [location.id for _, location, _ in groups]),
+            ])}
+        details = []
+        for lot, location, qty in groups:
+            product = lot.product_id
+            row = sources.get((lot, location))
+            details.append({"label": product.display_name, "cells": [
+                lot.name, self._expiry_date(lot), formatLang(self.env, qty, dp="Product Unit"),
+                product.uom_id.display_name, location.display_name,
+                " · ".join(filter(None, [row.cases, row.dc_sources])) or "—" if row else "—",
+            ], "action": self._window(source._name, "Nguồn hồ sơ cách ly", domain + [("id", "=", row.id)],
+                                      xml_id="gs25_receiving.action_report_quarantine") if row else
+                         self._lot_link("Lô có tồn cách ly", lot)})
         return {"scope": "Tồn cách ly NVT theo cấu hình Receiving. Chỉ hiển thị nguồn hồ sơ khi có quyền báo cáo Receiving.",
                 "cards": [
                     self._indicator("Lô có tồn cách ly", len(lots), "lô", tone="warning",
                                     action=self._lot_link("Lô có tồn cách ly", lots)),
                     self._indicator("Lô hết hạn trong cách ly", len(expiry), "lô", tone="danger",
                                     action=self._lot_link("Lô hết hạn trong cách ly", expiry)),
-                ], "empty": not lots, "links": [link] if link else []}
+                ], "empty": not lots, "links": [link] if link else [],
+                "tables": [{"title": "Tồn cách ly theo lô và vị trí · Tối đa 30 dòng",
+                            "columns": ["Sản phẩm", "Lô", "Hạn sử dụng", "Số lượng", "ĐVT", "Vị trí", "Hồ sơ nguồn"],
+                            "rows": details}]}

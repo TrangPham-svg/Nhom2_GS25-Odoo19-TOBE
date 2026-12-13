@@ -46,3 +46,12 @@ Trạng thái FIX-02 chỉ chuyển sau khi xử lý và kiểm đủ cả hai n
 | FIX-08 | PARTIAL | Đã đối chiếu ACL hiệu lực của sáu tài khoản trên Inventory, Purchase và POS chuẩn. Còn nghiệm thu record rules, menu và thao tác thực tế theo vai trò. |
 | FIX-11 | TESTED ISOLATED | DEV không có tệp Receiving gắn cờ video kiểm đếm hoặc minh chứng QC để chạy lại ca HTTP theo vai trò. Còn nghiệm thu liên kết tệp với tài khoản thật. |
 | UX-STD | PARTIAL | Chrome có cửa sổ đã mở được trang đăng nhập DEV. Ca khôi phục focus sau khi đóng wizard cần phiên đăng nhập thật. |
+
+### Bổ sung theo nghiệm thu dashboard DEV
+
+| Mã | Trạng thái | Căn cứ |
+| --- | --- | --- |
+| DEV-RP-01 | FIXED SOURCE | Scoped window dùng cấu hình báo cáo gốc với domain động. Bản vá bỏ định danh điều hướng của action gốc để tránh phục hồi cửa sổ qua ID chỉ chứa domain mặc định. Chờ nghiệm thu bản vá trên DEV. |
+| GS25-0007 | ĐÚNG NGHIỆP VỤ | 30 đơn vị còn vật lý tại NVT/Tồn kho, cả 30 thuộc lô GS25-SW-TEST-NL05 đã hết hạn. Tồn đủ điều kiện và khả dụng đều bằng 0. |
+
+FIX-02, FIX-06, FIX-08, FIX-11 và UX-STD giữ nguyên trạng thái. Nhánh thất thoát vận chuyển của FIX-02 vẫn BLOCKED.

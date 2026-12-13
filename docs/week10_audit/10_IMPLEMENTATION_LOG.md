@@ -198,3 +198,54 @@ File cập nhật trong W10-TEST gồm `09_BUG_FIX_REGISTER.md`, `10_IMPLEMENTAT
 - Restore chính bộ backup vừa tạo trên PostgreSQL, mạng nội bộ và volume cách ly. Registry tuần 7 nạp thành công, 37/37 fingerprint khớp và 1.732 tệp đính kèm khớp checksum. PostgreSQL cách ly được dừng sau khi xác minh, tài nguyên và backup được giữ lại.
 - Một CLI với HTTP và Cron tắt đã cài Dashboard và nâng cấp phối hợp ba Add-on, exit code 0, registry nạp thành công. Phiên bản DEV hiện tại gồm Replenishment `19.0.17.0.0`, Receiving `19.0.24.0.0`, Date Check `19.0.14.0.0`, Dashboard `19.0.1.0.0`. 37/37 fingerprint khớp trước/sau nâng cấp. Không cần rollback.
 - Sau smoke trên loopback với Cron tắt, đã mở lại Odoo chính. Giữ #22 và #27 bật, #23–26 tắt. Không chạy Cron thủ công, không tạo giao dịch kiểm thử trên DEV và không thao tác DEMO. [Kết quả smoke DEV](11_TESTING_RESULTS.md#w10-deploy--smoke-dev).
+
+## W10-REPORT · Tinh chỉnh sau nghiệm thu DEV
+
+Checkpoint nguồn `022cea174646da00f3b0ce6c0576ad56c6914921`. Làm việc trong worktree và nhánh `feature/week10-report-refinement` để checkout đang mount trên DEV giữ nguyên. Đối chiếu action, XML ID, view được gắn, bộ lọc và nhóm mặc định ở bản tuần 7 `7b196b0`, trước W10-REPORT `80a7c36` và sau W10-REPORT `db1ef58`. Các action cũ vẫn giữ thiết kế trước đó.
+
+| Báo cáo | Trước W10-REPORT | Sau W10-REPORT và bản tinh chỉnh |
+| --- | --- | --- |
+| Replenishment · Phân tích đề xuất | List, Pivot | List, Pivot |
+| Replenishment · Phân tích bán hàng | Pivot, List | Pivot, List |
+| Replenishment · Mức tồn kho tối thiểu | List | List |
+| Replenishment · Tiến độ cung ứng | Dashboard bổ sung điểm mở List chứng từ trong W10-REPORT | Dashboard và List chứng từ giữ nguyên |
+| Receiving · Tiếp nhận | List, Pivot, Graph | List, Pivot, Graph |
+| Receiving · Sai lệch số lượng | List | List |
+| Receiving · Chất lượng hàng nhập | List | List |
+| Receiving · Tỷ lệ đạt chất lượng | List | List |
+| Receiving · Ngoại lệ | List | List |
+| Receiving · Tồn cách ly | List | List |
+| Receiving · Nhu cầu lên kệ | List, Form | List, Form |
+| Receiving · Lịch sử lên kệ | List | List |
+| Date Check · Tình trạng HSD | List | List |
+| Date Check · Kết quả xử lý | List, Pivot, Graph | List, Pivot, Graph |
+| Date Check · Theo dõi kiểm tra lại | List | List |
+| Date Check · Lịch định kỳ | List, Calendar, Form ở bản trước W10-REPORT | Bảo toàn action gốc, liên kết dashboard mở Calendar trước |
+
+Phân tích đề xuất và bán hàng có List/Pivot. QC và tỷ lệ QC có List. Bản tinh chỉnh giữ các action này và không thêm Graph hoặc measure khi chưa có mẫu số và đơn vị phù hợp. Báo cáo tỷ lệ tiếp tục tách theo tháng trọn, kho, sản phẩm và đơn vị tính.
+
+| Add-on | Tab | Thay đổi |
+| --- | --- | --- |
+| Replenishment | Tổng quan | Doughnut trạng thái phiếu, cơ cấu dòng POS theo mục đích, biểu đồ đường dòng bán hợp lệ theo kỳ. |
+| Replenishment | Nhu cầu | Biểu đồ số định mức cần bổ sung và thiếu nguồn DW. Giữ bảng chi tiết tồn, dự báo và nguồn, tối đa 50 dòng. |
+| Replenishment | Cung ứng | Cơ cấu tiến độ xuất DW. Gộp lượng đề xuất, duyệt và đặt theo sản phẩm, tối đa 30 sản phẩm. Bàn giao DW và nhập NVT giữ bảng và mốc riêng. |
+| Receiving | Tiếp nhận | Cơ cấu trạng thái; cột so sánh số phiếu có sai lệch và có hàng không đạt hoặc chờ xác minh. |
+| Receiving | Chất lượng | Cột theo kết quả QC có thể giao nhau. Báo dòng thiếu mẫu số, tiếp tục dùng tỷ lệ có trọng số trên mẫu đủ. |
+| Receiving | Ngoại lệ | Cơ cấu trạng thái và KPI quá hạn riêng; giữ liên kết hồ sơ và tồn cách ly. |
+| Receiving | Lên kệ | Cột so sánh các điều kiện có thể giao nhau. KPI phiếu hoàn tất tiếp tục lấy theo kỳ. |
+| Date Check | Hạn sử dụng | Doughnut, số và phần trăm từng nhóm, danh sách ưu tiên tối đa 20 lô và liên kết chi tiết. |
+| Date Check | Xử lý | Cơ cấu phương án cuối, biểu đồ đường theo ngày xử lý hoặc nhóm tuần/tháng, giữ các view hiện có. |
+| Date Check | Lịch | Lịch quá hạn, hôm nay, sắp đến và lô kiểm lại. Liên kết Calendar và thông báo phù hợp khi trống. |
+| Date Check | Cách ly | Tối đa 30 nhóm lô/vị trí có tồn. Hồ sơ nguồn chỉ hiển thị khi báo cáo Receiving đọc được bằng quyền người dùng. |
+
+Dashboard dùng Chart.js từ bundle Odoo, bố cục tự xuống hàng, số và đơn vị rõ ràng, legend có thao tác bàn phím và giữ các liên kết nếu thư viện biểu đồ tải lỗi. Không dùng CDN. Tăng bản vá Dashboard `19.0.1.0.1`, Replenishment `19.0.17.0.1`, Receiving `19.0.24.0.1` và Date Check `19.0.14.0.1`.
+
+Tài khoản quản trị kỹ thuật thiếu quyền đọc cấu hình kệ hoặc lịch Date Check sẽ thấy giải thích trong tab. Dữ liệu và liên kết được bảo vệ theo quyền model hiện hành.
+
+### DEV-RP-01 và phần bổ sung sau nghiệm thu
+
+- Scope drill-down được giữ trong window action động cùng domain, views và search view. Bỏ `id`, `path` và `xml_id` của bản ghi action gốc. Odoo 19 dùng các định danh này để phục hồi action từ URL và có thể gọi `/web/action/load` khi action tạm không còn. Menu báo cáo chuẩn, XML ID, bộ lọc và các chế độ xem giữ nguyên.
+- Hai lối vào Replenishment “Nhu cầu đặt bổ sung” và “Theo dõi tiến độ cung ứng” là client action đặt sẵn tab `need` và `supply`. Cả hai được thêm cùng W10-REPORT, không thay thế báo cáo độc lập. Giữ nguyên.
+- Bổ sung cơ cấu thiếu/đủ nguồn chỉ trên nhóm định mức cần bổ sung, biểu đồ thiếu nguồn tối đa 5 sản phẩm mỗi đơn vị, và cột nhóm đề xuất–duyệt–đặt tách theo đơn vị. Tối đa 4 đơn vị cho phần biểu đồ chi tiết. Bàn giao và nhập giữ nguồn, kỳ và đơn vị riêng. Chỉ số POS ghi rõ đơn vị là dòng CSV hợp lệ.
+- Receiving thêm biểu đồ tỷ lệ đọc trực tiếp từng nhóm tháng/kho/sản phẩm/đơn vị từ SQL View hiện có, không lấy trung bình các tỷ lệ. Danh sách quá hạn ưu tiên hồ sơ duy nhất, hiện tối đa 12 và giữ liên kết theo quyền. Báo cáo List ở cả ba Add-on có độ rộng ưu tiên cho cột sản phẩm hoặc lô.
+- Tăng phiên bản Dashboard `19.0.1.0.2`, Replenishment `19.0.17.0.2`, Receiving `19.0.24.0.2` và Date Check `19.0.14.0.2`. Tiếp tục trên nhánh tinh chỉnh để không đổi checkout đang mount trên DEV hoặc ghi đè tài liệu W10-DEPLOY chưa commit.

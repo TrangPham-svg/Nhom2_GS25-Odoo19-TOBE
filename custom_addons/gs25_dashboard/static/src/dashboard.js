@@ -1,14 +1,102 @@
 /** @odoo-module **/
 
-import { Component, onMounted, useState } from "@odoo/owl";
+import { Component, onMounted, onWillStart, useEffect, useRef, useState } from "@odoo/owl";
+import { loadBundle } from "@web/core/assets";
 import { DateTimeInput } from "@web/core/datetime/datetime_input";
 import { deserializeDate, serializeDate } from "@web/core/l10n/dates";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 
+const TONES = {
+    success: "#198754", warning: "#997404", danger: "#bb2d3b",
+    info: "#0b7285", secondary: "#6c757d",
+};
+const PALETTE = ["#714b67", "#0b7285", "#198754", "#997404", "#bb2d3b", "#6c757d"];
+
+class DashboardChart extends Component {
+    static template = "gs25_dashboard.Chart";
+    static props = ["chart", "open"];
+
+    setup() {
+        this.canvas = useRef("canvas");
+        onWillStart(async () => {
+            try {
+                await loadBundle("web.chartjs_lib");
+                this.chartAvailable = Boolean(window.Chart);
+            } catch {
+                // Keep values and links usable if the chart library fails to load.
+            }
+        });
+        useEffect((canvas, chart) => {
+            if (!canvas || !window.Chart) {
+                return;
+            }
+            const plot = this.draw(canvas, chart);
+            return () => plot.destroy();
+        }, () => [this.canvas.el, this.props.chart]);
+    }
+
+    color(row, index) {
+        return this.props.chart.type === "line" ? PALETTE[0] : TONES[row.tone] || PALETTE[index % PALETTE.length];
+    }
+
+    draw(canvas, chart) {
+        const { rows } = chart;
+        const type = chart.type || "bar";
+        const doughnut = type === "doughnut";
+        const color = rows.map((row, index) => this.color(row, index));
+        const unit = rows[0].unit;
+        const horizontal = chart.horizontal;
+        const values = { beginAtZero: true, title: { display: true, text: unit } };
+        const categories = { ticks: { autoSkip: true, maxTicksLimit: 7 } };
+        const datasets = chart.series ? chart.series.map((label, index) => ({
+            label, data: rows.map((row) => row.values[index]), backgroundColor: PALETTE[index],
+        })) : [{
+            data: rows.map((row) => row.value),
+            backgroundColor: type === "line" ? PALETTE[0] : color,
+            borderColor: type === "line" ? PALETTE[0] : undefined,
+            borderWidth: doughnut ? 2 : undefined,
+            tension: 0.18,
+        }];
+        return new window.Chart(canvas, {
+            type,
+            data: { labels: rows.map((row) => row.label), datasets },
+            options: {
+                indexAxis: horizontal ? "y" : "x",
+                maintainAspectRatio: false,
+                animation: false,
+                scales: doughnut ? undefined : horizontal ? { x: values, y: categories } : { y: values, x: categories },
+                plugins: {
+                    legend: { display: Boolean(chart.series) },
+                    tooltip: { callbacks: { label: ({ dataIndex, datasetIndex }) => {
+                        const row = rows[dataIndex];
+                        if (chart.series) {
+                            return chart.series[datasetIndex] + ": " + row.displays[datasetIndex] + " " + unit;
+                        }
+                        const percent = doughnut ? " · " + this.share(row) : "";
+                        return row.display + " " + unit + percent;
+                    } } },
+                },
+                onClick: (_event, points) => {
+                    const action = rows[points[0]?.index]?.action;
+                    if (action) {
+                        this.props.open(action);
+                    }
+                },
+            },
+        });
+    }
+
+    share(row) {
+        const total = this.props.chart.rows.reduce((sum, item) => sum + item.value, 0);
+        return new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 1 })
+            .format(total ? row.value / total : 0);
+    }
+}
+
 class GS25Dashboard extends Component {
     static template = "gs25_dashboard.Dashboard";
-    static components = { DateTimeInput };
+    static components = { DateTimeInput, DashboardChart };
     static props = ["action", "*"];
 
     setup() {
@@ -63,9 +151,13 @@ class GS25Dashboard extends Component {
         return this.actionService.doAction(action);
     }
 
-    barWidth(chart, row) {
-        const maximum = chart.rows.reduce((max, item) => Math.max(max, item.value), 0);
-        return maximum ? `${100 * row.value / maximum}%` : "0%";
+    get charts() {
+        return (this.state.data?.charts || []).filter((chart) => chart.rows.some((row) =>
+            chart.show_zero || (row.values || [row.value]).some((value) => value > 0)));
+    }
+
+    get tables() {
+        return (this.state.data?.tables || []).filter((table) => table.rows.length);
     }
 }
 

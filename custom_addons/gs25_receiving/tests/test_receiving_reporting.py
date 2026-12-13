@@ -163,6 +163,24 @@ class TestReceivingReporting(ShelfFixture, TransactionCase):
         with self.assertRaises(UserError):
             detail._read_group([], [], ["inspected_qty:sum"])
 
+    def test_quality_rate_excludes_legacy_line_without_sample(self):
+        _, current, _ = self._prepared(10, 10, 8, 2)
+        _, legacy, _ = self._prepared(15, 15, 15, 0)
+        legacy_quality = legacy._gs25_current_quality()
+        self.env.flush_all()
+        # A legacy row can have accepted quantity without a recorded rejected quantity.
+        self.env.cr.execute("UPDATE gs25_receiving_quality_line SET rejected_qty = NULL WHERE id = %s",
+                            (legacy_quality.id,))
+        reports = self._report("quality").search([("picking_id", "in", (current | legacy).ids)])
+        self.assertEqual(reports.filtered(lambda row: row.picking_id == legacy).accepted_qty, 15)
+        rates = self._report("quality.rate").search([("product_id", "=", self.product.id)])
+        self.assertEqual((rates.inspected_qty, rates.accepted_qty, rates.acceptance_rate), (10, 8, 80))
+        dashboard = self.env["gs25.receiving.dashboard"].with_user(self.manager).get_dashboard("quality")
+        warning = next(card for card in dashboard["cards"] if card["label"] == "Dòng lịch sử thiếu lượng kiểm tra")
+        self.assertEqual(warning["value"], 1)
+        self.assertEqual([row["value"] for row in dashboard["charts"][1]["rows"]], [80])
+        self.assertEqual(self._report("quality").search(warning["action"]["domain"]).picking_id, legacy)
+
     def test_rc6_d_exception_progress_and_overdue_flags(self):
         self._policy(response_minutes=60, resolution_minutes=120)
         _, receipt, _ = self._prepared(30, 25, 25, 0)
@@ -175,6 +193,10 @@ class TestReceivingReporting(ShelfFixture, TransactionCase):
         row.invalidate_recordset()
         self.assertTrue(row.overdue)
         self.assertEqual(row.state, "sent_dw")
+        dashboard = self.env["gs25.receiving.dashboard"].with_user(self.manager).get_dashboard("exceptions")
+        overdue = dashboard["tables"][0]["rows"]
+        self.assertEqual([entry["label"] for entry in overdue], [case.display_name])
+        self.assertEqual(self._report("exception").search(overdue[0]["action"]["domain"]).case_id, case)
         case._gs25_update({"state": "closed"})
         self.env.flush_all()
         row.invalidate_recordset()
@@ -234,6 +256,10 @@ class TestReceivingReporting(ShelfFixture, TransactionCase):
         self.assertIn(menu.id, menu.with_user(admin_only)._visible_menu_ids())
         self.assertEqual(row.with_user(admin_only).read(["dx_name"])[0]["dx_name"], row.dx_name)
         self.assertFalse(row.with_user(admin_only).has_access("write"))
+        shelf = self.env["gs25.receiving.dashboard"].with_user(admin_only).get_dashboard("shelf")
+        self.assertFalse(shelf["charts"][0]["rows"])
+        self.assertFalse(shelf["links"])
+        self.assertIn("chưa có quyền", shelf["scope"])
         for actor in (self.employee, self.warehouse_user):
             self.assertNotIn(menu.id, menu.with_user(actor)._visible_menu_ids())
             # A window action identifier can be known. Model rights still apply on every data entry point.

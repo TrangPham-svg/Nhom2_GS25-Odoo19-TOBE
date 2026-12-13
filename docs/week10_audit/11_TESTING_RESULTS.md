@@ -294,3 +294,44 @@ Ngày 13/12/2026, sau CLI nâng cấp trên `gs25_mis_dev`. Đây là smoke DEV 
 | Cron Date Check #22 | PASS | Tự chạy lúc 01:26:11 giờ Việt Nam. Số lỗi liên tiếp giảm từ 38 về 0. Không thấy lỗi thiếu bảng lịch Date Check trong log sau khi mở lại. |
 | Cron Date Check #27 | PENDING VERIFICATION | Vẫn bật, giữ nguyên lịch. Tại 01:26:48 chưa đến lượt dự kiến 01:45:09. #23–26 vẫn tắt. |
 | Nghiệm thu giao diện sau đăng nhập | PENDING | Cần người dùng đăng nhập để kiểm tương tác dashboard, biểu đồ, drill-down, List/Pivot/Graph, focus wizard và các lối đi quyền theo vai trò. Không tạo hoặc xác nhận chứng từ DEV trong smoke. |
+
+## W10-REPORT · Đối chiếu nghiệm thu DEV
+
+Chỉ đọc bằng SQL và Odoo ORM trên DEV. Fixture, kiểm thử bản sửa và Chrome chạy trên database PostgreSQL cách ly.
+
+| Quan sát | Phân loại và bằng chứng |
+| --- | --- |
+| Replenishment · số phiếu và POS | Đúng theo kỳ. 14/11–13/12 có 2 nháp và 5 đã tạo đơn, 4 dòng POS hợp lệ. 01/12–13/12 có 2 nháp và 3 đã tạo đơn, 1 dòng POS hợp lệ. |
+| Replenishment · nhu cầu và cung ứng | Đúng theo nguồn. 79 cần bổ sung, 51 thiếu nguồn DW. Kỳ rộng có 0 bàn giao được ghi nhận, 5 chuyến xuất lịch sử thiếu mốc và 4 NVT/IN đã nhập. Kỳ tháng 12 có 4 chuyến thiếu mốc và 3 phiếu nhập. |
+| Receiving · QC | Hai dòng hiện hành. Cả hai có phần đạt, một có phần không đạt. Một dòng cũ có 15 đạt và SQL NULL ở lượng kiểm tra, được giao diện cũ trình bày là 0. Dòng đủ mẫu có 8/10, tỷ lệ 80%. |
+| Receiving · tỷ lệ QC | Lỗi tính toán tiềm ẩn khi dòng thiếu mẫu và dòng hợp lệ cùng nhóm. Tổng mẫu bỏ qua NULL trong khi tử số vẫn có thể cộng lượng đạt của dòng đó. Bản sửa giữ nguyên chi tiết và chỉ dùng dòng có lượng kiểm tra dương cho cả hai vế. |
+| Receiving · tiếp nhận và kệ | Kỳ rộng 5 phiếu, 1 sai lệch, 1 có hàng không đạt/chờ xác minh. Kỳ tháng 12 có 4 phiếu, trong đó 1 sai lệch và 1 có ngoại lệ chất lượng. 74 cần bổ sung, 1 chuyển được, 74 thiếu sau đề xuất. Nhóm có thể giao nhau. |
+| Date Check · lô hết hạn | 190 lô có tồn vật lý trong phạm vi bán NVT. Có 102 còn hạn, 16 cận hạn, 72 hết hạn. 0/72 lô hết hạn xuất hiện trong lượng đủ điều kiện qua bộ lọc dùng chung. Đã làm rõ khác biệt giữa tồn vật lý và tồn đủ điều kiện trong nhãn dashboard. |
+| Date Check · kết quả legacy | Kỳ rộng có 10 phiếu xử lý gồm 7 theo dõi, 2 ưu tiên bán, 1 loại bỏ; 7 phiếu chờ xử lý. 10 phiếu done có lượng xử lý cũ nhưng hai trường lượng thực hiện/ghi sổ mới bằng 0 hoặc NULL. Giữ lịch sử và cách đếm phiếu. |
+| Date Check · lịch và cách ly | Cả hai nguồn trên DEV đang rỗng. Fixture riêng dùng để kiểm cách hiển thị và quyền nguồn hồ sơ. |
+
+### Kiểm thử bản tinh chỉnh trên Odoo 19 cách ly
+
+| Ca | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| Nâng cấp từ bản đang cài trên DEV | PASS | Cài baseline `19.0.17.0.0 / 19.0.24.0.0 / 19.0.14.0.0 / 19.0.1.0.0` trên database fixture và nâng cấp đồng thời bốn Add-on lên các bản vá. Registry nạp, 79 ca ORM qua, 0 lỗi. |
+| Tỷ lệ QC và mốc ngày | PASS | Mẫu 8/10 vẫn là 80% khi dòng lịch sử 15 đạt thiếu mẫu cùng nhóm. Sự kiện ở hai phía mốc 00:00 giờ Việt Nam vào đúng ngày và drill-down đúng từng phiếu. |
+| Phân quyền và công ty | PASS trong fixture | Nhân viên bị từ chối ba dashboard, công ty ngoài phạm vi bị từ chối, hai công ty được phép có số liệu theo công ty đang chọn. Quản trị kỹ thuật không thấy số liệu kệ hoặc lịch khi thiếu quyền nguồn. Quản lý Date Check không có link hồ sơ Receiving vẫn thấy chi tiết tồn cách ly trong phạm vi. |
+| Chrome và assets | PASS | 11 tab ở mỗi độ rộng 1280, 1024 và 768 px. Chart.js hiển thị cột, đường và doughnut, SCSS nạp thành công, không lỗi JS. Đã mở drill-down lô hết hạn và Calendar, áp dụng kỳ rỗng, kiểm lỗi ngày đảo ngược và trạng thái ẩn biểu đồ rỗng. Ảnh ở thư mục `%TEMP%/gs25-report-refinement-evidence`. |
+| Nghiệm thu DEV bản tinh chỉnh | PENDING | Chưa nâng cấp DEV. Giữ nguyên FIX-02 và các mục nghiệm thu còn PARTIAL. |
+
+### DEV-RP-01 · Hồi quy bổ sung
+
+Trước vá, Chrome giữ domain khi chuyển view trong cùng controller. Tái hiện mất scope trên fixture bằng cách bỏ `current_action` khỏi session storage rồi tải lại URL Pivot. Odoo nạp action lưu theo ID, query chỉ còn bộ lọc trạng thái mặc định, Pivot tăng từ 6 lên 8 dòng và List sau đó cũng hiện 8. Trường hợp này giải thích cơ chế mất domain; chưa xác minh điều kiện kích hoạt trên phiên Chrome DEV của người dùng.
+
+| Kiểm tra bản vá | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| DEV-RP-01 · Replenishment | PASS trên Chrome cách ly | Fixture 7 đề xuất, mỗi phiếu có một dòng. Kỳ 01–13/12 trả 5 dòng. List → Pivot → tải lại cùng phiên → List giữ 5 ở từng bước; RPC giữ công ty và hai mốc ngày. |
+| Receiving · List/Pivot/Graph/List | PASS trên Chrome cách ly | 2/3 phiếu nằm trong kỳ, cùng domain ngày dự kiến qua cả bốn bước. |
+| Date Check · List/Pivot/Graph/List | PASS trên Chrome cách ly | 2/3 phiếu hoàn tất trong kỳ, giữ trạng thái done và thời điểm xử lý trên mọi view. |
+| Mở URL tạm trong phiên mới | PASS | Khi không có window action trong phiên, quay về dashboard thay vì nạp báo cáo mặc định rộng hơn. |
+| Dashboard responsive | PASS | 33 lượt mở tab trên Chrome vi_VN tại 1280/1024/768 px. Không lỗi JavaScript. Đã kiểm Chart.js, Calendar, drill-down, kỳ rỗng và ngày đảo ngược. |
+| Upgrade và ORM | PASS | Nâng cấp bốn Add-on trên PostgreSQL cách ly. 80 ca ORM gồm regression scope, mẫu QC và bảng hồ sơ quá hạn, 0 lỗi. |
+| Qua vai trò trên DEV | PENDING | Chưa triển khai phiên bản tinh chỉnh hoặc chạy ca giao dịch trên DEV. Trạng thái FIX và UX-STD giữ nguyên. |
+
+Ảnh Chrome lưu ngoài Git tại `%TEMP%/gs25-rp01-evidence`. Ca hồi quy không cộng vào tổng W10-TEST đã báo cáo.

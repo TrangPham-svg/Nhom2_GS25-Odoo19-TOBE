@@ -3,33 +3,77 @@
 
     .o_gs25_kpis {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-        gap: 1rem;
+        grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+        gap: .75rem;
     }
 
     .o_gs25_kpi {
         border-inline-start: 0.25rem solid #714b67;
     }
 
-    .o_gs25_chart_row {
+    .o_gs25_charts {
         display: grid;
-        grid-template-columns: minmax(9rem, 1fr) minmax(3rem, 3fr) minmax(5rem, auto);
-        align-items: center;
+        grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
         gap: .75rem;
     }
 
-    .o_gs25_chart_track {
-        background: #e9ecef;
-        border-radius: .25rem;
-        > div {
-            height: .8rem;
-            background: #714b67;
-            border-radius: .25rem;
+    .o_gs25_chart {
+        min-width: 0;
+    }
+
+    .o_gs25_chart_canvas {
+        position: relative;
+        height: 13rem;
+    }
+
+    .o_gs25_chart_doughnut {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem 1rem;
+
+        > .o_gs25_chart_canvas, > .o_gs25_chart_values {
+            flex: 1 1 12rem;
+            min-width: 0;
+        }
+    }
+
+    .o_gs25_chart_values li {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: .4rem;
+    }
+
+    .o_gs25_chart_dot {
+        flex: 0 0 .65rem;
+        height: .65rem;
+        border-radius: 50%;
+    }
+
+    .o_gs25_report_table {
+        th, td {
+            vertical-align: top;
+            overflow-wrap: anywhere;
+        }
+
+        thead th {
+            min-width: 6rem;
+        }
+
+        tbody th {
+            width: 23%;
+            min-width: 11rem;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .o_gs25_kpis, .o_gs25_charts {
+            grid-template-columns: minmax(0, 1fr);
         }
     }
 
     @each $tone, $color in $tones {
         .o_gs25_kpi[data-tone="#{$tone}"] { border-inline-start-color: $color; }
-        .o_gs25_chart_track > [data-tone="#{$tone}"] { background: $color; }
     }
 }

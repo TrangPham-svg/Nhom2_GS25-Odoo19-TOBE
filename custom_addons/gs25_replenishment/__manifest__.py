@@ -18,7 +18,7 @@
     """,
     'author': 'Nhom 2',
     'category': 'Inventory',
-    'version': '19.0.17.0.0',
+    'version': '19.0.17.0.2',
     'depends': ['stock', 'product_expiry', 'mail', 'gs25_dashboard'],
     'data': [
     'security/security.xml',
