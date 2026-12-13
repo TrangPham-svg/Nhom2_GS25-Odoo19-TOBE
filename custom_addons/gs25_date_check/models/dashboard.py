@@ -56,10 +56,11 @@ class DateCheckDashboard(models.AbstractModel):
         lots = self._lot_scope()
         buckets = lots.grouped("gs25_expiry_status")
         rows = []
-        for key, label, tone in (("normal", "Còn hạn", "success"), ("near_expiry", "Cận hạn", "warning"),
-                                 ("expired", "Hết hạn", "danger"), ("no_date", "Chưa có hạn sử dụng", "secondary")):
+        tones = {"normal": "success", "near_expiry": "warning", "expired": "danger", "no_date": "secondary"}
+        for key, label in (("normal", "Còn hạn"), ("near_expiry", "Cận hạn"),
+                           ("expired", "Hết hạn"), ("no_date", "Chưa có hạn sử dụng")):
             matched = buckets.get(key, self.env[LOT])
-            rows.append(self._indicator(label, len(matched), "lô", tone=tone, action=self._lot_link(label, matched)))
+            rows.append(self._indicator(label, len(matched), "lô", tone=tones[key], action=self._lot_link(label, matched)))
         priority = (buckets.get("expired", self.env[LOT]) | buckets.get("near_expiry", self.env[LOT]))
         labels = dict(lots.fields_get(["gs25_expiry_status"], ["selection"])["gs25_expiry_status"]["selection"])
         return {"scope": "Tồn vật lý trong phạm vi bán NVT, gồm lô hết hạn đã bị loại khỏi nguồn đủ điều kiện.",
@@ -68,6 +69,7 @@ class DateCheckDashboard(models.AbstractModel):
                             "columns": ["Lô", "Sản phẩm", "Hạn sử dụng", "Trạng thái"],
                             "rows": [{"label": lot.name, "cells": [lot.product_id.display_name,
                                       self._expiry_date(lot), labels[lot.gs25_expiry_status]],
+                                      "status_tone": tones[lot.gs25_expiry_status],
                                       "action": self._lot_link("Lô ưu tiên kiểm tra", lot)}
                                      for lot in priority.sorted(lambda lot: (lot.expiration_date, lot.id))[:20]]}],
                 "empty": not lots, "links": [self._lot_link("Tình trạng hạn sử dụng", lots | self._lot_scope(quarantine=True))]}

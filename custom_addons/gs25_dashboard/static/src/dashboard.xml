@@ -99,7 +99,11 @@
                                                 t-on-click="() => this.open(row.action)" t-esc="row.label"/>
                                         <t t-else="" t-esc="row.label"/>
                                     </th>
-                                    <td t-foreach="row.cells" t-as="cell" t-key="cell_index" t-esc="cell"/>
+                                    <td t-foreach="row.cells" t-as="cell" t-key="cell_index">
+                                        <span t-if="row.status_tone &amp;&amp; cell_index === row.cells.length - 1"
+                                              class="badge o_gs25_status" t-att-data-tone="row.status_tone" t-esc="cell"/>
+                                        <t t-else="" t-esc="cell"/>
+                                    </td>
                                 </tr>
                                 <tr t-if="!table.rows.length"><td t-att-colspan="table.columns.length">Chưa có dữ liệu.</td></tr>
                             </tbody>

@@ -9,7 +9,9 @@ import { useService } from "@web/core/utils/hooks";
 
 const TONES = {
     success: "#198754", warning: "#997404", danger: "#bb2d3b",
-    info: "#0b7285", secondary: "#6c757d",
+    info: "#0b7285", info_dark: "#13505b", secondary: "#6c757d", secondary_dark: "#424a52",
+    neutral: "#714b67", warning_dark: "#81531b", warning_light: "#aa6800", warning_deep: "#6f4800",
+    info_light: "#287b6d",
 };
 const PALETTE = ["#714b67", "#0b7285", "#198754", "#997404", "#bb2d3b", "#6c757d"];
 
@@ -47,7 +49,19 @@ class DashboardChart extends Component {
         const color = rows.map((row, index) => this.color(row, index));
         const unit = rows[0].unit;
         const horizontal = chart.horizontal;
-        const values = { beginAtZero: true, title: { display: true, text: unit } };
+        const axis = chart.axis || "count";
+        const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
+        const values = {
+            beginAtZero: true,
+            title: { display: true, text: unit },
+            ticks: { callback: (value) => number.format(value) + (axis === "percent" ? "%" : "") },
+        };
+        if (axis === "count") {
+            values.ticks.precision = 0;
+        } else if (axis === "percent") {
+            Object.assign(values, { min: 0, max: 100 });
+            values.ticks.stepSize = 20;
+        }
         const categories = { ticks: { autoSkip: true, maxTicksLimit: 7 } };
         const datasets = chart.series ? chart.series.map((label, index) => ({
             label, data: rows.map((row) => row.values[index]), backgroundColor: PALETTE[index],
@@ -60,7 +74,7 @@ class DashboardChart extends Component {
         }];
         return new window.Chart(canvas, {
             type,
-            data: { labels: rows.map((row) => row.label), datasets },
+            data: { labels: rows.map((row) => row.axis_label || row.label), datasets },
             options: {
                 indexAxis: horizontal ? "y" : "x",
                 maintainAspectRatio: false,
@@ -68,14 +82,17 @@ class DashboardChart extends Component {
                 scales: doughnut ? undefined : horizontal ? { x: values, y: categories } : { y: values, x: categories },
                 plugins: {
                     legend: { display: Boolean(chart.series) },
-                    tooltip: { callbacks: { label: ({ dataIndex, datasetIndex }) => {
-                        const row = rows[dataIndex];
-                        if (chart.series) {
-                            return chart.series[datasetIndex] + ": " + row.displays[datasetIndex] + " " + unit;
-                        }
-                        const percent = doughnut ? " · " + this.share(row) : "";
-                        return row.display + " " + unit + percent;
-                    } } },
+                    tooltip: { callbacks: {
+                        title: ([point]) => point ? rows[point.dataIndex].label : "",
+                        label: ({ dataIndex, datasetIndex }) => {
+                            const row = rows[dataIndex];
+                            if (chart.series) {
+                                return chart.series[datasetIndex] + ": " + row.displays[datasetIndex] + " " + unit;
+                            }
+                            const percent = doughnut ? " · " + this.share(row) : "";
+                            return row.display + (unit === "%" ? unit : " " + unit) + percent;
+                        },
+                    } },
                 },
                 onClick: (_event, points) => {
                     const action = rows[points[0]?.index]?.action;

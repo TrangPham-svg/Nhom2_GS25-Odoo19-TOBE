@@ -1,5 +1,6 @@
 from ast import literal_eval
 from datetime import datetime, time, timedelta
+from textwrap import shorten
 
 from pytz import UTC, timezone
 
@@ -92,19 +93,24 @@ class Dashboard(models.AbstractModel):
         return {"label": label, "value": value, "unit": unit, "tone": tone, "action": action,
                 "display": self._number(value) if value is not None else "—", "detail": detail}
 
-    def _status_chart(self, model, domain, field, title, unit, *, xml_id=None, view=None, selection=None):
+    def _product_axis_label(self, product):
+        label = ' · '.join(filter(None, (product.default_code, product.name)))
+        return shorten(label, width=27, placeholder='…') if len(label) > 27 else label
+
+    def _status_chart(self, model, domain, field, title, unit, *, xml_id=None, view=None, selection=None, state_tones=None):
         source = self.env[model]
         if not selection:
             selection = source.fields_get([field], ["selection"])[field]["selection"]
         labels = dict(selection)
         tones = {
-            "done": "success", "completed": "success", "ordered": "success",
-            "waiting": "warning", "pending": "warning", "approved": "info",
-            "draft": "secondary", "cancel": "secondary", "cancelled": "secondary", "rejected": "danger",
+            "done": "success", "completed": "success", "ordered": "success", "closed": "success",
+            "waiting": "warning", "pending": "warning", "approved": "info", "handling": "info",
+            "draft": "secondary", "cancel": "secondary_dark", "cancelled": "secondary_dark", "rejected": "danger",
+            **(state_tones or {}),
         }
         rows = [
             self._indicator(labels.get(status) or "Chưa phân loại", count, unit,
-                            tone=tones.get(status, ""),
+                            tone=tones.get(status, "neutral" if status else "secondary"),
                             action=self._window(model, title, domain + [(field, "=", status)], xml_id=xml_id, view=view))
             for status, count in source._read_group(domain, [field], ["__count"])
         ]
