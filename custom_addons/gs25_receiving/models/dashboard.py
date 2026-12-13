@@ -2,7 +2,7 @@ from datetime import timedelta
 
 from odoo import fields, models
 from odoo.exceptions import AccessError
-from odoo.tools import formatLang
+from odoo.tools import formatLang, format_date
 
 
 PREFIX = "gs25_receiving."
@@ -39,7 +39,10 @@ class ReceivingDashboard(models.AbstractModel):
             return self._shelf(start, stop)
         domain = self._company_domain() + self._period_domain("scheduled_date", start, stop)
         chart = self._status_chart(REPORT + "receipt", domain, "receiving_state", "Tiến độ tiếp nhận", "phiếu",
-                                   xml_id=PREFIX + "action_report_receipt")
+                                   xml_id=PREFIX + "action_report_receipt", state_tones={
+                                       "waiting": "warning", "counting": "info_dark", "quality": "info",
+                                       "ready": "neutral", "stock_pending": "warning_dark", "completed": "success",
+                                   })
         total = sum(row["value"] for row in chart["rows"])
         sl = self.env[REPORT + "receipt"].search_count(domain + [("sl_count", ">", 0)])
         kd = self.env[REPORT + "receipt"].search_count(domain + [("kd_count", ">", 0)])
@@ -83,6 +86,9 @@ class ReceivingDashboard(models.AbstractModel):
         viet = self.with_context(tz="Asia/Ho_Chi_Minh")
         first_month = fields.Datetime.context_timestamp(viet, start).date().replace(day=1)
         last_month = fields.Datetime.context_timestamp(viet, stop - timedelta(seconds=1)).date().replace(day=1)
+        first_label = format_date(self.env, first_month, date_format="MM/yyyy")
+        last_label = format_date(self.env, last_month, date_format="MM/yyyy")
+        month_scope = first_label if first_month == last_month else "%s – %s" % (first_label, last_label)
         months = self._company_domain() + [("month", ">=", first_month), ("month", "<=", last_month)]
         rate_report = self.env[REPORT + "quality.rate"].search_fetch(
             months, ["product_id", "uom_id", "warehouse_id", "month", "inspected_qty", "accepted_qty", "acceptance_rate"],
@@ -100,12 +106,17 @@ class ReceivingDashboard(models.AbstractModel):
             label = "%s · %s · %s · %s" % (product, row.month.strftime("%m/%Y"),
                                            row.warehouse_id.code, row.uom_id.display_name)
             rate_rows.append(dict(self._indicator(label, row.acceptance_rate, "%", action=entry["action"]),
+                                  axis_label=self._product_axis_label(row.product_id),
                                   display=formatLang(self.env, row.acceptance_rate, digits=2)))
-        return {"scope": "Theo ngày xác nhận QC, chỉ lấy phiên bản hiện hành. Một dòng có thể chứa nhiều nhóm kết quả. Tỷ lệ chỉ dùng các dòng có lượng đã kiểm tra dương.",
+        return {"scope": "KPI theo ngày xác nhận QC trong kỳ đã chọn, chỉ lấy phiên bản hiện hành. "
+                         "Một dòng có thể thuộc nhiều nhóm. Tỷ lệ QC dùng trọn tháng %s (giờ Việt Nam) "
+                         "và chỉ lấy dòng có lượng đã kiểm tra dương." % month_scope,
                 "cards": cards, "empty": not cards[0]["value"],
+                "empty_message": ("Chưa có dòng QC trong kỳ đã chọn. Tỷ lệ bên dưới dùng dữ liệu tháng trọn."
+                                  if rate_report else "Chưa có dữ liệu QC trong phạm vi này."),
                 "charts": [{"title": "Dòng QC theo kết quả · Có thể giao nhau", "rows": outcomes},
                            {"title": "Tỷ lệ đạt theo nhóm báo cáo tháng trọn · Tối đa 8 nhóm",
-                            "horizontal": True, "show_zero": True, "rows": rate_rows}],
+                            "horizontal": True, "axis": "percent", "show_zero": True, "rows": rate_rows}],
                 "tables": [{"title": "Tỷ lệ đạt theo tháng trọn, kho, sản phẩm và đơn vị · Tối đa 50 nhóm",
                             "columns": ["Sản phẩm", "Kho", "Tháng", "ĐVT", "Đã kiểm tra", "Đạt", "Tỷ lệ"],
                             "rows": summary}],
@@ -119,7 +130,12 @@ class ReceivingDashboard(models.AbstractModel):
         overdue = domain + [("overdue", "=", True)]
         total_overdue = report._read_group(overdue, [], ["case_id:count_distinct"])[0][0]
         quarantine = self.env[REPORT + "quarantine"].search_count(domain)
-        rows = [self._indicator(labels.get(state, state), count, "hồ sơ", action=self._report_link(
+        tones = {
+            "draft": "secondary", "cancelled": "secondary_dark", "submitted": "warning", "supplement": "warning_dark",
+            "sent_dw": "warning_light", "awaiting_info": "warning_deep", "confirmed": "neutral",
+            "verifying": "info_dark", "answered": "info_light", "handling": "info", "closed": "success",
+        }
+        rows = [self._indicator(labels.get(state, state), count, "hồ sơ", tone=tones.get(state, "secondary"), action=self._report_link(
             "exception", "Hồ sơ theo trạng thái", domain + [("state", "=", state)],
         )) for state, count in counts]
         total = sum(row["value"] for row in rows)

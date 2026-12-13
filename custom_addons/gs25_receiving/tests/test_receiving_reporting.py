@@ -90,6 +90,17 @@ class TestReceivingReporting(ShelfFixture, TransactionCase):
         rows = report.search(domain, order="month")
         self.assertEqual([str(month) for month in rows.mapped("month")], ["2026-01-01", "2026-02-01"])
         self.assertEqual(report.with_context(tz="UTC").search(domain, order="month").mapped("inspected_qty"), [10, 10])
+        dashboard = self.env["gs25.receiving.dashboard"].with_user(self.manager).with_context(tz="Asia/Ho_Chi_Minh")
+        january = dashboard.get_dashboard("quality", "2026-01-31", "2026-01-31")
+        self.assertIn("trọn tháng 01/2026", january["scope"])
+        self.assertEqual(january["cards"][0]["value"], 1)
+        self.assertEqual(january["charts"][1]["axis"], "percent")
+        self.assertEqual([chart_row["value"] for chart_row in january["charts"][1]["rows"]], [70])
+        self.assertEqual(report.search(january["links"][0]["domain"]), rows[0])
+        no_daily_qc = dashboard.get_dashboard("quality", "2026-01-30", "2026-01-30")
+        self.assertTrue(no_daily_qc["empty"])
+        self.assertIn("Tỷ lệ bên dưới", no_daily_qc["empty_message"])
+        self.assertEqual(len(no_daily_qc["charts"][1]["rows"]), 1)
 
     def test_rc6_a_overview_counts_receipts_and_distinguishes_shortage_from_qc(self):
         _, receipt, _ = self._prepared(30, 25, 22, 3)

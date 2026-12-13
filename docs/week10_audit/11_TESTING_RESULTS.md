@@ -350,3 +350,32 @@ Trước vá, Chrome giữ domain khi chuyển view trong cùng controller. Tái
 | Giao diện, assets và JavaScript · Chrome DEV | PASS trong phạm vi smoke | Mở 11 tab, kiểm Chart.js, tooltip, kỳ rỗng, Calendar và drill-down. Bundle chính và Pivot lazy trả 200. Không lỗi JavaScript/OWL trong ca smoke đã chạy. |
 | Dịch vụ và Cron sau mở lại | PASS, #27 PENDING VERIFICATION | HTTP health và đăng nhập trả 200. Registry chính nạp và log DEV không ghi ERROR/CRITICAL tại 08:05:18. #22 tự chạy 08:04:59, số lỗi liên tiếp bằng 0. #27 vẫn bật, lượt dự kiến 08:45:09 chưa đến. #23–26 tiếp tục tắt. |
 | Nghiệm thu người dùng | PENDING | Bằng chứng ở trên là smoke tự động DEV với tài khoản quản trị. Nghiệm thu theo tài khoản và nghiệp vụ thật giữ ngoài kết quả PASS đã ghi. |
+
+### W10-REPORT · Final UX Polish và DEV acceptance
+
+| Phạm vi | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| Nghiệm thu trực quan bản .0.2 trên DEV | 9 PASS, 2 PARTIAL | Người dùng đã mở 11/11 tab. Lịch và cách ly đạt empty state, chưa có dữ liệu DEV để nghiệm thu chức năng. DEV-RP-01 PASS với 5 dòng. |
+| Nâng cấp và hồi quy ORM bản .0.3 | 4 PASS, 0 FAIL | Odoo 19 và PostgreSQL cách ly, registry nạp. Ca QC theo tháng và dữ liệu legacy, Date Check Calendar/kỳ và Replenishment scoped action. |
+| Biểu đồ và responsive bản .0.3 | PASS ISOLATED | Chrome vi_VN, 11 tab tại mỗi độ rộng 1280/1024/768. Kiểm tick nguyên, trục lượng không ép nguyên, QC 0–100 với 80,00%, màu, nhãn rút gọn, tooltip đầy đủ, badge và dữ liệu rỗng. |
+| Lịch kiểm tra có dữ liệu | PASS ISOLATED | 1 lịch quá hạn, 1 đến hạn hôm nay và 1 sắp đến, 1 lô kiểm tra lại hôm nay. Domain từng KPI trả đúng tập bản ghi, Calendar mở được. |
+| Cách ly có dữ liệu và quyền | PASS ISOLATED | 1 lô hết hạn có 2 vị trí cách ly với lượng 1 và 2,5 cùng đơn vị. Receiving trả đúng từng vị trí. Quản lý Date Check riêng thấy tồn, chỉ được mở lô và không thấy hồ sơ nguồn Receiving. |
+| Drill-down sau sửa component | PASS ISOLATED | Replenishment giữ 5 dòng qua List/Pivot/tải lại/List. Receiving và Date Check giữ 2 dòng qua List/Pivot/Graph/List. Phiên mới mở URL tạm quay về dashboard. |
+| Phần nghiệm thu DEV bản .0.3 | PENDING | Chưa triển khai bản tinh chỉnh cuối. Không tạo lịch, chứng từ hay fixture trên DEV. |
+
+#### DEV Cron và neutralization
+
+- `database.is_neutralized=true` trên DEV và bản restore cách ly của backup trước nâng cấp Dashboard Refinement. Script chuẩn Odoo đặt cờ này, vô hiệu hóa Cron hầu hết khi neutralize, thay định tuyến thư bằng máy chủ giả và vô hiệu hóa webhook. DEV chỉ có định tuyến thư giả đang bật. Worker hiện tại có `workers=0`, `max_cron_threads=2`.
+- Ca CLI bảo trì tắt Cron trong tiến trình nâng cấp. Flags của sáu Cron GS25 khớp trước/sau. #23–26 tắt theo cấu hình module và đã tắt trước bảo trì. #22/#27 vẫn bật. #22 gọi nhắc lịch định kỳ và nhắc lô theo dõi, #27 chạy cảnh báo cận/hết hạn. Đây là hai Cron GS25 liên quan thông báo OdooBot; không có một Cron OdooBot riêng trong sáu lịch.
+- Kiểm tra chỉ đọc, không bỏ neutralization, đổi Cron, chạy thủ công hay gửi thư thử. Giữ neutralization trên DEV. Nếu cần bật lịch GS25 cụ thể, duyệt riêng danh sách người nhận, dữ liệu và lịch chạy, kiểm trên cách ly với thư ngoài hệ thống vẫn bị vô hiệu hóa.
+
+| Cron GS25 | Active | Tần suất | Lần cuối | Nextcall |
+| --- | --- | --- | --- | --- |
+| #22 Nhắc lịch kiểm tra lại | Có | 5 phút | 13/12 08:42:12 | 13/12 08:47:12 |
+| #23 Kiểm bổ sung hàng | Tắt | Hằng ngày | Chưa ghi nhận | 30/11 04:04:29 |
+| #24 Nhắc SLA Receiving | Tắt | Hằng giờ | Chưa ghi nhận | 04/12 20:52:07 |
+| #25 Theo dõi cách ly | Tắt | Hằng ngày | Chưa ghi nhận | 04/12 20:52:07 |
+| #26 Theo dõi lên kệ | Tắt | Hằng giờ | Chưa ghi nhận | 04/12 20:52:07 |
+| #27 Cảnh báo cận/hết hạn | Có | Hằng giờ | 13/12 08:45:16 | 13/12 09:45:09 |
+
+Đối chiếu tại 08:45:33 giờ Việt Nam. #22 hoàn tất và truy vấn chỉ đọc trả 0 lịch đến hạn, 0 lô theo dõi đang chờ nhắc theo điều kiện thời gian/trạng thái. #27 tự chạy sau bảo trì lúc 08:45:16 và hoàn tất lúc 08:45:17, có failure_count=0. Truy vấn lúc 08:45:33 không thấy thông báo OdooBot hạn sử dụng mới kể từ 08:45. DEV có 530 dấu vết cảnh báo lịch sử. Bộ đếm tiến độ của Cron không đo số thông báo OdooBot. Nextcall cũ của lịch tắt không phải thời điểm sẽ tự chạy.

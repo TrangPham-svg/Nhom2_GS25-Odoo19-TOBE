@@ -32,9 +32,16 @@
         align-items: center;
         gap: .5rem 1rem;
 
-        > .o_gs25_chart_canvas, > .o_gs25_chart_values {
-            flex: 1 1 12rem;
+        > .o_gs25_chart_canvas {
+            flex: 0 1 11rem;
+            height: 10rem;
             min-width: 0;
+        }
+
+        > .o_gs25_chart_values {
+            flex: 0 1 auto;
+            min-width: 0;
+            margin-block-start: 0 !important;
         }
     }
 
@@ -75,5 +82,6 @@
 
     @each $tone, $color in $tones {
         .o_gs25_kpi[data-tone="#{$tone}"] { border-inline-start-color: $color; }
+        .o_gs25_status[data-tone="#{$tone}"] { background: $color; color: #fff; }
     }
 }

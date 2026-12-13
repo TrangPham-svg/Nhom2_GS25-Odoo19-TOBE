@@ -42,7 +42,7 @@ class ReplenishmentDashboard(models.AbstractModel):
             ]
             sales = self._status_chart(
                 POS, sales_domain, "purpose", "Dòng bán theo mục đích", "dòng",
-                xml_id=PREFIX + "action_gs25_pos_sale_lines",
+                xml_id=PREFIX + "action_gs25_pos_sale_lines", state_tones={"stock": "info", "historical": "neutral"},
             )
             sale_count = sum(item["value"] for item in sales["rows"])
             cards.append(self._indicator("Dòng bán hợp lệ đã xác nhận", sale_count, "dòng", tone="success",
@@ -92,9 +92,9 @@ class ReplenishmentDashboard(models.AbstractModel):
                 qty = data[point.id]["source_shortage_qty"]
                 rows.append(dict(self._indicator(point.product_id.display_name, qty, unit.display_name, tone="warning",
                                                  action=self._need_window(report, point.ids, "Định mức thiếu nguồn DW")),
-                                 display=self._number(qty, unit)))
+                                 axis_label=self._product_axis_label(point.product_id), display=self._number(qty, unit)))
             charts.append({"title": "Thiếu nguồn DW · Tối đa 5 sản phẩm theo %s" % unit.display_name,
-                           "horizontal": True, "rows": rows})
+                           "horizontal": True, "axis": "quantity", "rows": rows})
         rows = []
         for point in orderpoints.sorted(lambda rec: (rec not in short, rec.id))[:50]:
             line = data[point.id]
@@ -136,7 +136,8 @@ class ReplenishmentDashboard(models.AbstractModel):
         Pick = self.env["stock.picking"]
         scheduled = Pick.search(schedule_domain)
         by_status = scheduled.grouped("gs25_dispatch_progress")
-        tones = {"request": "warning", "preparing": "info", "checked": "info", "handed": "success", "cancel": "secondary"}
+        tones = {"request": "warning", "preparing": "info_dark", "checked": "info", "handed": "success",
+                 "legacy": "secondary", "cancel": "secondary_dark"}
         rows = []
         for status, label in Pick.fields_get(["gs25_dispatch_progress"], ["selection"])["gs25_dispatch_progress"]["selection"]:
             if status in by_status:
@@ -179,13 +180,13 @@ class ReplenishmentDashboard(models.AbstractModel):
             ], xml_id=report)
             rows.append({"label": product.display_name, "cells": [unit.display_name, *display], "action": action})
             by_unit.setdefault(unit, []).append({
-                "label": product.display_name, "unit": unit.display_name,
+                "label": product.display_name, "axis_label": self._product_axis_label(product), "unit": unit.display_name,
                 "values": values, "displays": display, "action": action,
             })
         table = {"title": "Đề xuất, duyệt và đặt theo ngày đề xuất · Tối đa 30 sản phẩm",
                  "columns": ["Sản phẩm", "ĐVT", "Đề xuất", "Duyệt", "Đặt"], "rows": rows}
         charts = [{"title": "Đề xuất, duyệt và đặt · %s · Tối đa 5 sản phẩm" % unit.display_name,
-                   "series": ["Đề xuất", "Duyệt", "Đặt"], "horizontal": True, "rows": points[:5]}
+                   "series": ["Đề xuất", "Duyệt", "Đặt"], "horizontal": True, "axis": "quantity", "rows": points[:5]}
                   for unit, points in list(by_unit.items())[:4]]
         return table, charts
 
