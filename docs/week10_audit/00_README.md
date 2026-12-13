@@ -25,5 +25,6 @@ Dự án Phân tích và cải tiến quy trình quản lý hàng hóa tại GS2
 | [09_BUG_FIX_REGISTER.md](09_BUG_FIX_REGISTER.md) | Sổ theo dõi FIX-01 đến FIX-12. |
 | [10_IMPLEMENTATION_LOG.md](10_IMPLEMENTATION_LOG.md) | Nhật ký hành động thực tế theo đợt. |
 | [11_TESTING_RESULTS.md](11_TESTING_RESULTS.md) | Kết quả tuần 10 và nguồn kiểm thử lịch sử. |
+| [12_W10_CONSOLIDATED_ACCEPTANCE.md](12_W10_CONSOLIDATED_ACCEPTANCE.md) | Ma trận hồi quy tổng hợp, bằng chứng DEV và checklist nghiệm thu còn lại. |
 
 Dùng 23 nhóm quyết định đã duyệt và mã FIX hiện có. Đọc [backlog](06_IMPROVEMENT_BACKLOG.md) để đối chiếu quyết định, gói triển khai, phụ thuộc và bằng chứng. [Kế hoạch](07_IMPLEMENTATION_PLAN.md) đặt W10-RC01B sau CONSOLIDATE, chờ khởi động riêng. Gói này chỉ lưu checkpoint và đồng bộ tài liệu. Triển khai và nghiệm thu DEV/DEMO có phê duyệt riêng.

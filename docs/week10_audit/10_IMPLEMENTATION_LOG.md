@@ -271,3 +271,10 @@ Tài khoản quản trị kỹ thuật thiếu quyền đọc cấu hình kệ h
 - Bắt đầu bảo trì lúc 08:49:27 giờ Việt Nam. Backup `dashboard-final-20261213-084927` ngoài Git gồm dump 10.689.505 byte, filestore 41.625.318 byte, cấu hình, image và source trước/sau. 13 checksum hợp lệ, restore cách ly nạp registry .0.2 và đọc được 1.732 tệp. Không dừng PostgreSQL dùng chung.
 - Nâng cấp phối hợp bốn Add-on trên `gs25_mis_dev` trong một CLI với HTTP và Cron tắt. Exit 0, registry nạp, Dashboard `19.0.1.0.3`, Replenishment `19.0.17.0.3`, Receiving `19.0.24.0.3`, Date Check `19.0.14.0.3` đều installed. 43/43 fingerprint khớp trước/sau, gồm chứng từ, tồn kho, lô, bộ đếm, quyền, các lịch Cron và cờ neutralization. Không tạo fixture trên DEV.
 - Kết thúc bảo trì lúc 08:56:25 giờ Việt Nam. Smoke ORM, 11 tab Chrome, các drill-down và DEV-RP-01 đạt trước khi mở lại Odoo chính. HTTP health và login trả 200. PostgreSQL không restart. Không truy cập DEMO, không push, không merge develop/main.
+
+### 13/12/2026 · W10-TEST Consolidated Regression & Final Acceptance
+
+- Chốt bằng chứng triển khai Dashboard .0.3 trong commit tài liệu `bf8a7ce4d19f9cd0e74cfbe6c7dabbd56b922604`. Checkpoint source DEV giữ `6ff49c10aedb22fffa91a7a5a62295de8ede56b8`. Hai tài liệu ERD giữ nguyên.
+- Đối chiếu checkpoint W10-TEST với DEV .0.3. Dùng lại ma trận hồi quy lõi, chạy lại 15 ca ORM mục tiêu, kiểm tải 50.000 dòng POS lịch sử và báo cáo theo thời gian trên cách ly. Đối chiếu quyền bằng ORM chỉ đọc cho sáu tài khoản DEV và kiểm lại 43/43 fingerprint đã lưu lúc triển khai.
+- Chrome có cửa sổ trên cách ly tái hiện focus rơi về `BODY` sau Escape trên wizard bổ sung lên kệ. Giữ UX-STD PARTIAL. FIX-02, FIX-06, FIX-08 và FIX-11 giữ trạng thái cũ theo bằng chứng. Không thay đổi source, dữ liệu DEV, cấu hình Cron hoặc neutralization. Không truy cập DEMO.
+- Lưu ma trận, trạng thái và các bước còn lại tại [12_W10_CONSOLIDATED_ACCEPTANCE.md](12_W10_CONSOLIDATED_ACCEPTANCE.md). DEV đang vận hành bản .0.3. Chưa chốt nghiệm thu tổng thể.

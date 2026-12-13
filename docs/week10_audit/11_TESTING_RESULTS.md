@@ -405,3 +405,17 @@ Các XML ID nằm trong manifest của Replenishment và Receiving. Cả bốn l
 | #26 `gs25_receiving.cron_receiving_shelf` | Hằng giờ nhắc quản lý Receiving có quyền đọc khi định mức và sơ đồ kệ đang hiệu lực, có nhu cầu lên kệ. Không tạo điều chuyển. | Chỉ cần bật cho ca thông báo nhu cầu kệ. Các ca dashboard và điều chuyển thủ công không phụ thuộc lịch. |
 
 Giữ neutralization và thư ngoài hệ thống bị vô hiệu hóa. Mỗi lịch chỉ xem xét kích hoạt riêng sau khi duyệt database, phạm vi công ty, người nhận và hiệu ứng ghi. Không bật hoặc chạy thủ công lịch trong đợt triển khai này.
+
+### W10-TEST · Hồi quy tổng hợp bản .0.3
+
+| Hạng mục | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| Bằng chứng W10-TEST gốc | 244 PASS, 0 FAIL, 2 PARTIAL, 1 BLOCKED, 2 NOT TESTED | 249 ca độc lập tại checkpoint gốc. Giữ nguyên báo cáo gốc và không cộng lại các lượt chạy trùng. |
+| Hồi quy mục tiêu | 15 PASS ISOLATED | Quyền, giữ chỗ, cách ly, lịch Date Check và thông báo Cron trên Odoo 19/PostgreSQL .0.3. |
+| Cron #23 · chạy lặp | PASS ISOLATED | Gọi hai lần bằng user cấu hình, đúng một nháp chưa cấp mã và một thông báo cho sản phẩm fixture. Số picking/move và cờ active giữ nguyên. Rollback sau kiểm. |
+| POS 50.000 dòng và KPI theo thời gian | PASS ISOLATED | Tệp đơn bị chặn đúng giới hạn 20.000. Chia ba tệp xác nhận 50.000 dòng, replay 0/3/49.997, giữ tồn/chứng từ kho. KPI, drill-down và biểu đồ thời gian khớp. KPI 144,4 ms/42 SQL, Pivot 143,6 ms/1 SQL trong cùng fixture. |
+| Quyền hiệu lực và Date Check legacy | PARTIAL nghiệm thu DEV | ORM chỉ đọc xác minh sáu tài khoản và phạm vi quant. Còn thiếu đơn Purchase/POS và minh chứng phù hợp để thử quyền trên bản ghi thật. Đọc được 22 phiếu Date Check, gồm 10 phiếu done legacy. |
+| Bảo toàn DEV | PASS DEV | Đối chiếu lại 43/43 fingerprint của đợt .0.3. Cả bốn Add-on installed đúng bản. Cron #22/#27 bật và có bằng chứng chạy theo lịch, #23–26 tắt, neutralization giữ true. |
+| UX-C06 · wizard bổ sung lên kệ | FAIL tiêu chí focus, UX-STD PARTIAL | Chrome có cửa sổ trên cách ly mở wizard từ form bằng Enter, Tab giữ trong wizard và Escape đóng thành công. Focus rơi về `BODY`. Nghiệm thu bằng phiên thật trên DEV chưa chạy. |
+
+Ma trận đủ Test ID, kỳ vọng, bằng chứng và thao tác còn lại tại [12_W10_CONSOLIDATED_ACCEPTANCE.md](12_W10_CONSOLIDATED_ACCEPTANCE.md). Bằng chứng mới tại `%TEMP%\gs25-w10-consolidated`. Kết quả cách ly không thay thế ca nghiệm thu DEV.
