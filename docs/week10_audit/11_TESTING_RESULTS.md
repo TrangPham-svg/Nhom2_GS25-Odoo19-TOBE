@@ -379,3 +379,29 @@ Trước vá, Chrome giữ domain khi chuyển view trong cùng controller. Tái
 | #27 Cảnh báo cận/hết hạn | Có | Hằng giờ | 13/12 08:45:16 | 13/12 09:45:09 |
 
 Đối chiếu tại 08:45:33 giờ Việt Nam. #22 hoàn tất và truy vấn chỉ đọc trả 0 lịch đến hạn, 0 lô theo dõi đang chờ nhắc theo điều kiện thời gian/trạng thái. #27 tự chạy sau bảo trì lúc 08:45:16 và hoàn tất lúc 08:45:17, có failure_count=0. Truy vấn lúc 08:45:33 không thấy thông báo OdooBot hạn sử dụng mới kể từ 08:45. DEV có 530 dấu vết cảnh báo lịch sử. Bộ đếm tiến độ của Cron không đo số thông báo OdooBot. Nextcall cũ của lịch tắt không phải thời điểm sẽ tự chạy.
+
+### W10-REPORT · Nâng cấp DEV bản .0.3
+
+| Hạng mục | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| Backup, restore và nâng cấp DEV | PASS DEV | 13 checksum, restore registry .0.2 và 1.732 tệp đọc được. Registry .0.3 nạp, bốn Add-on installed. |
+| Bảo toàn dữ liệu và cấu hình | PASS DEV | 43/43 fingerprint. 7 đề xuất, 31 chứng từ kho, 623 move, 989 quant, 380 lô, 22 phiếu Date Check, 2 hồ sơ Receiving, 200 sản phẩm GS25, 200 Min–Max và 200 định mức kệ. `database.is_neutralized=true`. |
+| ORM DEV chỉ đọc | PASS DEV | 11 tab với quản trị và quản lý, bốn tài khoản còn lại bị chặn đúng scope. Kỳ 01–13/12 có 5 dòng đề xuất, 4 phiếu tiếp nhận, 1 phiếu Date Check đã xử lý. |
+| DEV-RP-01 và hai báo cáo liên quan | PASS giao diện DEV | Chrome sau nâng cấp giữ Replenishment 5 dòng qua List/Pivot/tải lại/List. Receiving giữ 4 và Date Check giữ 1 qua List/Pivot/Graph/List, domain thời gian và công ty không đổi. Menu báo cáo Replenishment giữ bộ lọc mặc định. |
+| DASH-UX-01 đến DASH-UX-08 | PASS giao diện DEV trong phạm vi quan sát | Mở 11 tab với quản trị, kiểm tick nguyên, màu hoàn tất/QC/chưa phân loại, trục QC 0–100% với mẫu 80%, nhãn ngắn và tooltip đầy đủ, phạm vi tháng trọn, Doughnut gọn và badge đỏ của lô hết hạn trong 20 dòng ưu tiên. Các màu badge cận hạn đã PASS ISOLATED. JS/OWL không báo lỗi trong smoke. |
+| Lịch kiểm tra và cách ly | PASS giao diện DEV đối với empty state, PARTIAL đối với dữ liệu thật | Calendar mở được. DEV hiện có 0 lịch và 0 dòng tồn cách ly. Tình huống có dữ liệu giữ PASS ISOLATED theo fixture và quyền nguồn đã kiểm. |
+| Cron DEV sau mở lại | PASS DEV | #22 tự chạy nhiều lượt, gần nhất lúc 09:42:14, lượt kế tiếp 09:47:12. #27 tự chạy lúc 09:45:17 và log hoàn tất lúc 09:45:18, lượt kế tiếp 10:45:09. Cả hai có `failure_count=0`. #23–26 giữ tắt và neutralization vẫn bật. Odoo và PostgreSQL hoạt động, log đến 09:45:40 không ghi lỗi ứng dụng hoặc schema. |
+| Nghiệm thu thủ công bản .0.3 | PENDING | Smoke tự động có phiên quản trị thật. Các FIX, UX-STD và blocker chưa có bằng chứng mới giữ trạng thái trước đó. |
+
+#### Rà soát Cron #23–26 phục vụ DEMO
+
+Các XML ID nằm trong manifest của Replenishment và Receiving. Cả bốn lịch mặc định tắt và dùng `noupdate`. Thuộc tính active khớp trước/sau trên DEV. Kết quả chạy chức năng trên cách ly là bằng chứng của W10-TEST và các ca ORM đã có. Chưa nghiệm thu các lịch này ở chế độ tự chạy trên DEV hoặc DEMO.
+
+| Cron | Tác vụ và người nhận | Điều kiện nghiệm thu DEMO |
+| --- | --- | --- |
+| #23 `gs25_replenishment.ir_cron_gs25_replenishment_check` | Hằng ngày kiểm nhu cầu khi công ty bật `gs25_auto_check`. Có ứng viên thì tạo phiếu nháp và gửi quản lý Replenishment nội bộ cùng công ty, có quyền đọc phiếu. | Chỉ cần bật nếu kịch bản yêu cầu chứng minh tự động sinh đề xuất và đã duyệt phát sinh phiếu. DEV đang có `gs25_auto_check=true` nên bật lịch có thể tạo phiếu nháp. |
+| #24 `gs25_receiving.cron_receiving_sla` | Hằng giờ nhắc hạn phản hồi cho kho tổng và hạn xử lý cho quản lý Receiving, giới hạn công ty, hồ sơ hiện hành và quyền đọc. | Chỉ cần bật cho ca tự động nhắc SLA. DEV cấu hình mốc phản hồi 1.440 phút, xử lý 2.880 phút, nhắc đến hạn hoặc quá hạn. |
+| #25 `gs25_receiving.cron_receiving_quarantine` | Hằng ngày nhắc quản lý Receiving có quyền đọc khi tồn cách ly dương đã qua ngưỡng. | Chỉ cần bật cho ca nhắc tồn cách ly. Cần fixture đủ điều kiện và ngưỡng dương. Ngưỡng DEV bằng 0 nên vẫn không nhắc nếu chỉ bật lịch. |
+| #26 `gs25_receiving.cron_receiving_shelf` | Hằng giờ nhắc quản lý Receiving có quyền đọc khi định mức và sơ đồ kệ đang hiệu lực, có nhu cầu lên kệ. Không tạo điều chuyển. | Chỉ cần bật cho ca thông báo nhu cầu kệ. Các ca dashboard và điều chuyển thủ công không phụ thuộc lịch. |
+
+Giữ neutralization và thư ngoài hệ thống bị vô hiệu hóa. Mỗi lịch chỉ xem xét kích hoạt riêng sau khi duyệt database, phạm vi công ty, người nhận và hiệu ứng ghi. Không bật hoặc chạy thủ công lịch trong đợt triển khai này.
