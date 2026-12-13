@@ -35,3 +35,14 @@ Trạng thái FIX-02 chỉ chuyển sau khi xử lý và kiểm đủ cả hai n
 | FIX-10 | TESTED ISOLATED | Kiểm đếm theo vị trí và giữ phiên bản/điều chỉnh chuẩn. INT-01 và race kiểm giữ chỗ trước khi cách ly. |
 | FIX-11 | TESTED ISOLATED | Ma trận HTTP và hồi quy quyền chứng từ nguồn. |
 | FIX-12 | TESTED ISOLATED | POS chỉ xuất từ kệ khi có cấu hình. Bộ hồi quy đủ và ca POS/kệ/Date Check trên PostgreSQL. |
+
+### Đối chiếu sau triển khai DEV tuần 10
+
+| Mục | Trạng thái | Bằng chứng và phần còn lại |
+| --- | --- | --- |
+| FIX-02 | PARTIAL, nhánh thất thoát BLOCKED | SL-00001 giữ nguyên trạng thái và fingerprint. Vị trí tổn thất và thẩm quyền ghi giảm tồn trung chuyển vẫn chờ quyết định nghiệp vụ. |
+| FIX-06 | PARTIAL | Sáu tài khoản DEV đã được kiểm tra qua ORM. Quant NVT và DW tuân thủ phạm vi kho đã gán. Còn nghiệm thu các lối đi Inventory chuẩn và quyền thực thi. |
+| FIX-07 | TESTED ISOLATED, smoke DEV giới hạn | Tài khoản kho tổng vẫn có nhóm Date Check User. Backend từ chối dashboard Date Check của tài khoản này. Còn nghiệm thu menu, phiếu và liên kết trực tiếp bằng Chrome. |
+| FIX-08 | PARTIAL | Đã đối chiếu ACL hiệu lực của sáu tài khoản trên Inventory, Purchase và POS chuẩn. Còn nghiệm thu record rules, menu và thao tác thực tế theo vai trò. |
+| FIX-11 | TESTED ISOLATED | DEV không có tệp Receiving gắn cờ video kiểm đếm hoặc minh chứng QC để chạy lại ca HTTP theo vai trò. Còn nghiệm thu liên kết tệp với tài khoản thật. |
+| UX-STD | PARTIAL | Chrome có cửa sổ đã mở được trang đăng nhập DEV. Ca khôi phục focus sau khi đóng wizard cần phiên đăng nhập thật. |

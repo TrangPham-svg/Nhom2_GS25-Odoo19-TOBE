@@ -278,3 +278,19 @@ Database kiểm thử `gs25_w10_rp01_week7`, PostgreSQL cách ly. Bốn ảnh Ch
 | Smoke triển khai tuần 7 | Có registry, phiên bản, đối chiếu dữ liệu và Cron theo biên bản triển khai. | Là bằng chứng vận hành lịch sử, không phải regression hoặc kết quả tuần 10. |
 
 Tên log là để tra theo dẫn chứng cũ. Chưa sao chép log hoặc dữ liệu vận hành vào repository. Khi cần tái kiểm nguồn, yêu cầu bản log hoặc biên bản gốc nếu không còn truy cập được. Không cộng các đợt test có phạm vi chồng lấn.
+
+## W10-DEPLOY — Smoke DEV
+
+Ngày 13/12/2026, sau CLI nâng cấp trên `gs25_mis_dev`. Đây là smoke DEV và bằng chứng vận hành. Tổng số ca W10-TEST cách ly giữ nguyên.
+
+| Kiểm tra | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| Backup và khôi phục cùng mốc | PASS | SHA-256 đạt. Restore bằng source tuần 7 nạp registry, khớp 37/37 fingerprint và kiểm 1.732 tệp đính kèm, 0 thiếu, 0 lệch checksum. |
+| Nâng cấp, schema và phiên bản | PASS | Exit 0, registry nạp, bốn Add-on ở trạng thái installed đúng phiên bản, có bảng lịch/lượt Date Check và truy vấn được sáu SQL View Receiving. |
+| Dữ liệu trước và sau CLI | PASS | 37/37 fingerprint khớp, gồm tồn, giữ chỗ, lô, HSD, phiếu, chứng từ, nhóm và sequence nghiệp vụ. Đối chiếu DX-001–004, SL-00001, KD-00001, sáu chứng từ của DX-001/002, 200 sản phẩm GS25, 200 Min–Max đang áp dụng GS25 và 200 định mức kệ. |
+| Dashboard và báo cáo | PASS qua ORM | 11 mục với cả quản lý và quản trị, 68 drill-down đọc được, 40 KPI đếm khớp domain, có kiểm kỳ hợp lệ và từ chối kỳ sai. List, Pivot và Graph nạp được định nghĩa view. |
+| Quyền dữ liệu | PARTIAL | Sáu tài khoản thật qua ORM đúng phạm vi dashboard và kho trong ca đọc. Quản lý/quản trị truy cập được, bốn tài khoản còn lại bị từ chối dashboard. ACL Inventory/Purchase/POS đối chiếu được. Còn nghiệm thu menu, thao tác và minh chứng theo vai trò thật. |
+| Chrome, assets và HTTP | PASS trong phạm vi smoke | Màn đăng nhập Chrome có cửa sổ không báo lỗi JS. Ba asset frontend, bundle chính và bundle Pivot lazy trả 200. Tìm thấy đủ thành phần GS25 và dependency Pivot cần kiểm. HTTP health và login của dịch vụ chính trả 200. |
+| Cron Date Check #22 | PASS | Tự chạy lúc 01:26:11 giờ Việt Nam. Số lỗi liên tiếp giảm từ 38 về 0. Không thấy lỗi thiếu bảng lịch Date Check trong log sau khi mở lại. |
+| Cron Date Check #27 | PENDING VERIFICATION | Vẫn bật, giữ nguyên lịch. Tại 01:26:48 chưa đến lượt dự kiến 01:45:09. #23–26 vẫn tắt. |
+| Nghiệm thu giao diện sau đăng nhập | PENDING | Cần người dùng đăng nhập để kiểm tương tác dashboard, biểu đồ, drill-down, List/Pivot/Graph, focus wizard và các lối đi quyền theo vai trò. Không tạo hoặc xác nhận chứng từ DEV trong smoke. |

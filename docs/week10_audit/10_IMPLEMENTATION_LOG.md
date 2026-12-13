@@ -190,3 +190,11 @@ Khi có phê duyệt triển khai, thêm `gs25_dashboard` vào addons path. Cài
 4. Nghiệm thu DEV khi được duyệt. Kiểm phiên bản, registry, assets và dashboard bằng quản lý/nhân viên/DW/Admin. Đối chiếu KPI và drill-down, trật tự focus sau Escape, mở URL minh chứng đúng người, đổi công ty nếu có tài khoản kiêm nhiệm và kiểm các nhóm Inventory/Purchase/POS thực tế. Xác minh mã, lịch sử legacy, lô/HSD, chứng từ, Sequence, Min–Max, định mức kệ và trạng thái Cron. Chỉ quan sát nghiệp vụ có sẵn trong smoke. Mọi thao tác ghi cần ca nghiệm thu được phê duyệt.
 
 File cập nhật trong W10-TEST gồm `09_BUG_FIX_REGISTER.md`, `10_IMPLEMENTATION_LOG.md` và `11_TESTING_RESULTS.md`. Dừng để duyệt trước khi stage hoặc commit W10-TEST.
+
+### W10-DEPLOY thực tế trên DEV
+
+- Ngày 13/12/2026, giờ Việt Nam. Bắt đầu bảo trì lúc 01:19:30, HTTP và màn hình đăng nhập mở lại lúc 01:25:15. Checkpoint `022cea174646da00f3b0ce6c0576ad56c6914921`, nhánh `feature/week10-improvements`. Đối chiếu đủ 159 file source đang mount và đúng image trước khi dừng riêng Odoo.
+- Backup DEV `w10-20261213-011926` lưu trong thư mục GS25-Backups hạn chế quyền trên máy triển khai. Gồm dump PostgreSQL, filestore, source tuần 7 và tuần 10, cấu hình, image Odoo/PostgreSQL và SHA-256. Ba lần kiểm tra sau khi dừng Odoo đều không thấy kết nối client vào DEV ngoài phiên kiểm tra.
+- Restore chính bộ backup vừa tạo trên PostgreSQL, mạng nội bộ và volume cách ly. Registry tuần 7 nạp thành công, 37/37 fingerprint khớp và 1.732 tệp đính kèm khớp checksum. PostgreSQL cách ly được dừng sau khi xác minh, tài nguyên và backup được giữ lại.
+- Một CLI với HTTP và Cron tắt đã cài Dashboard và nâng cấp phối hợp ba Add-on, exit code 0, registry nạp thành công. Phiên bản DEV hiện tại gồm Replenishment `19.0.17.0.0`, Receiving `19.0.24.0.0`, Date Check `19.0.14.0.0`, Dashboard `19.0.1.0.0`. 37/37 fingerprint khớp trước/sau nâng cấp. Không cần rollback.
+- Sau smoke trên loopback với Cron tắt, đã mở lại Odoo chính. Giữ #22 và #27 bật, #23–26 tắt. Không chạy Cron thủ công, không tạo giao dịch kiểm thử trên DEV và không thao tác DEMO. [Kết quả smoke DEV](11_TESTING_RESULTS.md#w10-deploy--smoke-dev).
