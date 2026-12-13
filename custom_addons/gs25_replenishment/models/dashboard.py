@@ -48,6 +48,11 @@ class ReplenishmentDashboard(models.AbstractModel):
             cards.append(self._indicator("Dòng bán hợp lệ đã xác nhận", sale_count, "dòng", tone="success",
                                          action=self._window(POS, "Phân tích bán hàng", sales_domain,
                                                              xml_id=PREFIX + "action_gs25_pos_sale_lines")))
+            charts.append(self._activity_chart(
+                POS, sales_domain, "sale_datetime", start, stop, "Dòng bán đã xác nhận", "dòng",
+                lambda domain: self._window(POS, "Phân tích bán hàng", domain,
+                                            xml_id=PREFIX + "action_gs25_pos_sale_lines"),
+            ))
             charts.append(sales)
         line_action = self._window(LINES, "Phân tích đề xuất đặt bổ sung", proposal_domain,
                                    xml_id=PREFIX + "action_gs25_replenishment_proposal_lines")
@@ -85,6 +90,7 @@ class ReplenishmentDashboard(models.AbstractModel):
                          "action": self._need_window(report, point.ids, "Định mức của sản phẩm")})
         return {"cards": cards, "empty": not orderpoints,
                 "scope": "Tại thời điểm tải, theo kho cửa hàng và nguồn DW. Dùng cùng bộ ứng viên với thao tác lập đề xuất.",
+                "charts": [{"title": "Nhu cầu hiện tại và thiếu nguồn DW", "rows": cards}],
                 "tables": [{"title": "Nhu cầu đặt bổ sung · Tối đa 50 định mức, ưu tiên thiếu nguồn",
                             "columns": ["Sản phẩm", "ĐVT", "Tồn vật lý", "Tồn đủ điều kiện", "Dự báo",
                                         "Đề xuất", "Khả dụng DW", "Thiếu nguồn"], "rows": rows}]}
@@ -125,26 +131,32 @@ class ReplenishmentDashboard(models.AbstractModel):
         approved_domain = lines_domain + [("proposal_state", "in", ["approved", "ordered"])]
         line_report = PREFIX + "action_gs25_replenishment_proposal_lines"
         tables = [
-            self._supply_quantities(lines_domain, "suggested_qty", "Lượng đề xuất theo ngày đề xuất", line_report),
-            self._supply_quantities(approved_domain, "approved_qty", "Lượng duyệt theo ngày đề xuất", line_report),
-            self._supply_quantities(lines_domain + [("proposal_state", "=", "ordered")],
-                                    "approved_qty", "Lượng đặt theo ngày đề xuất", line_report),
+            self._supply_comparison(lines_domain, approved_domain, line_report),
             self._supply_moves(dispatch, "Lượng DW bàn giao theo ngày bàn giao"),
             self._supply_moves(receipt, "Lượng thực nhập NVT theo ngày hoàn tất NVT/IN"),
         ]
         return {"cards": cards, "tables": tables,
-                "charts": [{"title": "Tiến độ xuất DW theo ngày dự kiến", "rows": rows}],
+                "charts": [{"title": "Tiến độ xuất DW theo ngày dự kiến", "type": "doughnut", "rows": rows}],
                 "empty": not scheduled and not any(card["value"] for card in cards) and not any(table["rows"] for table in tables),
-                "scope": "Theo mốc ngày ghi trên từng chỉ số. NVT/IN chỉ tính một lần, trước chặng lưu kho. "
-                         "Lượng thực nhập là lượng ghi vào Odoo, không gồm hàng chỉ giữ vật lý."}
+                "scope": "Theo mốc ngày ghi trên từng chỉ số. Chuyến đã xuất thiếu mốc bàn giao chỉ xuất hiện trong tiến độ. "
+                         "NVT/IN chỉ tính một lần, trước chặng lưu kho."}
 
-    def _supply_quantities(self, domain, field, title, report):
-        groups = self.env[LINES]._read_group(domain, ["product_id"], [field + ":sum"], limit=30, order="product_id")
-        rows = [{"label": product.display_name,
-                 "cells": [product.uom_id.display_name, self._number(qty, product.uom_id)],
-                 "action": self._window(LINES, title, domain + [("product_id", "=", product.id)], xml_id=report)}
-                for product, qty in groups]
-        return {"title": title + " · Tối đa 30 sản phẩm", "columns": ["Sản phẩm", "ĐVT", "Số lượng"], "rows": rows}
+    def _supply_comparison(self, domain, approved_domain, report):
+        Line = self.env[LINES]
+        proposed = Line._read_group(domain, ["product_id"], ["suggested_qty:sum"], limit=30, order="product_id")
+        products = [product.id for product, _qty in proposed]
+        totals = {product.id: (0, 0) for product, _qty in proposed}
+        for product, state, qty in Line._read_group(approved_domain + [("product_id", "in", products)],
+                                                    ["product_id", "proposal_state"], ["approved_qty:sum"]):
+            approved, ordered = totals[product.id]
+            totals[product.id] = (approved + qty, ordered + (qty if state == "ordered" else 0))
+        return {"title": "Đề xuất, duyệt và đặt theo ngày đề xuất · Tối đa 30 sản phẩm",
+                "columns": ["Sản phẩm", "ĐVT", "Đề xuất", "Duyệt", "Đặt"],
+                "rows": [{"label": product.display_name, "cells": [product.uom_id.display_name, *[
+                    self._number(qty, product.uom_id) for qty in (suggested, *totals[product.id])
+                ]], "action": self._window(LINES, "Phân tích theo sản phẩm", domain + [
+                    ("product_id", "=", product.id)
+                ], xml_id=report)} for product, suggested in proposed]}
 
     def _supply_moves(self, picking_domain, title):
         Move = self.env["stock.move"]

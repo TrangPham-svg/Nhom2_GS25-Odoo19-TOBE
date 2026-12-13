@@ -5,7 +5,7 @@ from pytz import UTC, timezone
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
-from odoo.tools import formatLang
+from odoo.tools import date_utils, formatLang
 
 
 class Dashboard(models.AbstractModel):
@@ -82,7 +82,7 @@ class Dashboard(models.AbstractModel):
         return action
 
     def _number(self, value, unit=None):
-        return formatLang(self.env, value, dp="Product Unit" if unit else None, digits=0)
+        return formatLang(self.env, value, dp="Product Unit") if unit else formatLang(self.env, value, digits=0)
 
     def _indicator(self, label, value, unit, *, action=False, tone="", detail=""):
         return {"label": label, "value": value, "unit": unit, "tone": tone, "action": action,
@@ -104,4 +104,31 @@ class Dashboard(models.AbstractModel):
                             action=self._window(model, title, domain + [(field, "=", status)], xml_id=xml_id, view=view))
             for status, count in source._read_group(domain, [field], ["__count"])
         ]
-        return {"title": title, "rows": rows}
+        return {"title": title, "type": "doughnut", "rows": rows}
+
+    def _activity_chart(self, model, domain, field, start, stop, title, unit, action):
+        tz = self.env.context.get("tz") or self.env.user.tz or "UTC"
+        start_day = UTC.localize(start).astimezone(timezone(tz)).date()
+        stop_day = UTC.localize(stop).astimezone(timezone(tz)).date()
+        days = (stop_day - start_day).days
+        period, step, label = (
+            ("month", {"months": 1}, "%m/%Y") if days > 120 else
+            ("week", {"weeks": 1}, "%d/%m/%Y") if days > 45 else
+            ("day", {"days": 1}, "%d/%m")
+        )
+        group = field + ":" + period
+        counts = {fields.Date.to_date(bucket): count for bucket, count in
+                  self.env[model].with_context(tz=tz)._read_group(domain, [group], ["__count"], order=group)
+                  if bucket}
+        rows = []
+        cursor = fields.Date.to_date(date_utils.start_of(start_day, period))
+        while cursor < stop_day:
+            end = date_utils.add(cursor, **step)
+            lower, upper = self._dashboard_midnight(cursor), self._dashboard_midnight(end)
+            bucket_domain = domain + self._period_domain(field, lower, upper)
+            count = counts.get(cursor, 0)
+            rows.append(self._indicator(cursor.strftime(label), count, unit,
+                                        action=action(bucket_domain) if count else False))
+            cursor = end
+        headings = {"day": "ngày", "week": "tuần", "month": "tháng"}
+        return {"title": "%s theo %s" % (title, headings[period]), "type": "line", "rows": rows}

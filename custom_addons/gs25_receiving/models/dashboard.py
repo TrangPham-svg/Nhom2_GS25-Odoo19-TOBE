@@ -53,7 +53,8 @@ class ReceivingDashboard(models.AbstractModel):
         ]
         counts = self._company_domain() + self._period_domain("counted_at", start, stop) + [("is_current", "=", True)]
         return {"scope": "Phiếu tiếp nhận theo ngày dự kiến. Chi tiết sai lệch theo ngày xác nhận kiểm đếm.",
-                "cards": cards, "charts": [chart], "empty": not total,
+                "cards": cards, "charts": [chart, {"title": "Phiếu có ngoại lệ tiếp nhận", "rows": cards[1:]}],
+                "empty": not total,
                 "links": [self._report_link("count", "Phân tích sai lệch số lượng", counts)]}
 
     def _quality(self, start, stop):
@@ -69,6 +70,15 @@ class ReceivingDashboard(models.AbstractModel):
             scope = domain + extra
             cards.append(self._indicator(label, source.search_count(scope), "dòng", tone=tone,
                                          action=self._report_link("quality", label, scope)))
+        outcomes = cards[1:]
+        missing_sample = domain + [("inspected_qty", "in", [False, 0]), ("accepted_qty", ">", 0)]
+        missing_count = source.search_count(missing_sample)
+        if missing_count:
+            cards.append(self._indicator(
+                "Dòng lịch sử thiếu lượng kiểm tra", missing_count, "dòng", tone="warning",
+                detail="Có số lượng đạt đã ghi, không đủ mẫu số để tính tỷ lệ.",
+                action=self._report_link("quality", "Dòng lịch sử thiếu lượng kiểm tra", missing_sample),
+            ))
         # This report's SQL buckets use the Vietnam timezone and whole months.
         viet = self.with_context(tz="Asia/Ho_Chi_Minh")
         first_month = fields.Datetime.context_timestamp(viet, start).date().replace(day=1)
@@ -84,9 +94,9 @@ class ReceivingDashboard(models.AbstractModel):
             formatLang(self.env, row.acceptance_rate, digits=2) + "%",
         ], "action": self._report_link("quality_rate", "Tỷ lệ đạt chất lượng", months + [("id", "=", row.id)])}
             for row in rate_report]
-        return {"scope": "Theo ngày xác nhận QC, chỉ lấy phiên bản hiện hành. Một dòng có thể chứa nhiều nhóm kết quả.",
+        return {"scope": "Theo ngày xác nhận QC, chỉ lấy phiên bản hiện hành. Một dòng có thể chứa nhiều nhóm kết quả. Tỷ lệ chỉ dùng các dòng có lượng đã kiểm tra dương.",
                 "cards": cards, "empty": not cards[0]["value"],
-                "charts": [{"title": "Dòng QC có từng nhóm kết quả", "rows": cards[1:]}],
+                "charts": [{"title": "Dòng QC theo kết quả · Có thể giao nhau", "rows": outcomes}],
                 "tables": [{"title": "Tỷ lệ đạt theo tháng trọn, kho, sản phẩm và đơn vị · Tối đa 50 nhóm",
                             "columns": ["Sản phẩm", "Kho", "Tháng", "ĐVT", "Đã kiểm tra", "Đạt", "Tỷ lệ"],
                             "rows": summary}],
@@ -115,27 +125,37 @@ class ReceivingDashboard(models.AbstractModel):
                             detail="Theo sản phẩm, lô và vị trí; không cộng các đơn vị tồn khác nhau."),
         ]
         return {"scope": "Tiến độ, thời hạn cấu hình và tồn cách ly hiện tại. Mỗi hồ sơ chỉ được tính một lần.",
-                "cards": cards, "charts": [{"title": "Hồ sơ theo trạng thái", "rows": rows}], "empty": not total and not quarantine}
+                "cards": cards, "charts": [{"title": "Hồ sơ theo trạng thái", "type": "doughnut", "rows": rows}], "empty": not total and not quarantine}
 
     def _shelf(self, start, stop):
         domain = self._company_domain() + [("active", "=", True), ("layout_id.active", "=", True)]
-        rules = self.env[SHELF].search(domain)
+        Rule = self.env[SHELF]
+        can_read_rules = Rule.has_access("read") and self.env["gs25.receiving.shelf.layout"].has_access("read")
+        rules = Rule.search(domain) if can_read_rules else Rule
         # Prefetch and reuse the same live fields as the existing shelf report.
-        rules.read(["need_qty", "transfer_qty", "remaining_qty", "inbound_qty"])
+        if rules:
+            rules.read(["need_qty", "transfer_qty", "remaining_qty", "inbound_qty"])
         cards = []
-        for field, label, tone in (
+        indicators = (
             ("need_qty", "Cần bổ sung lên kệ", "info"), ("transfer_qty", "Có thể điều chuyển", "success"),
             ("remaining_qty", "Thiếu hàng lưu trữ", "warning"), ("inbound_qty", "Đang bổ sung lên kệ", "secondary"),
-        ):
+        )
+        for field, label, tone in indicators if can_read_rules else ():
             matching = rules.filtered(lambda rule: rule[field] > 0)
             cards.append(self._indicator(label, len(matching), "định mức", tone=tone,
                                          action=self._report_link("shelf_need", label, domain + [("id", "in", matching.ids)])))
-        history = self._company_domain() + [("gs25_shelf_rule_id", "!=", False), ("state", "=", "done")]
-        history += self._period_domain("date_done", start, stop)
-        count = self.env["stock.picking"].search_count(history)
-        cards.append(self._indicator("Phiếu bổ sung kệ hoàn tất trong kỳ", count, "phiếu",
-                                     action=self._report_link("shelf_history", "Lịch sử bổ sung lên kệ", history)))
-        return {"scope": "Nhu cầu và tồn kệ tại thời điểm tải. Phiếu hoàn tất theo kỳ đã chọn.",
+        indicators = list(cards)
+        Picking = self.env["stock.picking"]
+        count = 0
+        if Picking.has_access("read"):
+            history = self._company_domain() + [("gs25_shelf_rule_id", "!=", False), ("state", "=", "done")]
+            history += self._period_domain("date_done", start, stop)
+            count = Picking.search_count(history)
+            cards.append(self._indicator("Phiếu bổ sung kệ hoàn tất trong kỳ", count, "phiếu",
+                                         action=self._report_link("shelf_history", "Lịch sử bổ sung lên kệ", history)))
+        scope = ("Nhu cầu và tồn kệ tại thời điểm tải. " if can_read_rules else
+                 "Tài khoản chưa có quyền xem cấu hình vị trí kệ. ")
+        return {"scope": scope + "Phiếu hoàn tất theo kỳ đã chọn.",
                 "cards": cards, "empty": not rules and not count,
-                "charts": [{"title": "Định mức theo điều kiện hiện tại", "rows": cards[:-1]}],
-                "links": [self._report_link("shelf_need", "Nhu cầu bổ sung lên kệ", domain)]}
+                "charts": [{"title": "Định mức hiện tại · Các điều kiện có thể giao nhau", "rows": indicators}],
+                "links": [self._report_link("shelf_need", "Nhu cầu bổ sung lên kệ", domain)] if can_read_rules else []}

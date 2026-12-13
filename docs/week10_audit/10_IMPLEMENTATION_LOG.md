@@ -190,3 +190,46 @@ Khi có phê duyệt triển khai, thêm `gs25_dashboard` vào addons path. Cài
 4. Nghiệm thu DEV khi được duyệt. Kiểm phiên bản, registry, assets và dashboard bằng quản lý/nhân viên/DW/Admin. Đối chiếu KPI và drill-down, trật tự focus sau Escape, mở URL minh chứng đúng người, đổi công ty nếu có tài khoản kiêm nhiệm và kiểm các nhóm Inventory/Purchase/POS thực tế. Xác minh mã, lịch sử legacy, lô/HSD, chứng từ, Sequence, Min–Max, định mức kệ và trạng thái Cron. Chỉ quan sát nghiệp vụ có sẵn trong smoke. Mọi thao tác ghi cần ca nghiệm thu được phê duyệt.
 
 File cập nhật trong W10-TEST gồm `09_BUG_FIX_REGISTER.md`, `10_IMPLEMENTATION_LOG.md` và `11_TESTING_RESULTS.md`. Dừng để duyệt trước khi stage hoặc commit W10-TEST.
+
+## W10-REPORT · Tinh chỉnh sau nghiệm thu DEV
+
+Checkpoint nguồn `022cea174646da00f3b0ce6c0576ad56c6914921`. Làm việc trong worktree và nhánh `feature/week10-report-refinement` để checkout đang mount trên DEV giữ nguyên. Đối chiếu action, XML ID, view được gắn, bộ lọc và nhóm mặc định ở bản tuần 7 `7b196b0`, trước W10-REPORT `80a7c36` và sau W10-REPORT `db1ef58`. Các action cũ vẫn giữ thiết kế trước đó.
+
+| Báo cáo | Trước W10-REPORT | Sau W10-REPORT và bản tinh chỉnh |
+| --- | --- | --- |
+| Replenishment · Phân tích đề xuất | List, Pivot | List, Pivot |
+| Replenishment · Phân tích bán hàng | Pivot, List | Pivot, List |
+| Replenishment · Mức tồn kho tối thiểu | List | List |
+| Replenishment · Tiến độ cung ứng | Dashboard bổ sung điểm mở List chứng từ trong W10-REPORT | Dashboard và List chứng từ giữ nguyên |
+| Receiving · Tiếp nhận | List, Pivot, Graph | List, Pivot, Graph |
+| Receiving · Sai lệch số lượng | List | List |
+| Receiving · Chất lượng hàng nhập | List | List |
+| Receiving · Tỷ lệ đạt chất lượng | List | List |
+| Receiving · Ngoại lệ | List | List |
+| Receiving · Tồn cách ly | List | List |
+| Receiving · Nhu cầu lên kệ | List, Form | List, Form |
+| Receiving · Lịch sử lên kệ | List | List |
+| Date Check · Tình trạng HSD | List | List |
+| Date Check · Kết quả xử lý | List, Pivot, Graph | List, Pivot, Graph |
+| Date Check · Theo dõi kiểm tra lại | List | List |
+| Date Check · Lịch định kỳ | List, Calendar, Form ở bản trước W10-REPORT | Bảo toàn action gốc, liên kết dashboard mở Calendar trước |
+
+Phân tích đề xuất và bán hàng có List/Pivot. QC và tỷ lệ QC có List. Bản tinh chỉnh giữ các action này và không thêm Graph hoặc measure khi chưa có mẫu số và đơn vị phù hợp. Báo cáo tỷ lệ tiếp tục tách theo tháng trọn, kho, sản phẩm và đơn vị tính.
+
+| Add-on | Tab | Thay đổi |
+| --- | --- | --- |
+| Replenishment | Tổng quan | Doughnut trạng thái phiếu, cơ cấu dòng POS theo mục đích, biểu đồ đường dòng bán hợp lệ theo kỳ. |
+| Replenishment | Nhu cầu | Biểu đồ số định mức cần bổ sung và thiếu nguồn DW. Giữ bảng chi tiết tồn, dự báo và nguồn, tối đa 50 dòng. |
+| Replenishment | Cung ứng | Cơ cấu tiến độ xuất DW. Gộp lượng đề xuất, duyệt và đặt theo sản phẩm, tối đa 30 sản phẩm. Bàn giao DW và nhập NVT giữ bảng và mốc riêng. |
+| Receiving | Tiếp nhận | Cơ cấu trạng thái; cột so sánh số phiếu có sai lệch và có hàng không đạt hoặc chờ xác minh. |
+| Receiving | Chất lượng | Cột theo kết quả QC có thể giao nhau. Báo dòng thiếu mẫu số, tiếp tục dùng tỷ lệ có trọng số trên mẫu đủ. |
+| Receiving | Ngoại lệ | Cơ cấu trạng thái và KPI quá hạn riêng; giữ liên kết hồ sơ và tồn cách ly. |
+| Receiving | Lên kệ | Cột so sánh các điều kiện có thể giao nhau. KPI phiếu hoàn tất tiếp tục lấy theo kỳ. |
+| Date Check | Hạn sử dụng | Doughnut, số và phần trăm từng nhóm, danh sách ưu tiên tối đa 20 lô và liên kết chi tiết. |
+| Date Check | Xử lý | Cơ cấu phương án cuối, biểu đồ đường theo ngày xử lý hoặc nhóm tuần/tháng, giữ các view hiện có. |
+| Date Check | Lịch | Lịch quá hạn, hôm nay, sắp đến và lô kiểm lại. Liên kết Calendar và thông báo phù hợp khi trống. |
+| Date Check | Cách ly | Tối đa 30 nhóm lô/vị trí có tồn. Hồ sơ nguồn chỉ hiển thị khi báo cáo Receiving đọc được bằng quyền người dùng. |
+
+Dashboard dùng Chart.js từ bundle Odoo, bố cục tự xuống hàng, số và đơn vị rõ ràng, legend có thao tác bàn phím và giữ các liên kết nếu thư viện biểu đồ tải lỗi. Không dùng CDN. Tăng bản vá Dashboard `19.0.1.0.1`, Replenishment `19.0.17.0.1`, Receiving `19.0.24.0.1` và Date Check `19.0.14.0.1`.
+
+Tài khoản quản trị kỹ thuật thiếu quyền đọc cấu hình kệ hoặc lịch Date Check sẽ thấy giải thích trong tab. Dữ liệu và liên kết được bảo vệ theo quyền model hiện hành.

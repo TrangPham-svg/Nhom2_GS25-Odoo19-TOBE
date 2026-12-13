@@ -278,3 +278,28 @@ Database kiểm thử `gs25_w10_rp01_week7`, PostgreSQL cách ly. Bốn ảnh Ch
 | Smoke triển khai tuần 7 | Có registry, phiên bản, đối chiếu dữ liệu và Cron theo biên bản triển khai. | Là bằng chứng vận hành lịch sử, không phải regression hoặc kết quả tuần 10. |
 
 Tên log là để tra theo dẫn chứng cũ. Chưa sao chép log hoặc dữ liệu vận hành vào repository. Khi cần tái kiểm nguồn, yêu cầu bản log hoặc biên bản gốc nếu không còn truy cập được. Không cộng các đợt test có phạm vi chồng lấn.
+
+## W10-REPORT · Đối chiếu nghiệm thu DEV
+
+Chỉ đọc bằng SQL và Odoo ORM trên DEV. Fixture, kiểm thử bản sửa và Chrome chạy trên database PostgreSQL cách ly.
+
+| Quan sát | Phân loại và bằng chứng |
+| --- | --- |
+| Replenishment · số phiếu và POS | Đúng theo kỳ. 14/11–13/12 có 2 nháp và 5 đã tạo đơn, 4 dòng POS hợp lệ. 01/12–13/12 có 2 nháp và 3 đã tạo đơn, 1 dòng POS hợp lệ. |
+| Replenishment · nhu cầu và cung ứng | Đúng theo nguồn. 79 cần bổ sung, 51 thiếu nguồn DW. Kỳ rộng có 0 bàn giao được ghi nhận, 5 chuyến xuất lịch sử thiếu mốc và 4 NVT/IN đã nhập. Kỳ tháng 12 có 4 chuyến thiếu mốc và 3 phiếu nhập. |
+| Receiving · QC | Hai dòng hiện hành. Cả hai có phần đạt, một có phần không đạt. Một dòng cũ có 15 đạt và SQL NULL ở lượng kiểm tra, được giao diện cũ trình bày là 0. Dòng đủ mẫu có 8/10, tỷ lệ 80%. |
+| Receiving · tỷ lệ QC | Lỗi tính toán tiềm ẩn khi dòng thiếu mẫu và dòng hợp lệ cùng nhóm. Tổng mẫu bỏ qua NULL trong khi tử số vẫn có thể cộng lượng đạt của dòng đó. Bản sửa giữ nguyên chi tiết và chỉ dùng dòng có lượng kiểm tra dương cho cả hai vế. |
+| Receiving · tiếp nhận và kệ | Kỳ rộng 5 phiếu, 1 sai lệch, 1 có hàng không đạt/chờ xác minh. Kỳ tháng 12 có 4 phiếu, trong đó 1 sai lệch và 1 có ngoại lệ chất lượng. 74 cần bổ sung, 1 chuyển được, 74 thiếu sau đề xuất. Nhóm có thể giao nhau. |
+| Date Check · lô hết hạn | 190 lô có tồn vật lý trong phạm vi bán NVT. Có 102 còn hạn, 16 cận hạn, 72 hết hạn. 0/72 lô hết hạn xuất hiện trong lượng đủ điều kiện qua bộ lọc dùng chung. Đã làm rõ khác biệt giữa tồn vật lý và tồn đủ điều kiện trong nhãn dashboard. |
+| Date Check · kết quả legacy | Kỳ rộng có 10 phiếu xử lý gồm 7 theo dõi, 2 ưu tiên bán, 1 loại bỏ; 7 phiếu chờ xử lý. 10 phiếu done có lượng xử lý cũ nhưng hai trường lượng thực hiện/ghi sổ mới bằng 0 hoặc NULL. Giữ lịch sử và cách đếm phiếu. |
+| Date Check · lịch và cách ly | Cả hai nguồn trên DEV đang rỗng. Fixture riêng dùng để kiểm cách hiển thị và quyền nguồn hồ sơ. |
+
+### Kiểm thử bản tinh chỉnh trên Odoo 19 cách ly
+
+| Ca | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| Nâng cấp từ bản đang cài trên DEV | PASS | Cài baseline `19.0.17.0.0 / 19.0.24.0.0 / 19.0.14.0.0 / 19.0.1.0.0` trên database fixture và nâng cấp đồng thời bốn Add-on lên các bản vá. Registry nạp, 79 ca ORM qua, 0 lỗi. |
+| Tỷ lệ QC và mốc ngày | PASS | Mẫu 8/10 vẫn là 80% khi dòng lịch sử 15 đạt thiếu mẫu cùng nhóm. Sự kiện ở hai phía mốc 00:00 giờ Việt Nam vào đúng ngày và drill-down đúng từng phiếu. |
+| Phân quyền và công ty | PASS trong fixture | Nhân viên bị từ chối ba dashboard, công ty ngoài phạm vi bị từ chối, hai công ty được phép có số liệu theo công ty đang chọn. Quản trị kỹ thuật không thấy số liệu kệ hoặc lịch khi thiếu quyền nguồn. Quản lý Date Check không có link hồ sơ Receiving vẫn thấy chi tiết tồn cách ly trong phạm vi. |
+| Chrome và assets | PASS | 11 tab ở mỗi độ rộng 1280, 1024 và 768 px. Chart.js hiển thị cột, đường và doughnut, SCSS nạp thành công, không lỗi JS. Đã mở drill-down lô hết hạn và Calendar, áp dụng kỳ rỗng, kiểm lỗi ngày đảo ngược và trạng thái ẩn biểu đồ rỗng. Ảnh ở thư mục `%TEMP%/gs25-report-refinement-evidence`. |
+| Nghiệm thu DEV bản tinh chỉnh | PENDING | Chưa nâng cấp DEV. Giữ nguyên FIX-02 và các mục nghiệm thu còn PARTIAL. |

@@ -48,6 +48,33 @@ class TestWeeklyInspection(TransactionCase):
         for line in record.current_inspection_line_ids:
             line.write({"counted_qty": counts.get(line.location_id.id, 0), "counted": True})
 
+    def test_dashboard_period_buckets_and_calendar_keep_original_domains(self):
+        records = self._draft() | self._draft()
+        records.flush_recordset()
+        for record, stamp in zip(records, ("2026-11-30 16:59:59", "2026-11-30 17:00:00")):
+            self.env.cr.execute("""
+                UPDATE gs25_date_check_record SET state = 'done', processed_date = %s, handling_action = 'monitor'
+                WHERE id = %s
+            """, (stamp, record.id))
+        records.invalidate_recordset()
+        dashboard = self.env["gs25.date.check.dashboard"].with_user(self.manager).with_context(
+            tz="Asia/Ho_Chi_Minh",
+        )
+        data = dashboard.get_dashboard("results", "2026-11-30", "2026-12-01")
+        trend = data["charts"][1]
+        self.assertEqual(trend["type"], "line")
+        self.assertEqual([(row["label"], row["value"]) for row in trend["rows"]], [("30/11", 1), ("01/12", 1)])
+        for row, record in zip(trend["rows"], records):
+            self.assertEqual(records.with_user(self.manager).search(row["action"]["domain"]), record)
+        self.assertEqual(dashboard.get_dashboard("schedule")["links"][0]["views"][0][1], "calendar")
+        technical = new_test_user(self.env, login="dc_dashboard_technical", groups="base.group_system,stock.group_stock_user")
+        restricted = dashboard.with_user(technical).get_dashboard("schedule")
+        self.assertFalse(restricted["charts"][0]["rows"])
+        self.assertIn("chưa có quyền", restricted["scope"])
+        self.assertFalse(any(link["res_model"] == "gs25.date.check.schedule" for link in restricted["links"]))
+        with self.assertRaises(AccessError):
+            dashboard.with_user(self.staff).get_dashboard("results")
+
     def test_snapshot_position_difference_and_recount_retains_code(self):
         record = self._draft(note="Lệch ba đơn vị giữa lưu trữ và kệ")
         record.action_gs25_take_snapshot()
