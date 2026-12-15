@@ -1,0 +1,363 @@
+from odoo import _, api, models
+from odoo.exceptions import AccessError
+from odoo.fields import Domain
+from odoo.tools.misc import format_datetime
+
+
+RP_USER = "gs25_replenishment.group_gs25_replenishment_user"
+RP_MANAGER = "gs25_replenishment.group_gs25_replenishment_manager"
+DW_USER = "gs25_replenishment.group_gs25_replenishment_central"
+RC_USER = "gs25_receiving.group_receiving_user"
+RC_MANAGER = "gs25_receiving.group_receiving_manager"
+DW_CASES = "gs25_receiving.group_receiving_warehouse"
+
+PROPOSAL = "gs25.replenishment.proposal"
+PICKING = "stock.picking"
+CASE = "gs25.receiving.exception"
+COUNT = "gs25.receiving.count.line"
+QUALITY = "gs25.receiving.quality.line"
+
+
+class StockPicking(models.Model):
+    _inherit = "stock.picking"
+
+    @api.model
+    def gs25_workspace_context(self):
+        queues = self._gs25_workspace_queues()
+        user = self.env.user
+        dw = self._gs25_workspace_is_dw()
+        manager = user.has_group(RP_MANAGER) or user.has_group(RC_MANAGER)
+        if dw:
+            role = _("Nhân viên kho tổng")
+        elif manager:
+            role = _("Cửa hàng trưởng")
+        else:
+            role = _("Nhân viên NVT")
+        return {
+            "role": role,
+            "company": self.env.company.name,
+            "queues": [{"key": key, "kind": item[0], "label": item[1]} for key, item in queues.items()],
+        }
+
+    @api.model
+    def gs25_workspace_list(self, queue, page=0, query=""):
+        queues = self._gs25_workspace_queues()
+        if not isinstance(queue, str) or queue not in queues:
+            raise AccessError(_("Bạn không có quyền mở danh sách này."))
+        kind, _name, domain = queues[queue]
+        model, scope = self._gs25_workspace_scope(kind)
+        fields = ["name", "display_name", "note"] if kind == "proposal" else ["name"]
+        records, total, page = self._gs25_workspace_search(model, scope & domain, fields, page, query)
+        return self._gs25_workspace_page(
+            [_("Chứng từ"), _("Trạng thái"), _("Đơn vị")],
+            [{"id": rec.id, "kind": kind, "cells": [
+                self._gs25_workspace_name(kind, rec), self._gs25_workspace_status(kind, rec), rec.company_id.name,
+            ]} for rec in records], total, page,
+        )
+
+    @api.model
+    def gs25_workspace_detail(self, kind, record_id):
+        record = self._gs25_workspace_record(kind, record_id)
+        title = self._gs25_workspace_name(kind, record)
+        tabs = [{"key": "overview", "label": _("Tổng quan")}]
+        steps = []
+        if kind == "receipt":
+            tabs.extend([
+                {"key": "count", "label": _("Kiểm đếm")},
+                {"key": "quality", "label": _("Chất lượng")},
+                {"key": "cases", "label": _("Ngoại lệ")},
+                {"key": "storage", "label": _("Nhập kho")},
+            ])
+            steps, guidance = self._gs25_workspace_receipt_steps(record)
+        elif kind == "proposal":
+            tabs.extend([
+                {"key": "products", "label": _("Sản phẩm")},
+                {"key": "shipments", "label": _("Chứng từ cung ứng")},
+            ])
+            states = [
+                ("draft", _("Nháp")), ("waiting", _("Chờ duyệt")),
+                ("approved", _("Đã duyệt")), ("ordered", _("Đã đặt hàng")),
+            ]
+            steps = self._gs25_workspace_steps(states, record.state)
+            guidance = {
+                "draft": _("Kiểm tra đề xuất trên phiếu gốc."),
+                "waiting": _("Đề xuất đang chờ cửa hàng trưởng xử lý."),
+                "approved": _("Mở đề xuất để kiểm tra điều kiện xác nhận đặt hàng."),
+                "ordered": _("Xem chứng từ cung ứng thực tế của đề xuất."),
+            }.get(record.state, _("Xem tình trạng trên đề xuất gốc."))
+        elif kind in ("dispatch", "source_dispatch"):
+            tabs.append({"key": "moves", "label": _("Dòng soạn hàng")})
+            states = [
+                ("request", _("Tiếp nhận yêu cầu")), ("preparing", _("Soạn hàng")),
+                ("checked", _("Đã kiểm tra")), ("handed", _("Bàn giao")),
+            ]
+            steps = self._gs25_workspace_steps(states, record.gs25_dispatch_progress)
+            guidance = (_("Mở phiếu xuất để tiếp tục công việc kho tổng.") if record.state not in ("done", "cancel")
+                        else _("Đối chiếu trạng thái và mốc bàn giao trên chứng từ xuất."))
+        elif kind == "case":
+            guidance = _("Mở hồ sơ gốc để xem trách nhiệm, bằng chứng và việc được phép thực hiện.")
+        else:
+            guidance = _("Mở chứng từ kho để đối chiếu lượng và trạng thái.")
+        facts = [{"label": _("Công ty"), "value": record.company_id.name}]
+        if kind in ("receipt", "dispatch", "source_dispatch", "transfer") and record.scheduled_date:
+            facts.append({"label": _("Lịch trên chứng từ"), "value": format_datetime(self.env, record.scheduled_date)})
+        if kind in ("dispatch", "source_dispatch") and record.gs25_dispatch_handed_at:
+            facts.append({"label": _("Mốc bàn giao"), "value": format_datetime(self.env, record.gs25_dispatch_handed_at)})
+        return {
+            "id": record.id, "kind": kind, "title": title, "status": self._gs25_workspace_status(kind, record),
+            "guidance": guidance, "tabs": tabs, "steps": steps, "facts": facts,
+            "links": self._gs25_workspace_links(kind, record),
+        }
+
+    @api.model
+    def gs25_workspace_table(self, kind, record_id, tab, page=0, query="", filter_key="all"):
+        record = self._gs25_workspace_record(kind, record_id)
+        if not isinstance(tab, str) or not isinstance(filter_key, str) or filter_key not in (
+            "all", "unprocessed", "matched", "discrepancy",
+        ):
+            raise AccessError(_("Bộ lọc hoặc nội dung không hợp lệ."))
+        key = (kind, tab)
+        count_domain = Domain("picking_id", "=", record.id)
+        tables = {
+            ("proposal", "products"): (
+                self.env["gs25.replenishment.proposal.line"], Domain("proposal_id", "=", record.id),
+                ["product_id.name", "product_id.default_code", "product_id.barcode"],
+                [_("Sản phẩm"), _("Đơn vị"), _("Đề xuất"), _("Tồn dự báo")],
+            ),
+        }
+        if kind in ("dispatch", "source_dispatch"):
+            tables[(kind, "moves")] = (
+                self.env["stock.move.line"], count_domain,
+                ["product_id.name", "product_id.default_code", "product_id.barcode", "lot_id.name"],
+                [_("Sản phẩm"), _("Lô"), _("Lượng trên dòng"), _("Đơn vị")],
+            )
+        if kind == "receipt":
+            current_count = Domain("revision", "=", record.gs25_count_revision)
+            current_quality = Domain("revision", "=", record.gs25_quality_revision)
+            count_filter = {
+                "all": Domain.TRUE,
+                "unprocessed": Domain("is_counted", "=", False),
+                "matched": Domain("result", "=", "matched"),
+                "discrepancy": Domain("is_counted", "=", True) & Domain("result", "not in", ["matched", "pending"]),
+            }[filter_key]
+            tables.update({
+                ("receipt", "count"): (
+                    self.env[COUNT], count_domain & current_count & count_filter,
+                    ["actual_product_id.name", "actual_product_id.default_code", "actual_product_id.barcode", "source_lot_id.name"],
+                    [_("Sản phẩm"), _("Lô"), _("Hạn sử dụng"), _("DW giao"), _("Thực đếm"), _("Tiến độ")],
+                ),
+                ("receipt", "quality"): (
+                    self.env[QUALITY], count_domain & current_quality
+                    & Domain("count_line_id.revision", "=", record.gs25_count_revision),
+                    ["product_id.name", "product_id.default_code", "product_id.barcode", "lot_id.name"],
+                    [_("Sản phẩm"), _("Lô"), _("Thực đếm"), _("Đạt"), _("Không đạt"), _("Chờ xác minh"), _("Tiến độ")],
+                ),
+            })
+        if key not in tables or (tab != "count" and filter_key != "all"):
+            raise AccessError(_("Bảng dữ liệu không khả dụng trên chứng từ này."))
+        model, domain, fields, columns = tables[key]
+        rows, total, page = self._gs25_workspace_search(model, domain, fields, page, query)
+        return self._gs25_workspace_page(
+            columns, [{"id": row.id, "cells": self._gs25_workspace_cells(tab, row)} for row in rows], total, page,
+        )
+
+    @api.model
+    def gs25_workspace_open(self, kind, record_id):
+        record = self._gs25_workspace_record(kind, record_id)
+        action_xmlid, view_xmlid = {
+            "proposal": ("gs25_replenishment.action_gs25_replenishment_proposals",
+                         "gs25_replenishment.view_gs25_replenishment_proposal_form"),
+            "dispatch": ("stock.action_picking_tree_all", "stock.view_picking_form"),
+            "source_dispatch": ("stock.action_picking_tree_all", "stock.view_picking_form"),
+            "receipt": ("gs25_receiving.action_receiving_picking", "gs25_receiving.view_receiving_picking_form"),
+            "transfer": ("stock.action_picking_tree_all", "stock.view_picking_form"),
+            "case": ("gs25_receiving.action_exception_sl" if kind == "case" and record.kind == "sl"
+                     else "gs25_receiving.action_exception_kd", "gs25_receiving.view_exception_form"),
+        }[kind]
+        action = self.env["ir.actions.actions"]._for_xml_id(action_xmlid)
+        view = self.env.ref(view_xmlid)
+        action.update(res_id=record.id, views=[(view.id, "form")], view_mode="form")
+        return action
+
+    def _gs25_workspace_is_dw(self):
+        user = self.env.user
+        return user._gs25_inventory_role() == "dw" or (
+            (user.has_group(DW_USER) or user.has_group(DW_CASES))
+            and not (user.has_group(RP_USER) or user.has_group(RC_USER))
+        )
+
+    def _gs25_workspace_queues(self):
+        user = self.env.user
+        dw = self._gs25_workspace_is_dw()
+        queues = {}
+        if not dw and user.has_group(RP_USER) and self.env[PROPOSAL].has_access("read"):
+            queues["proposals"] = ("proposal", _("Đề xuất đặt bổ sung"), Domain.TRUE)
+        configurations = {
+            "approvals": ("proposal", RP_MANAGER, False),
+            "supply": ("proposal", RP_MANAGER, False),
+            "dispatch": ("dispatch", DW_USER, True),
+            "receiving": ("receipt", RC_USER, False),
+            "employee_cases": ("case", RC_USER, False),
+            "manager_cases": ("case", RC_MANAGER, False),
+            "dw_cases": ("case", DW_CASES, True),
+        }
+        for key, (kind, group, warehouse) in configurations.items():
+            if dw != warehouse or not user.has_group(group):
+                continue
+            model = self.env[{"proposal": PROPOSAL, "dispatch": PICKING, "receipt": PICKING, "case": CASE}[kind]]
+            if model.has_access("read"):
+                action = self.action_gs25_gw_worklist(key)
+                queues[key] = (kind, action["name"], Domain(action["domain"]))
+        if "dispatch" in queues:
+            queues["dispatch_documents"] = ("dispatch", _("Chứng từ xuất kho tổng"), Domain.TRUE)
+        if not queues:
+            raise AccessError(_("Tài khoản không có phạm vi công việc GS25 Workspace."))
+        return queues
+
+    def _gs25_workspace_scope(self, kind):
+        user = self.env.user
+        dw = self._gs25_workspace_is_dw()
+        receipt_scope = Domain("gs25_receipt_scope", "=", True)
+        dispatch_scope = Domain.AND([
+            Domain("gs25_proposal_id.state", "=", "ordered"),
+            Domain("picking_type_code", "=", "outgoing"),
+            Domain("picking_type_id.warehouse_id.gs25_central_scope", "=", True),
+            Domain("location_dest_id.usage", "=", "transit"),
+        ])
+        scopes = {
+            "proposal": (PROPOSAL, RP_USER, not dw, Domain("warehouse_id.gs25_store_scope", "=", True)),
+            "dispatch": (PICKING, DW_USER, dw, dispatch_scope),
+            "source_dispatch": (PICKING, RP_USER if user.has_group(RP_USER) else RC_USER, not dw, dispatch_scope),
+            "receipt": (PICKING, RC_USER, not dw, receipt_scope),
+            "transfer": (PICKING, RC_USER, not dw, Domain("gs25_inventory_receipt_id.gs25_receipt_scope", "=", True)),
+            "case": (CASE, DW_CASES if dw else RC_USER, True,
+                     Domain("forwarded_at", "!=", False) if dw
+                     else Domain("picking_id.gs25_receipt_scope", "=", True)),
+        }
+        if not isinstance(kind, str) or kind not in scopes:
+            raise AccessError(_("Loại chứng từ không hợp lệ."))
+        model_name, group, available, domain = scopes[kind]
+        model = self.env[model_name]
+        if not available or not user.has_group(group) or not model.has_access("read"):
+            raise AccessError(_("Bạn không có quyền mở loại chứng từ này."))
+        return model, domain & Domain("company_id", "in", self.env.companies.ids)
+
+    def _gs25_workspace_record(self, kind, record_id):
+        if type(record_id) is not int or record_id <= 0:
+            raise AccessError(_("Chứng từ không khả dụng trong phạm vi của bạn."))
+        model, domain = self._gs25_workspace_scope(kind)
+        record = model.search(domain & Domain("id", "=", record_id), limit=1)
+        if not record:
+            raise AccessError(_("Chứng từ không khả dụng trong phạm vi của bạn."))
+        record.check_access("read")
+        return record
+
+    def _gs25_workspace_search(self, model, domain, query_fields, page, query):
+        if type(page) is not int or page < 0 or not isinstance(query, str) or len(query) > 120:
+            raise AccessError(_("Tham số danh sách không hợp lệ."))
+        model.check_access("read")
+        if query.strip():
+            domain &= Domain.OR([Domain(field, "ilike", query.strip()) for field in query_fields])
+        size = 25
+        total = model.search_count(domain)
+        page = min(page, max(0, (total - 1) // size))
+        return model.search(domain, order="id desc", offset=page * size, limit=size), total, page
+
+    def _gs25_workspace_page(self, columns, rows, total, page):
+        return {"columns": columns, "rows": rows, "total": total, "page": page, "size": 25}
+
+    def _gs25_workspace_name(self, kind, record):
+        return record.display_name if kind == "proposal" else record.name
+
+    def _gs25_workspace_status(self, kind, record):
+        field_name = {
+            "dispatch": "gs25_dispatch_progress", "source_dispatch": "gs25_dispatch_progress", "receipt": "gs25_receiving_state",
+        }.get(kind, "state")
+        if record._name == PICKING and record.state == "cancel":
+            field_name = "state"
+        options = dict(record._fields[field_name]._description_selection(self.env))
+        return options.get(record[field_name]) or _("Xem chứng từ gốc")
+
+    def _gs25_workspace_steps(self, states, current):
+        keys = [key for key, _label in states]
+        current_position = keys.index(current) if current in keys else -1
+        return [
+            {"label": label, "state": "current" if index == current_position
+             else "done" if index < current_position else "waiting"}
+            for index, (_key, label) in enumerate(states)
+        ]
+
+    def _gs25_workspace_receipt_steps(self, record):
+        states = [
+            ("waiting", _("Tiếp nhận")), ("counting", _("Kiểm đếm")), ("quality", _("Chất lượng")),
+            ("ready", _("Ghi nhận NVT/IN")), ("stock_pending", _("Lưu kho NVT/STOR")),
+        ]
+        stage = record.gs25_receiving_state
+        steps = self._gs25_workspace_steps(states, stage)
+        if stage == "completed":
+            for step in steps:
+                step["state"] = "done"
+            stores = self.env[PICKING].search_count([
+                ("gs25_inventory_receipt_id", "=", record.id), ("gs25_inventory_destination", "=", "store"),
+                ("state", "=", "done"), ("company_id", "in", self.env.companies.ids),
+            ], limit=1)
+            if not stores:
+                steps[-1] = {"label": _("Đối chiếu NVT/STOR liên quan"), "state": "waiting"}
+        guidance = {
+            "waiting": (_("Mở phiếu nhận khi hàng thực tế đến.") if record.gs25_dispatch_ready
+                        else _("Chờ chứng từ kho tổng đủ điều kiện tiếp nhận.")),
+            "counting": _("Mở phiếu nhận để hoàn thành lần kiểm đếm hiện hành."),
+            "quality": _("Mở phiếu nhận để đối chiếu và thực hiện QC của phiên hiện hành."),
+            "ready": _("Mở phiếu nhận để kiểm tra điều kiện ghi nhận nhập hoặc cách ly."),
+            "stock_pending": _("Mở chứng từ lưu kho hàng đạt."),
+            "completed": _("Đối chiếu chứng từ kho và ngoại lệ trong phạm vi được xem."),
+        }.get(stage) or _("Mở chứng từ gốc để xem trạng thái.")
+        return steps, guidance
+
+    def _gs25_workspace_links(self, kind, record):
+        dw = self._gs25_workspace_is_dw()
+        candidates = {}
+        if kind == "proposal":
+            candidates = {"receipt": record.picking_ids.ids, "source_dispatch": record.picking_ids.ids}
+        elif kind == "receipt":
+            candidates = {
+                "proposal": record.gs25_proposal_id.ids,
+                "source_dispatch": record.gs25_dispatch_ids.ids,
+                "transfer": record.gs25_inventory_transfer_ids.ids,
+                "case": record.gs25_exception_ids.ids,
+            }
+        elif kind == "case":
+            candidates = {"receipt": record.picking_id.ids}
+        elif kind == "transfer":
+            candidates = {"receipt": record.gs25_inventory_receipt_id.ids}
+        links = []
+        for target, ids in candidates.items():
+            if not ids or (dw and target != "dispatch"):
+                continue
+            try:
+                model, scope = self._gs25_workspace_scope(target)
+            except AccessError:
+                continue
+            records = model.search(scope & Domain("id", "in", ids), order="id desc", limit=20)
+            links.extend({"kind": target, "id": item.id, "title": self._gs25_workspace_name(target, item)} for item in records)
+        return links
+
+    def _gs25_workspace_cells(self, tab, row):
+        if tab == "products":
+            return [row.product_id.display_name, row.uom_id.name, row.suggested_qty, row.forecast_qty]
+        if tab == "moves":
+            return [row.product_id.display_name, row.lot_id.name or "—", row.quantity, row.product_uom_id.name]
+        if tab == "count":
+            labels = dict(row._fields["result"]._description_selection(self.env))
+            return [
+                row.actual_product_id.display_name, row.source_lot_id.name or "—",
+                format_datetime(self.env, row.source_expiration, dt_format="short") if row.source_expiration else "—",
+                row.shipped_qty, row.counted_qty if row.is_counted else "—",
+                labels.get(row.result) if row.is_counted else _("Chưa đếm"),
+            ]
+        has_result = row.checked_at or row.accepted_qty or row.rejected_qty
+        return [
+            row.product_id.display_name, row.lot_id.name or "—", row.counted_qty,
+            row.accepted_qty if has_result else "—", row.failed_qty if has_result else "—",
+            row.verification_qty if has_result else "—", row.gs25_gw_quality_progress,
+        ]

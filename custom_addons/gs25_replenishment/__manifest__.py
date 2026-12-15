@@ -18,7 +18,7 @@
     """,
     'author': 'Nhom 2',
     'category': 'Inventory',
-    'version': '19.0.17.0.3',
+    'version': '19.0.17.0.4',
     'depends': ['stock', 'product_expiry', 'mail', 'gs25_dashboard'],
     'data': [
     'security/security.xml',
@@ -37,6 +37,9 @@
     ],
     'assets': {
         'web.assets_backend': [
+            'gs25_replenishment/static/src/workspace/workspace.js',
+            'gs25_replenishment/static/src/workspace/workspace.xml',
+            'gs25_replenishment/static/src/workspace/workspace.scss',
             'gs25_replenishment/static/src/views/proposal_lines.js',
             'gs25_replenishment/static/src/views/proposal_lines.xml',
             'gs25_replenishment/static/src/views/proposal_lines.scss',
