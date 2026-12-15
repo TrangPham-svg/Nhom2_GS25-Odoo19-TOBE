@@ -19,3 +19,4 @@ from . import guided_workflow
 from . import guided_receiving_lines
 from . import guided_worklist
 from . import workspace
+from . import workspace_replenishment

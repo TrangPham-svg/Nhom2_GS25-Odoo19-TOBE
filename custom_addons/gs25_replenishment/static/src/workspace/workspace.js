@@ -9,7 +9,7 @@ import { _t } from "@web/core/l10n/translation";
 import { useBus, useService } from "@web/core/utils/hooks";
 import { useSetupAction } from "@web/search/action_hook";
 
-const TABLE_TABS = new Set(["products", "moves", "count", "quality"]);
+const TABLE_TABS = new Set(["products", "shipments", "moves", "count", "quality"]);
 
 class WorkspacePager extends Component {
     static template = "gs25_replenishment.WorkspacePager";
@@ -22,7 +22,9 @@ class WorkspacePager extends Component {
 class WorkspaceTable extends Component {
     static template = "gs25_replenishment.WorkspaceTable";
     static components = { WorkspacePager };
-    static props = { data: Object, onPage: Function, onSelect: { type: Function, optional: true } };
+    static props = { data: Object, onPage: Function, onSelect: { type: Function, optional: true },
+        onToggle: { type: Function, optional: true }, selected: { type: Object, optional: true },
+        actionLabel: { type: String, optional: true } };
 }
 
 class WorkspaceDrawer extends Component {
@@ -42,9 +44,12 @@ export class Workspace extends Component {
         this.dialog = useService("dialog");
         this.heading = useRef("heading");
         this.table = useRef("table");
+        this.taskHeading = useRef("taskHeading");
+        this.taskTrigger = null;
+        this.previewRequest = 0;
         this.state = useState({
             loading: true, error: null, context: null, queue: null, detail: null, tab: "overview",
-            data: null, queueRows: [], collapsed: false, query: "", filter: "all", dirty: false,
+            task: null, actionError: null, busy: false, selected: {}, data: null, queueRows: [], collapsed: false, query: "", filter: "all", dirty: false,
         });
         this.request = 0;
         useSetupAction({ beforeLeave: () => this.confirmLeave() });
@@ -69,6 +74,9 @@ export class Workspace extends Component {
     }
 
     confirmLeave() {
+        if (this.state.busy) {
+            return false;
+        }
         if (!this.state.dirty) {
             return true;
         }
@@ -79,7 +87,7 @@ export class Workspace extends Component {
                 confirmLabel: _t("Bỏ thay đổi"),
                 cancelLabel: _t("Ở lại"),
                 confirm: () => {
-                    this.markDirty(false);
+                    this.dismissTask();
                     resolve(true);
                 },
                 cancel: () => resolve(false),
@@ -101,6 +109,180 @@ export class Workspace extends Component {
 
     get showTable() {
         return !this.state.detail || TABLE_TABS.has(this.state.tab);
+    }
+
+    get dx() {
+        return this.state.detail?.kind === "proposal" ? this.state.detail.replenishment : null;
+    }
+
+    get selectedRows() {
+        return Object.entries(this.state.selected);
+    }
+
+    get tableAction() {
+        if (!this.state.detail) {
+            return this.selectRecord.bind(this);
+        }
+        if (this.dx && (["shipments", "products"].includes(this.state.tab))) {
+            return this.openDxRow.bind(this);
+        }
+        return undefined;
+    }
+
+    toggleProduct(row) {
+        if (this.state.selected[row.id]) {
+            delete this.state.selected[row.id];
+        } else {
+            this.state.selected[row.id] = row.cells[0];
+        }
+    }
+
+    dismissTask() {
+        this.previewRequest++;
+        this.state.task = null;
+        this.state.actionError = null;
+        this.markDirty(false);
+    }
+
+    showTask(task) {
+        this.dismissTask();
+        this.taskTrigger = document.activeElement;
+        this.state.task = task;
+        browser.requestAnimationFrame(() => this.taskHeading.el?.focus());
+    }
+
+    taskKeydown(event) {
+        if (event.key === "Escape") {
+            event.stopPropagation();
+            return this.closeTask();
+        }
+    }
+
+    async closeTask() {
+        const trigger = this.taskTrigger;
+        if (await this.confirmLeave()) {
+            this.dismissTask();
+            browser.requestAnimationFrame(() => trigger?.isConnected && trigger.focus());
+        }
+    }
+
+    async openDxRow(row) {
+        if (!(await this.confirmLeave())) {
+            return;
+        }
+        if (this.state.tab === "products") {
+            this.showTask(row.approval ? {
+                key: "adjust", label: _t("Điều chỉnh lượng duyệt"), row,
+                quantity: String(row.approval.quantity), reason: row.approval.reason,
+            } : { key: "product", label: _t("Chi tiết sản phẩm"), row });
+            return;
+        }
+        this.showTask({ key: "trip", label: row.cells[0], row, preview: null });
+        return this.loadTrip();
+    }
+
+    async loadTrip(page = 0) {
+        const task = this.state.task;
+        const ticket = ++this.previewRequest;
+        task.loading = true;
+        this.state.actionError = null;
+        try {
+            const { id, kind } = task.row;
+            const [detail, preview] = await Promise.all([
+                task.detail || this.call("gs25_workspace_detail", kind, id),
+                this.call("gs25_workspace_table", kind, id, kind === "receipt" ? "count" : "moves", page, "", "all"),
+            ]);
+            if (ticket === this.previewRequest) {
+                task.detail = detail;
+                task.preview = preview;
+            }
+        } catch (error) {
+            if (ticket === this.previewRequest) {
+                this.state.actionError = error.data?.message || _t("Không đọc được dữ liệu chuyến hàng.");
+            }
+        } finally {
+            if (ticket === this.previewRequest) {
+                task.loading = false;
+            }
+        }
+    }
+
+    async chooseCommand(command) {
+        if (await this.confirmLeave()) {
+            this.showTask(command);
+        }
+    }
+
+    async generateProposal() {
+        if (this.state.busy) {
+            return;
+        }
+        this.state.busy = true;
+        this.state.actionError = null;
+        try {
+            const result = await this.call("gs25_workspace_generate_proposal");
+            if (result.id) {
+                await this.loadDetail("proposal", result.id, "products", true);
+            } else if (result.notification) {
+                await this.action.doAction(result.notification);
+            }
+        } catch (error) {
+            this.state.actionError = error.data?.message || _t("Không thể lập đề xuất. Hãy kiểm tra danh sách trước khi thử lại.");
+        } finally {
+            this.state.busy = false;
+        }
+    }
+
+    async executeProposal() {
+        const task = this.state.task;
+        if (!task || this.state.busy) {
+            return;
+        }
+        const values = task.key === "remove" ? this.selectedRows.map(([id]) => Number(id))
+            : task.key === "adjust" ? {
+                id: task.row.id, quantity: Number(task.quantity), reason: task.reason,
+            } : null;
+        const { id } = this.state.detail;
+        this.state.busy = true;
+        this.state.actionError = null;
+        try {
+            const result = await this.call("gs25_workspace_proposal_action", id, task.key, values);
+            this.markDirty(false);
+            if (result.wizard) {
+                this.state.busy = false;
+                await this.action.doAction(result.wizard, {
+                    onClose: () => this.refreshProposal(id).catch(() => {
+                        this.state.actionError = _t("Hãy tải lại để kiểm tra trạng thái phiếu.");
+                    }),
+                });
+                return;
+            }
+            if (task.key === "remove" || task.key === "refresh") {
+                this.state.selected = {};
+            }
+            this.dismissTask();
+            if (result.deleted) {
+                this.state.busy = false;
+                return await this.chooseQueue();
+            }
+            await this.refreshProposal(id);
+        } catch (error) {
+            this.state.actionError = error.data?.message || _t("Hãy kiểm tra trạng thái phiếu trước khi thử lại.");
+        } finally {
+            this.state.busy = false;
+        }
+    }
+
+    async refreshProposal(id) {
+        const ticket = this.request;
+        const detail = await this.call("gs25_workspace_detail", "proposal", id);
+        if (ticket === this.request && this.state.detail?.id === id) {
+            this.dismissTask();
+            this.state.detail = detail;
+            if (this.showTable) {
+                await this.loadTable(this.state.data?.page || 0);
+            }
+        }
     }
 
     get currentQueue() {
@@ -168,6 +350,8 @@ export class Workspace extends Component {
         if (!this.state.context || !(await this.confirmLeave())) {
             return;
         }
+        this.dismissTask();
+        this.state.selected = {};
         const { gs25queue, gs25kind, gs25record, gs25tab } = router.current;
         const queues = this.state.context.queues;
         this.state.queue = queues.some((queue) => queue.key === gs25queue) ? gs25queue : queues[0].key;
@@ -185,6 +369,8 @@ export class Workspace extends Component {
         if (!(await this.confirmLeave())) {
             return;
         }
+        this.dismissTask();
+        this.state.selected = {};
         this.state.queue = key;
         this.state.queueRows = [];
         this.state.detail = null;
@@ -200,6 +386,8 @@ export class Workspace extends Component {
         }
         this.state.query = "";
         this.state.filter = "all";
+        this.dismissTask();
+        this.state.selected = {};
         return this.loadDetail(row.kind, row.id, "overview", true);
     }
 
@@ -242,6 +430,7 @@ export class Workspace extends Component {
         if (!(await this.confirmLeave())) {
             return;
         }
+        this.dismissTask();
         ++this.request;
         this.state.tab = key;
         this.state.query = "";

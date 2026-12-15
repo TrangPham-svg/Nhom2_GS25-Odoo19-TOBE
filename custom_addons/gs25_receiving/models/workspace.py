@@ -61,6 +61,7 @@ class StockPicking(models.Model):
         title = self._gs25_workspace_name(kind, record)
         tabs = [{"key": "overview", "label": _("Tổng quan")}]
         steps = []
+        replenishment = {}
         if kind == "receipt":
             tabs.extend([
                 {"key": "count", "label": _("Kiểm đếm")},
@@ -70,6 +71,7 @@ class StockPicking(models.Model):
             ])
             steps, guidance = self._gs25_workspace_receipt_steps(record)
         elif kind == "proposal":
+            replenishment = self._gs25_workspace_dx_info(record)
             tabs.extend([
                 {"key": "products", "label": _("Sản phẩm")},
                 {"key": "shipments", "label": _("Chứng từ cung ứng")},
@@ -80,9 +82,9 @@ class StockPicking(models.Model):
             ]
             steps = self._gs25_workspace_steps(states, record.state)
             guidance = {
-                "draft": _("Kiểm tra đề xuất trên phiếu gốc."),
+                "draft": _("Kiểm tra số liệu và các dòng đề xuất trước khi gửi duyệt."),
                 "waiting": _("Đề xuất đang chờ cửa hàng trưởng xử lý."),
-                "approved": _("Mở đề xuất để kiểm tra điều kiện xác nhận đặt hàng."),
+                "approved": _("Kiểm tra điều kiện nguồn hàng và xác nhận đặt hàng."),
                 "ordered": _("Xem chứng từ cung ứng thực tế của đề xuất."),
             }.get(record.state, _("Xem tình trạng trên đề xuất gốc."))
         elif kind in ("dispatch", "source_dispatch"):
@@ -107,6 +109,7 @@ class StockPicking(models.Model):
             "id": record.id, "kind": kind, "title": title, "status": self._gs25_workspace_status(kind, record),
             "guidance": guidance, "tabs": tabs, "steps": steps, "facts": facts,
             "links": self._gs25_workspace_links(kind, record),
+            "replenishment": replenishment,
         }
 
     @api.model
@@ -116,20 +119,19 @@ class StockPicking(models.Model):
             "all", "unprocessed", "matched", "discrepancy",
         ):
             raise AccessError(_("Bộ lọc hoặc nội dung không hợp lệ."))
+        if kind == "proposal" and filter_key == "all":
+            if tab == "products":
+                return self._gs25_workspace_dx_products(record, page, query)
+            if tab == "shipments":
+                return self._gs25_workspace_dx_trips(record, page, query)
         key = (kind, tab)
         count_domain = Domain("picking_id", "=", record.id)
-        tables = {
-            ("proposal", "products"): (
-                self.env["gs25.replenishment.proposal.line"], Domain("proposal_id", "=", record.id),
-                ["product_id.name", "product_id.default_code", "product_id.barcode"],
-                [_("Sản phẩm"), _("Đơn vị"), _("Đề xuất"), _("Tồn dự báo")],
-            ),
-        }
+        tables = {}
         if kind in ("dispatch", "source_dispatch"):
             tables[(kind, "moves")] = (
                 self.env["stock.move.line"], count_domain,
                 ["product_id.name", "product_id.default_code", "product_id.barcode", "lot_id.name"],
-                [_("Sản phẩm"), _("Lô"), _("Lượng trên dòng"), _("Đơn vị")],
+                [_("Sản phẩm / mã / barcode"), _("Lô"), _("Hạn sử dụng"), _("Lượng trên dòng"), _("Đơn vị")],
             )
         if kind == "receipt":
             current_count = Domain("revision", "=", record.gs25_count_revision)
@@ -343,10 +345,14 @@ class StockPicking(models.Model):
         return links
 
     def _gs25_workspace_cells(self, tab, row):
-        if tab == "products":
-            return [row.product_id.display_name, row.uom_id.name, row.suggested_qty, row.forecast_qty]
         if tab == "moves":
-            return [row.product_id.display_name, row.lot_id.name or "—", row.quantity, row.product_uom_id.name]
+            product = row.product_id
+            expiration = row.lot_id.expiration_date
+            return [
+                "\n".join(filter(None, [product.name, product.default_code, product.barcode])),
+                row.lot_id.name or "—", format_datetime(self.env, expiration) if expiration else "—",
+                row.quantity, row.product_uom_id.name,
+            ]
         if tab == "count":
             labels = dict(row._fields["result"]._description_selection(self.env))
             return [

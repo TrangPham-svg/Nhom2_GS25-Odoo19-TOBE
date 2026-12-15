@@ -153,3 +153,29 @@
     min-height: 100%;
     .gs25_ws_drawer { min-height: 100vh; }
 }
+
+.gs25_ws {
+    .gs25_dx_actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+    .gs25_ws_table_scroll td:first-child, .gs25_dx_identity { white-space: pre-line; }
+    .gs25_dx_selectable th:first-child { width: 3.5rem; }
+    .gs25_dx_selectable th:nth-child(2) { width: 28%; }
+    .gs25_dx_selectable td:nth-child(2) { white-space: pre-line; }
+    .gs25_dx_task {
+        position: fixed;
+        z-index: 5;
+        inset: auto 0 0 auto;
+        top: var(--o-navbar-height, 46px);
+        width: 39rem;
+        max-width: 100%;
+        background: var(--o-view-background-color, #fff);
+        border-left: 1px solid #d8cee3;
+        box-shadow: -6px 0 24px rgba(45, 23, 61, .15);
+        padding: 1.5rem;
+        overflow: auto;
+    }
+    .gs25_dx_task h2 { font-size: 1.3rem; overflow-wrap: anywhere; }
+    .gs25_dx_selection { max-height: 15rem; overflow: auto; }
+    @media (min-width: 1700px) {
+        .gs25_ws_task_open { margin-right: 39rem; }
+    }
+}
