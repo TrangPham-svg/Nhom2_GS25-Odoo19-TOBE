@@ -11,7 +11,7 @@
 
                 <field name="display_name" string="Phiếu đề xuất"/>
                 <field name="proposal_date"/>
-                <field name="warehouse_id" optional="hide"/>
+                <field name="warehouse_id" optional="show"/>
                 <field name="requested_by_id"/>
                 <field name="source" optional="show"/>
                 <field name="line_count"/>
@@ -127,6 +127,15 @@
                     <field name="show_approved_qty" invisible="1"/>
                     <field name="can_delete_draft" invisible="1"/>
                     <field name="picking_ids" invisible="1"/>
+                    <div class="oe_title mb-2">
+                        <h1><field name="display_name" readonly="1" nolabel="1"/></h1>
+                    </div>
+                    <div class="alert alert-info py-2 mb-2" role="status" invisible="state != 'waiting' or can_review">
+                        Chờ cửa hàng trưởng duyệt đề xuất. Bạn có thể theo dõi tiến độ trên phiếu này.
+                    </div>
+                    <div class="alert alert-info py-2 mb-2" role="status" invisible="state != 'approved' or can_order">
+                        Chờ cửa hàng trưởng xác nhận đặt hàng.
+                    </div>
 
                     <div class="oe_button_box" name="button_box">
 
@@ -196,7 +205,6 @@
                     <group>
 
                         <group>
-                            <field name="display_name" string="Phiếu đề xuất" readonly="1"/>
                             <field name="warehouse_id" readonly="1"/>
                             <field name="location_id" readonly="1"/>
                             <field name="proposal_date" readonly="1"/>
@@ -211,21 +219,38 @@
 
                     </group>
 
-                    <!-- 4. A07. TỔNG HỢP -->
-                    <group string="Tổng hợp đề xuất">
-
-                        <group>
-                            <field name="line_count"/>
-                            <field name="suggested_qty_summary"/>
-                        </group>
-
-                        <group>
-                            <field name="planned_qty_summary" invisible="state != 'waiting'"/>
-                            <field name="approved_qty_summary" invisible="not show_approved_qty"/>
-                            <field name="adjusted_line_count" invisible="state != 'waiting' and not show_approved_qty"/>
-                        </group>
-
-                    </group>
+                    <div class="row row-cols-2 row-cols-lg-4 g-2 mb-3">
+                        <div class="col">
+                            <div class="border rounded p-2 h-100">
+                                <div class="small text-muted">Sản phẩm</div>
+                                <field name="line_count" readonly="1" nolabel="1" class="fw-bold"/>
+                            </div>
+                        </div>
+                        <div class="col">
+                            <div class="border rounded p-2 h-100">
+                                <div class="small text-muted">Tổng lượng đề xuất</div>
+                                <field name="suggested_qty_summary" readonly="1" nolabel="1" class="fw-bold"/>
+                            </div>
+                        </div>
+                        <div class="col" invisible="state != 'waiting'">
+                            <div class="border rounded p-2 h-100">
+                                <div class="small text-muted">Tổng lượng dự kiến duyệt</div>
+                                <field name="planned_qty_summary" readonly="1" nolabel="1" class="fw-bold"/>
+                            </div>
+                        </div>
+                        <div class="col" invisible="not show_approved_qty">
+                            <div class="border rounded p-2 h-100">
+                                <div class="small text-muted">Tổng lượng đã duyệt</div>
+                                <field name="approved_qty_summary" readonly="1" nolabel="1" class="fw-bold"/>
+                            </div>
+                        </div>
+                        <div class="col" invisible="state != 'waiting' and not show_approved_qty">
+                            <div class="border rounded p-2 h-100">
+                                <div class="small text-muted">Dòng có điều chỉnh</div>
+                                <field name="adjusted_line_count" readonly="1" nolabel="1" class="fw-bold"/>
+                            </div>
+                        </div>
+                    </div>
 
                     <notebook>
 
@@ -288,7 +313,7 @@
                         </page>
 
                         <!-- CHỨNG TỪ CUNG ỨNG -->
-                        <page string="Chứng từ cung ứng" name="supply" invisible="not picking_ids" groups="stock.group_stock_user">
+                        <page string="Chứng từ liên quan" name="supply" invisible="not picking_ids" groups="stock.group_stock_user">
                             <field name="picking_ids" readonly="1">
                                 <list create="false" edit="false" delete="false">
                                     <field name="name"/>
@@ -303,7 +328,7 @@
                         </page>
 
                         <!-- 6. GHI CHÚ VÀ THÔNG TIN DUYỆT -->
-                        <page string="Ghi chú &amp; duyệt" name="review">
+                        <page string="Lịch sử và duyệt" name="review">
 
                             <group>
 

@@ -4,16 +4,19 @@
         <field name="model">gs25.replenishment.proposal</field>
         <field name="inherit_id" ref="gs25_replenishment.view_gs25_replenishment_proposal_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//sheet//field[@name='display_name'][1]" position="after">
-                <field name="gs25_gw_supply_summary" readonly="1"
-                       groups="gs25_receiving.group_receiving_user"
-                       invisible="not gs25_gw_supply_summary"/>
+            <xpath expr="//sheet/div[hasclass('oe_title')]" position="after">
+                <div groups="gs25_receiving.group_receiving_user" class="mb-2"
+                     invisible="not gs25_gw_supply_summary">
+                    <field name="gs25_gw_supply_summary" readonly="1" nolabel="1"/>
+                </div>
             </xpath>
             <xpath expr="//page[@name='supply']" position="before">
-                <page name="gs25_guided_workflow" string="Tổng quan cung ứng"
+                <page name="gs25_guided_workflow" string="Chuyến hàng và tiến độ" invisible="not gs25_gw_overview"
                       groups="gs25_receiving.group_receiving_user">
-                    <button name="action_gs25_gw_open_receipts" type="object" string="Mở phiếu tiếp nhận"
-                            class="btn-primary" invisible="state != 'ordered' or not gs25_gw_overview"/>
+                    <button name="action_gs25_gw_open_receipts" type="object" string="Danh sách phiếu tiếp nhận"
+                            class="btn-secondary mb-2"
+                            invisible="not gs25_gw_has_receipts"/>
+                    <field name="gs25_gw_has_receipts" invisible="1"/>
                     <field name="gs25_gw_overview" readonly="1" nolabel="1"/>
                 </page>
             </xpath>
@@ -25,7 +28,22 @@
         <field name="model">stock.picking</field>
         <field name="inherit_id" ref="view_receiving_picking_form"/>
         <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_gs25_confirm_count']" position="attributes">
+                <attribute name="invisible" add="not gs25_gw_count_complete" separator=" or "/>
+            </xpath>
+            <xpath expr="//button[@name='action_gs25_prepare_quality']" position="attributes">
+                <attribute name="invisible" add="not gs25_gw_can_prepare_quality" separator=" or "/>
+            </xpath>
+            <xpath expr="//button[@name='action_gs25_confirm_quality']" position="attributes">
+                <attribute name="invisible" add="not gs25_gw_quality_complete" separator=" or "/>
+            </xpath>
             <xpath expr="//sheet/h1" position="after">
+                <div groups="gs25_receiving.group_receiving_user" invisible="not gs25_receipt_scope">
+                    <field name="gs25_gw_receiving_panel" readonly="1" nolabel="1"/>
+                    <field name="gs25_gw_count_complete" invisible="1"/>
+                    <field name="gs25_gw_quality_complete" invisible="1"/>
+                    <field name="gs25_gw_can_prepare_quality" invisible="1"/>
+                </div>
                 <group name="gs25_guided_steps" groups="gs25_receiving.group_receiving_user"
                        invisible="not gs25_receipt_scope or not gs25_gw_next_step">
                     <group>
