@@ -1,0 +1,77 @@
+<odoo>
+    <record id="view_gs25_gw_receiving_work" model="ir.ui.view">
+        <field name="name">gs25.receiving.picking.form.guided.work</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="view_receiving_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_gs25_confirm_count']" position="attributes">
+                <attribute name="string">Xác nhận kiểm đếm toàn phiếu</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_gs25_confirm_quality']" position="attributes">
+                <attribute name="string">Xác nhận chất lượng toàn phiếu</attribute>
+            </xpath>
+            <xpath expr="//field[@name='gs25_receipt_dx']/../.." position="after">
+                <notebook name="gs25_receiving_work" invisible="not gs25_receipt_scope"
+                          groups="gs25_receiving.group_receiving_user">
+                    <page name="gs25_count" string="Kiểm đếm" invisible="not gs25_received_at">
+                        <field name="gs25_count_progress"/>
+                        <field name="gs25_gw_count_ids" readonly="1" nolabel="1">
+                            <list create="false" edit="false" delete="false">
+                                <field name="expected_product_code" string="Mã hàng"/>
+                                <field name="actual_product_id" string="Sản phẩm thực nhận"/>
+                                <field name="source_lot_id" string="Lô DW"/>
+                                <field name="source_expiration" string="HSD"/>
+                                <field name="uom_id" string="ĐVT"/>
+                                <field name="shipped_qty" string="Thực xuất DW"/>
+                                <field name="counted_qty" string="Thực đếm"/>
+                                <field name="is_counted" string="Đã đếm"/>
+                                <field name="difference_qty" string="Chênh lệch"/>
+                                <field name="result" widget="badge"/>
+                                <widget name="gs25_guided_receiving_line"/>
+                            </list>
+                        </field>
+                        <p class="text-muted">Mở từng dòng để nhập lượng và đánh dấu Đã đếm, kể cả khi thực nhận bằng 0.</p>
+                    </page>
+                    <page name="gs25_quality" string="Kiểm tra chất lượng" invisible="not gs25_gw_quality_ids">
+                        <field name="gs25_gw_quality_ids" readonly="1" nolabel="1">
+                            <list create="false" edit="false" delete="false">
+                                <field name="product_id"/>
+                                <field name="lot_id" string="Lô DW"/>
+                                <field name="source_expiration" string="HSD lúc nhận" optional="show"/>
+                                <field name="expiration_snapshot" string="HSD khi chốt" optional="show"/>
+                                <field name="gs25_gw_threshold"/>
+                                <field name="uom_id" string="ĐVT"/>
+                                <field name="counted_qty" string="Thực nhận"/>
+                                <field name="accepted_qty" string="Đạt"/>
+                                <field name="failed_qty"/>
+                                <field name="verification_qty"/>
+                                <field name="gs25_gw_quality_progress" widget="badge"/>
+                                <widget name="gs25_guided_receiving_line"/>
+                            </list>
+                        </field>
+                        <p class="text-muted">Lưu nháp từng dòng trước. Chỉ xác nhận toàn phiếu sau khi kiểm đủ.</p>
+                    </page>
+                    <page name="gs25_handover" string="Bàn giao" invisible="not gs25_received_at">
+                        <xpath expr="//group[field[@name='gs25_received_by']]" position="move"/>
+                    </page>
+                </notebook>
+            </xpath>
+            <xpath expr="//sheet" position="inside">
+                <xpath expr="//form/chatter" position="move"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_gs25_gw_quality_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.quality.line.form.guided</field>
+        <field name="model">gs25.receiving.quality.line</field>
+        <field name="inherit_id" ref="view_receiving_quality_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='counted_qty']" position="before">
+                <field name="gs25_gw_quality_progress" widget="badge"/>
+                <field name="gs25_gw_threshold"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
+

@@ -1,0 +1,46 @@
+<odoo>
+    <record id="view_gs25_gw_proposal_form" model="ir.ui.view">
+        <field name="name">gs25.replenishment.proposal.form.guided.workflow</field>
+        <field name="model">gs25.replenishment.proposal</field>
+        <field name="inherit_id" ref="gs25_replenishment.view_gs25_replenishment_proposal_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet//field[@name='display_name'][1]" position="after">
+                <field name="gs25_gw_supply_summary" readonly="1"
+                       groups="gs25_receiving.group_receiving_user"
+                       invisible="not gs25_gw_supply_summary"/>
+            </xpath>
+            <xpath expr="//page[@name='supply']" position="before">
+                <page name="gs25_guided_workflow" string="Tổng quan cung ứng"
+                      groups="gs25_receiving.group_receiving_user">
+                    <button name="action_gs25_gw_open_receipts" type="object" string="Mở phiếu tiếp nhận"
+                            class="btn-primary" invisible="state != 'ordered' or not gs25_gw_overview"/>
+                    <field name="gs25_gw_overview" readonly="1" nolabel="1"/>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_gs25_gw_receiving_form" model="ir.ui.view">
+        <field name="name">gs25.receiving.picking.form.guided.workflow</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="view_receiving_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/h1" position="after">
+                <group name="gs25_guided_steps" groups="gs25_receiving.group_receiving_user"
+                       invisible="not gs25_receipt_scope or not gs25_gw_next_step">
+                    <group>
+                        <field name="gs25_gw_intake_step"/>
+                        <field name="gs25_gw_storage_step"/>
+                    </group>
+                    <group>
+                        <field name="gs25_gw_next_step"/>
+                        <button name="action_gs25_gw_open_storage" type="object" class="btn-secondary"
+                                string="Mở phiếu lưu kho hàng đạt"
+                                invisible="gs25_receiving_state != 'stock_pending'"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>
+

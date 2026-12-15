@@ -9,7 +9,7 @@
     """,
     'author': 'Nhom 2',
     'category': 'Inventory',
-    'version': '19.0.24.0.3',
+    'version': '19.0.24.0.4',
     'depends': ['stock', 'product_expiry', 'mail', 'gs25_replenishment', 'gs25_dashboard'],
     'data': [
         'security/security.xml',
@@ -19,6 +19,8 @@
         'data/quality_reason_data.xml',
         'data/exception_sequence.xml',
         'views/receiving_views.xml',
+        'views/guided_workflow_views.xml',
+        'views/guided_receiving_lines_views.xml',
         'views/exception_views.xml',
         'wizard/receiving_operation_views.xml',
         'wizard/exception_operation_views.xml',
@@ -29,6 +31,7 @@
         'views/shelf_views.xml',
         'views/receiving_report_views.xml',
         'views/dashboard_views.xml',
+        'views/guided_worklist_views.xml',
         'data/receiving_cron_data.xml',
     ],
     'assets': {
@@ -38,6 +41,7 @@
             'gs25_receiving/static/src/views/response_lines.js',
             'gs25_receiving/static/src/views/response_lines.scss',
             'gs25_receiving/static/src/views/exception_detail.scss',
+            'gs25_receiving/static/src/views/guided_receiving_line.js',
         ],
     },
     'demo': [],

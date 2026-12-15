@@ -1,0 +1,100 @@
+<odoo>
+    <record id="view_gs25_gw_receiving_search" model="ir.ui.view">
+        <field name="name">gs25.receiving.picking.search.guided.workflow</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="view_receiving_picking_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='ready']" position="after">
+                <filter name="gs25_waiting_storage" string="Chờ lưu kho"
+                        domain="[('gs25_receiving_state', '=', 'stock_pending')]"/>
+            </xpath>
+        </field>
+    </record>
+
+    <menuitem id="menu_gs25_gw_receiving" name="Trung tâm công việc" parent="menu_receiving_business"
+              groups="gs25_receiving.group_receiving_user,gs25_receiving.group_receiving_warehouse" sequence="1"/>
+    <menuitem id="menu_gs25_gw_replenishment" name="Việc cần làm"
+              parent="gs25_replenishment.menu_gs25_replenishment_operations"
+              groups="gs25_replenishment.group_gs25_replenishment_manager,gs25_replenishment.group_gs25_replenishment_central" sequence="1"/>
+
+    <record id="action_gs25_gw_receiving" model="ir.actions.server">
+        <field name="name">Tiếp nhận, kiểm đếm, QC và lưu kho</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="group_ids" eval="[(4, ref('gs25_receiving.group_receiving_user'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_gs25_gw_worklist('receiving')</field>
+    </record>
+    <menuitem id="menu_gs25_gw_receiving_work" parent="menu_gs25_gw_receiving"
+              action="action_gs25_gw_receiving" groups="gs25_receiving.group_receiving_user" sequence="10"/>
+
+    <record id="action_gs25_gw_shelf" model="ir.actions.server">
+        <field name="name">Có thể bổ sung lên kệ</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="group_ids" eval="[(4, ref('gs25_receiving.group_receiving_user'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_gs25_gw_worklist('shelf')</field>
+    </record>
+    <menuitem id="menu_gs25_gw_shelf_work" parent="menu_gs25_gw_receiving"
+              action="action_gs25_gw_shelf" groups="gs25_receiving.group_receiving_user" sequence="20"/>
+
+    <record id="action_gs25_gw_employee_cases" model="ir.actions.server">
+        <field name="name">Hồ sơ ngoại lệ của tôi</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="group_ids" eval="[(4, ref('gs25_receiving.group_receiving_user'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_gs25_gw_worklist('employee_cases')</field>
+    </record>
+    <menuitem id="menu_gs25_gw_employee_cases_work" parent="menu_gs25_gw_receiving"
+              action="action_gs25_gw_employee_cases" groups="gs25_receiving.group_receiving_user" sequence="30"/>
+
+    <record id="action_gs25_gw_manager_cases" model="ir.actions.server">
+        <field name="name">Hồ sơ cửa hàng trưởng cần xử lý</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="group_ids" eval="[(4, ref('gs25_receiving.group_receiving_manager'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_gs25_gw_worklist('manager_cases')</field>
+    </record>
+    <menuitem id="menu_gs25_gw_manager_cases_work" parent="menu_gs25_gw_receiving"
+              action="action_gs25_gw_manager_cases" groups="gs25_receiving.group_receiving_manager" sequence="40"/>
+
+    <record id="action_gs25_gw_dw_cases" model="ir.actions.server">
+        <field name="name">Hồ sơ kho tổng cần phản hồi</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="group_ids" eval="[(4, ref('gs25_receiving.group_receiving_warehouse'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_gs25_gw_worklist('dw_cases')</field>
+    </record>
+    <menuitem id="menu_gs25_gw_dw_cases_work" parent="menu_gs25_gw_receiving"
+              action="action_gs25_gw_dw_cases" groups="gs25_receiving.group_receiving_warehouse" sequence="50"/>
+
+    <record id="action_gs25_gw_approvals" model="ir.actions.server">
+        <field name="name">Đề xuất chờ duyệt</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="group_ids" eval="[(4, ref('gs25_replenishment.group_gs25_replenishment_manager'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_gs25_gw_worklist('approvals')</field>
+    </record>
+    <menuitem id="menu_gs25_gw_approvals_work" parent="menu_gs25_gw_replenishment"
+              action="action_gs25_gw_approvals" groups="gs25_replenishment.group_gs25_replenishment_manager" sequence="10"/>
+
+    <record id="action_gs25_gw_supply" model="ir.actions.server">
+        <field name="name">Theo dõi cung ứng</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="group_ids" eval="[(4, ref('gs25_replenishment.group_gs25_replenishment_manager'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_gs25_gw_worklist('supply')</field>
+    </record>
+    <menuitem id="menu_gs25_gw_supply_work" parent="menu_gs25_gw_replenishment"
+              action="action_gs25_gw_supply" groups="gs25_replenishment.group_gs25_replenishment_manager" sequence="20"/>
+
+    <record id="action_gs25_gw_dispatch" model="ir.actions.server">
+        <field name="name">Chuẩn bị hàng và bàn giao</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="group_ids" eval="[(4, ref('gs25_replenishment.group_gs25_replenishment_central'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_gs25_gw_worklist('dispatch')</field>
+    </record>
+    <menuitem id="menu_gs25_gw_dispatch_work" parent="menu_gs25_gw_replenishment"
+              action="action_gs25_gw_dispatch" groups="gs25_replenishment.group_gs25_replenishment_central" sequence="30"/>
+</odoo>
+
