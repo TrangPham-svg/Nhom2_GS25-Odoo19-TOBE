@@ -21,3 +21,4 @@ from . import guided_worklist
 from . import workspace
 from . import workspace_replenishment
 from . import workspace_operations
+from . import workspace_receiving
