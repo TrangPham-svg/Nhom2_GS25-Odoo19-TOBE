@@ -207,6 +207,11 @@
                 </button>
                 <t t-elif="state.task.key === 'trip'">
                     <p t-esc="state.task.row.cells[3]"/>
+                    <button t-if="state.task.detail" class="btn btn-primary mb-2" type="button"
+                            t-on-click="() => this.openNative(state.task.row)">
+                        <t t-if="state.task.row.kind === 'receipt'">Mở phiếu nhận</t>
+                        <t t-else="">Mở phiếu xuất</t>
+                    </button>
                     <p t-if="state.task.detail" t-esc="state.task.detail.guidance"/>
                     <div t-if="state.task.detail?.links.length" class="gs25_ws_links">
                         <button t-foreach="state.task.detail.links" t-as="link" t-key="link_index"
