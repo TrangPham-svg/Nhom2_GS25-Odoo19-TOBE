@@ -50,7 +50,7 @@ class GS25Document extends Component {
         this.previewRequest = 0;
         this.state = useState({
             loading: Boolean(this.props.record.resId), error: null, detail: null, tab: "overview",
-            task: null, actionError: null, busy: false, uncertain: false, selected: {}, data: null, query: "", filter: "all", dirty: false,
+            task: null, actionError: null, busy: false, uncertain: false, selected: {}, data: null, query: "", filter: "all", dirty: false, showNative: false,
         });
         this.request = 0;
         useEffect((task, heading) => {
@@ -69,7 +69,7 @@ class GS25Document extends Component {
             ++this.request;
             this.dismissTask();
             Object.assign(this.state, {
-                detail: null, data: null, error: null, selected: {}, query: "", filter: "all",
+                detail: null, data: null, error: null, selected: {}, query: "", filter: "all", showNative: false,
             });
             if (id) {
                 this.loadDetail(this.props.kind === "proposal" ? "products" : "overview");

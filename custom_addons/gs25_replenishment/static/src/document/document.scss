@@ -182,3 +182,8 @@
     > .o-mail-Form-chatter.o-aside { width: 100%; flex: 0 0 auto; padding-inline: 1rem; }
     .o_statusbar_status { display: none; }
 }
+
+// Keep the original fields and actions reachable in the same form.
+.o_form_sheet:has(> .o_widget_gs25_document .gs25_document[data-show-native="false"] .gs25_ws_doc_header) {
+    > .o_widget_gs25_document ~ :not(.o-mail-Form-chatter) { display: none !important; }
+}

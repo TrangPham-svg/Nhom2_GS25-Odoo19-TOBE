@@ -25,6 +25,10 @@
     .o_list_table .o_data_cell { white-space: normal; overflow-wrap: anywhere; }
 }
 
-.o_form_renderer:has(.gs25_dc_document) .o_form_sheet_bg > .o_form_sheet {
-    max-width: none;
+.o_form_renderer:has(.gs25_dc_document) {
+    > .o_form_sheet_bg {
+        width: 100% !important;
+        max-width: none !important;
+    }
+    .o_form_sheet_bg > .o_form_sheet { width: 100%; max-width: none; }
 }
