@@ -62,6 +62,7 @@ class StockPicking(models.Model):
         tabs = [{"key": "overview", "label": _("Tổng quan")}]
         steps = []
         replenishment = {}
+        features = self._gs25_workspace_features(kind, record)
         if kind == "receipt":
             tabs.extend([
                 {"key": "count", "label": _("Kiểm đếm")},
@@ -70,6 +71,8 @@ class StockPicking(models.Model):
                 {"key": "storage", "label": _("Nhập kho")},
             ])
             steps, guidance = self._gs25_workspace_receipt_steps(record)
+            if "shelf" in features:
+                tabs.append({"key": "shelf", "label": _("Nhu cầu lên kệ")})
         elif kind == "proposal":
             replenishment = self._gs25_workspace_dx_info(record)
             tabs.extend([
@@ -88,19 +91,25 @@ class StockPicking(models.Model):
                 "ordered": _("Xem chứng từ cung ứng thực tế của đề xuất."),
             }.get(record.state, _("Xem tình trạng trên đề xuất gốc."))
         elif kind in ("dispatch", "source_dispatch"):
+            if kind == "dispatch":
+                tabs.append({"key": "dispatch_plan", "label": _("Nhu cầu soạn")})
             tabs.append({"key": "moves", "label": _("Dòng soạn hàng")})
             states = [
                 ("request", _("Tiếp nhận yêu cầu")), ("preparing", _("Soạn hàng")),
                 ("checked", _("Đã kiểm tra")), ("handed", _("Bàn giao")),
             ]
             steps = self._gs25_workspace_steps(states, record.gs25_dispatch_progress)
-            guidance = (_("Mở phiếu xuất để tiếp tục công việc kho tổng.") if record.state not in ("done", "cancel")
+            guidance = (_("Tiếp nhận yêu cầu, soạn hàng và xác nhận theo checklist.") if record.state not in ("done", "cancel")
                         else _("Đối chiếu trạng thái và mốc bàn giao trên chứng từ xuất."))
         elif kind == "case":
-            guidance = _("Mở hồ sơ gốc để xem trách nhiệm, bằng chứng và việc được phép thực hiện.")
+            if "case_lines" in features:
+                tabs.append({"key": "case_lines", "label": _("Dòng ngoại lệ")})
+            guidance = _("Đối chiếu dòng nguồn và điều kiện thực hiện trước khi xử lý hồ sơ.")
         else:
             guidance = _("Mở chứng từ kho để đối chiếu lượng và trạng thái.")
         facts = [{"label": _("Công ty"), "value": record.company_id.name}]
+        if kind == "case" and record.owner_id:
+            facts.append({"label": _("Phụ trách NVT"), "value": record.owner_id.name})
         if kind in ("receipt", "dispatch", "source_dispatch", "transfer") and record.scheduled_date:
             facts.append({"label": _("Lịch trên chứng từ"), "value": format_datetime(self.env, record.scheduled_date)})
         if kind in ("dispatch", "source_dispatch") and record.gs25_dispatch_handed_at:
@@ -110,6 +119,8 @@ class StockPicking(models.Model):
             "guidance": guidance, "tabs": tabs, "steps": steps, "facts": facts,
             "links": self._gs25_workspace_links(kind, record),
             "replenishment": replenishment,
+            "operations": self._gs25_workspace_operation_info(kind, record),
+            "features": features,
         }
 
     @api.model
@@ -124,14 +135,24 @@ class StockPicking(models.Model):
                 return self._gs25_workspace_dx_products(record, page, query)
             if tab == "shipments":
                 return self._gs25_workspace_dx_trips(record, page, query)
+        if kind == "receipt" and tab == "shelf" and "shelf" in self._gs25_workspace_features(kind, record) and filter_key == "all":
+            return self._gs25_workspace_shelf(record, page, query)
+        if kind == "case" and tab == "case_lines" and "case_lines" in self._gs25_workspace_features(kind, record) and filter_key == "all":
+            return self._gs25_workspace_case_lines(record, page, query)
         key = (kind, tab)
         count_domain = Domain("picking_id", "=", record.id)
         tables = {}
+        if kind == "dispatch":
+            tables[(kind, "dispatch_plan")] = (
+                self.env["stock.move"], count_domain & Domain("state", "!=", "cancel"),
+                ["product_id.name", "product_id.default_code", "product_id.barcode"],
+                [_("Sản phẩm / mã / barcode"), _("Cần soạn"), _("Đã soạn"), _("Đơn vị")],
+            )
         if kind in ("dispatch", "source_dispatch"):
             tables[(kind, "moves")] = (
                 self.env["stock.move.line"], count_domain,
                 ["product_id.name", "product_id.default_code", "product_id.barcode", "lot_id.name"],
-                [_("Sản phẩm / mã / barcode"), _("Lô"), _("Hạn sử dụng"), _("Lượng trên dòng"), _("Đơn vị")],
+                [_("Sản phẩm / mã / barcode"), _("Lô"), _("Hạn sử dụng"), _("Cần soạn · tổng sản phẩm"), _("Đã soạn · dòng lô"), _("Đơn vị")],
             )
         if kind == "receipt":
             current_count = Domain("revision", "=", record.gs25_count_revision)
@@ -160,7 +181,7 @@ class StockPicking(models.Model):
         model, domain, fields, columns = tables[key]
         rows, total, page = self._gs25_workspace_search(model, domain, fields, page, query)
         return self._gs25_workspace_page(
-            columns, [{"id": row.id, "cells": self._gs25_workspace_cells(tab, row)} for row in rows], total, page,
+            columns, [self._gs25_workspace_row(kind, tab, record, row) for row in rows], total, page,
         )
 
     @api.model
@@ -231,7 +252,10 @@ class StockPicking(models.Model):
             "dispatch": (PICKING, DW_USER, dw, dispatch_scope),
             "source_dispatch": (PICKING, RP_USER if user.has_group(RP_USER) else RC_USER, not dw, dispatch_scope),
             "receipt": (PICKING, RC_USER, not dw, receipt_scope),
-            "transfer": (PICKING, RC_USER, not dw, Domain("gs25_inventory_receipt_id.gs25_receipt_scope", "=", True)),
+            "transfer": (
+                PICKING, RC_USER, not dw, Domain("gs25_inventory_receipt_id.gs25_receipt_scope", "=", True)
+                | Domain("gs25_shelf_source_receipt_id.gs25_receipt_scope", "=", True),
+            ),
             "case": (CASE, DW_CASES if dw else RC_USER, True,
                      Domain("forwarded_at", "!=", False) if dw
                      else Domain("picking_id.gs25_receipt_scope", "=", True)),
@@ -325,13 +349,15 @@ class StockPicking(models.Model):
             candidates = {
                 "proposal": record.gs25_proposal_id.ids,
                 "source_dispatch": record.gs25_dispatch_ids.ids,
-                "transfer": record.gs25_inventory_transfer_ids.ids,
+                "transfer": record.gs25_inventory_transfer_ids.ids + self.search([
+                    ("gs25_shelf_source_receipt_id", "=", record.id), ("company_id", "=", record.company_id.id),
+                ]).ids,
                 "case": record.gs25_exception_ids.ids,
             }
         elif kind == "case":
             candidates = {"receipt": record.picking_id.ids}
         elif kind == "transfer":
-            candidates = {"receipt": record.gs25_inventory_receipt_id.ids}
+            candidates = {"receipt": (record.gs25_inventory_receipt_id | record.gs25_shelf_source_receipt_id).ids}
         links = []
         for target, ids in candidates.items():
             if not ids or (dw and target != "dispatch"):
@@ -345,13 +371,17 @@ class StockPicking(models.Model):
         return links
 
     def _gs25_workspace_cells(self, tab, row):
+        if tab == "dispatch_plan":
+            product = row.product_id
+            identity = "\n".join(filter(None, [product.name, product.default_code, product.barcode]))
+            return [identity, row.product_uom_qty, row.quantity, row.product_uom.name]
         if tab == "moves":
             product = row.product_id
             expiration = row.lot_id.expiration_date
             return [
                 "\n".join(filter(None, [product.name, product.default_code, product.barcode])),
                 row.lot_id.name or "—", format_datetime(self.env, expiration) if expiration else "—",
-                row.quantity, row.product_uom_id.name,
+                "%s %s" % (row.move_id.product_uom_qty, row.move_id.product_uom.name), row.quantity, row.product_uom_id.name,
             ]
         if tab == "count":
             labels = dict(row._fields["result"]._description_selection(self.env))

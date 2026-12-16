@@ -9,7 +9,7 @@ import { _t } from "@web/core/l10n/translation";
 import { useBus, useService } from "@web/core/utils/hooks";
 import { useSetupAction } from "@web/search/action_hook";
 
-const TABLE_TABS = new Set(["products", "shipments", "moves", "count", "quality"]);
+const TABLE_TABS = new Set(["products", "shipments", "dispatch_plan", "moves", "count", "quality", "case_lines", "shelf"]);
 
 class WorkspacePager extends Component {
     static template = "gs25_replenishment.WorkspacePager";
@@ -24,7 +24,7 @@ class WorkspaceTable extends Component {
     static components = { WorkspacePager };
     static props = { data: Object, onPage: Function, onSelect: { type: Function, optional: true },
         onToggle: { type: Function, optional: true }, selected: { type: Object, optional: true },
-        actionLabel: { type: String, optional: true } };
+        actionLabel: { type: String, optional: true }, editorsOnly: { type: Boolean, optional: true } };
 }
 
 class WorkspaceDrawer extends Component {
@@ -115,6 +115,10 @@ export class Workspace extends Component {
         return this.state.detail?.kind === "proposal" ? this.state.detail.replenishment : null;
     }
 
+    get commands() {
+        return this.dx?.commands || this.state.detail?.operations || [];
+    }
+
     get selectedRows() {
         return Object.entries(this.state.selected);
     }
@@ -126,7 +130,21 @@ export class Workspace extends Component {
         if (this.dx && (["shipments", "products"].includes(this.state.tab))) {
             return this.openDxRow.bind(this);
         }
+        if (this.state.data?.rows.some((row) => row.editor)) {
+            return this.openOperationRow.bind(this);
+        }
         return undefined;
+    }
+
+    async openOperationRow(row) {
+        if (row.editor && await this.confirmLeave()) {
+            this.openOperation(row.editor);
+        }
+    }
+
+    openOperation(command) {
+        const values = Object.fromEntries((command.fields || []).map((field) => [field.name, field.value]));
+        this.showTask({ ...command, operation: true, values });
     }
 
     toggleProduct(row) {
@@ -208,8 +226,15 @@ export class Workspace extends Component {
     }
 
     async chooseCommand(command) {
+        if (command.key === "shelf_need") {
+            return this.chooseTab("shelf");
+        }
         if (await this.confirmLeave()) {
-            this.showTask(command);
+            if (command.operation) {
+                this.openOperation(command);
+            } else {
+                this.showTask(command);
+            }
         }
     }
 
@@ -233,25 +258,80 @@ export class Workspace extends Component {
         }
     }
 
-    async executeProposal() {
+    fieldChanged(field) {
+        if (this.state.task.key === "save_count" && field.name === "counted_qty") {
+            this.state.task.values.is_counted = false;
+        }
+        this.markDirty(true);
+    }
+
+    async openPending(after = 0) {
+        if (!after && !(await this.confirmLeave())) {
+            return;
+        }
+        const { id } = this.state.detail;
+        const tab = this.state.tab;
+        this.state.actionError = null;
+        try {
+            const row = await this.call("gs25_workspace_pending_line", id, tab, after);
+            if (this.state.detail?.id !== id || this.state.tab !== tab) {
+                return;
+            }
+            if (row?.editor) {
+                this.openOperation(row.editor);
+            } else {
+                this.state.actionError = _t("Đã tới cuối danh sách dòng chưa xử lý của phiên này.");
+            }
+        } catch (error) {
+            this.state.actionError = error.data?.message || _t("Không tìm được dòng tiếp theo.");
+        }
+    }
+
+    async openQualityEvidence(event) {
+        if (event.currentTarget.form.reportValidity()) {
+            await this.executeProposal("evidence");
+        }
+    }
+
+    async saveAndContinue(event) {
+        if (event.currentTarget.form.reportValidity()) {
+            await this.executeProposal("next");
+        }
+    }
+
+    async runLineAction(command) {
+        this.state.task.key = command.key;
+        await this.executeProposal();
+    }
+
+    async executeProposal(mode) {
         const task = this.state.task;
         if (!task || this.state.busy) {
             return;
+        }
+        const operationValues = task.operation ? Object.fromEntries((task.fields || []).map((field) => {
+            const value = task.values[field.name];
+            return [field.name, field.type === "number" ? Number(value) : value];
+        })) : null;
+        if (task.row_id) {
+            Object.assign(operationValues, { id: task.row_id, revision: task.revision });
         }
         const values = task.key === "remove" ? this.selectedRows.map(([id]) => Number(id))
             : task.key === "adjust" ? {
                 id: task.row.id, quantity: Number(task.quantity), reason: task.reason,
             } : null;
-        const { id } = this.state.detail;
+        const { kind, id } = this.state.detail;
         this.state.busy = true;
         this.state.actionError = null;
         try {
-            const result = await this.call("gs25_workspace_proposal_action", id, task.key, values);
+            const result = task.operation
+                ? await this.call("gs25_workspace_operate", kind, id, mode === "evidence" ? "quality_evidence" : task.key, operationValues)
+                : await this.call("gs25_workspace_proposal_action", id, task.key, values);
             this.markDirty(false);
             if (result.wizard) {
                 this.state.busy = false;
                 await this.action.doAction(result.wizard, {
-                    onClose: () => this.refreshProposal(id).catch(() => {
+                    onClose: () => this.refreshDocument(kind, id).catch(() => {
                         this.state.actionError = _t("Hãy tải lại để kiểm tra trạng thái phiếu.");
                     }),
                 });
@@ -265,7 +345,10 @@ export class Workspace extends Component {
                 this.state.busy = false;
                 return await this.chooseQueue();
             }
-            await this.refreshProposal(id);
+            await this.refreshDocument(kind, id);
+            if (mode === "next") {
+                await this.openPending(task.row_id);
+            }
         } catch (error) {
             this.state.actionError = error.data?.message || _t("Hãy kiểm tra trạng thái phiếu trước khi thử lại.");
         } finally {
@@ -273,9 +356,9 @@ export class Workspace extends Component {
         }
     }
 
-    async refreshProposal(id) {
+    async refreshDocument(kind, id) {
         const ticket = this.request;
-        const detail = await this.call("gs25_workspace_detail", "proposal", id);
+        const detail = await this.call("gs25_workspace_detail", kind, id);
         if (ticket === this.request && this.state.detail?.id === id) {
             this.dismissTask();
             this.state.detail = detail;
