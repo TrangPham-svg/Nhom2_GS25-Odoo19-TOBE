@@ -111,66 +111,27 @@
                     <field name="returned_date" invisible="1"/>
 
 
-                    <!-- THÔNG BÁO PHIẾU ĐƯỢC TRẢ LẠI -->
-                    <div class="alert alert-warning"
-                         role="alert"
-                         invisible="state != 'draft' or not returned_date">
-
-                        <strong>Phiếu cần bổ sung thông tin.</strong>
-
-                        Vui lòng xem phản hồi của quản lý,
-                        chỉnh sửa nội dung và gửi lại phiếu.
-
+                    <div class="gs25_dc_document">
+                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                            <h1><field name="display_name" readonly="1" nolabel="1"/></h1>
+                            <field name="state" widget="badge" readonly="1" nolabel="1"/>
+                        </div>
+                        <div class="gs25_dc_next" aria-label="Việc tiếp theo">
+                            <small>Việc tiếp theo</small>
+                            <div invisible="state != 'draft' or not returned_date"><strong>Bổ sung thông tin theo phản hồi quản lý</strong></div>
+                            <div invisible="state != 'draft' or returned_date"><strong>Đối chiếu lô, hạn dùng và hiện trạng hàng</strong></div>
+                            <div invisible="state != 'waiting'"><strong>Chờ quản lý đối chiếu và quyết định xử lý</strong></div>
+                            <div invisible="state != 'approved'"><strong>Thực hiện phương án đã duyệt và ghi nhận kết quả</strong></div>
+                            <div invisible="state != 'done'"><strong>Đối chiếu kết quả và lịch sử đã ghi nhận</strong></div>
+                            <div invisible="state != 'cancelled'"><strong>Phiếu đã hủy. Xem lại lịch sử nếu cần truy xuất.</strong></div>
+                        </div>
                     </div>
-
-
-                    <!-- THÔNG BÁO PHIẾU ĐÃ XÁC NHẬN -->
-                    <div class="alert alert-info"
-                         role="alert"
-                         invisible="state != 'approved'">
-
-                        <strong>Phiếu đã được xác nhận.</strong>
-
-                        Phương án xử lý đã được quản lý chấp thuận.
-                        Đang chờ thực hiện xử lý hàng hóa.
-
-                    </div>
-
-
-                    <!-- THÔNG BÁO ĐÃ XỬ LÝ -->
-                    <div class="alert alert-success"
-                         role="alert"
-                         invisible="state != 'done'">
-
-                        <strong>Đã hoàn thành xử lý hàng hóa.</strong>
-
-                        Kết quả xử lý đã được ghi nhận trên hệ thống.
-                        Phiếu không thể chỉnh sửa hoặc thực hiện lại.
-
-                    </div>
-
-
-                    <!-- THÔNG BÁO PHIẾU ĐÃ HỦY -->
-                    <div class="alert alert-danger"
-                         role="alert"
-                         invisible="state != 'cancelled'">
-
-                        <strong>Phiếu kiểm tra đã bị hủy.</strong>
-
-                        Phiếu không còn hiệu lực xử lý.
-                        Thông tin được lưu lại để truy xuất lịch sử.
-
-                    </div>
-
 
                     <!-- 3. THÔNG TIN KIỂM TRA -->
                     <group>
 
                         <group>
 
-                            <field name="display_name"
-                                   string="Mã phiếu"
-                                   readonly="1"/>
 
                             <field name="lot_id"
                                    readonly="not can_edit_draft"/>

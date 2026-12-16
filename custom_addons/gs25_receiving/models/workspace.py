@@ -22,46 +22,14 @@ class StockPicking(models.Model):
     _inherit = "stock.picking"
 
     @api.model
-    def gs25_workspace_context(self):
-        queues = self._gs25_workspace_queues()
-        user = self.env.user
-        dw = self._gs25_workspace_is_dw()
-        manager = user.has_group(RP_MANAGER) or user.has_group(RC_MANAGER)
-        if dw:
-            role = _("Nhân viên kho tổng")
-        elif manager:
-            role = _("Cửa hàng trưởng")
-        else:
-            role = _("Nhân viên NVT")
-        return {
-            "role": role,
-            "company": self.env.company.name,
-            "queues": [{"key": key, "kind": item[0], "label": item[1]} for key, item in queues.items()],
-        }
-
-    @api.model
-    def gs25_workspace_list(self, queue, page=0, query=""):
-        queues = self._gs25_workspace_queues()
-        if not isinstance(queue, str) or queue not in queues:
-            raise AccessError(_("Bạn không có quyền mở danh sách này."))
-        kind, _name, domain = queues[queue]
-        model, scope = self._gs25_workspace_scope(kind)
-        fields = ["name", "display_name", "note"] if kind == "proposal" else ["name"]
-        records, total, page = self._gs25_workspace_search(model, scope & domain, fields, page, query)
-        return self._gs25_workspace_page(
-            [_("Chứng từ"), _("Trạng thái"), _("Đơn vị")],
-            [{"id": rec.id, "kind": kind, "cells": [
-                self._gs25_workspace_name(kind, rec), self._gs25_workspace_status(kind, rec), rec.company_id.name,
-            ]} for rec in records], total, page,
-        )
-
-    @api.model
     def gs25_workspace_detail(self, kind, record_id):
         record = self._gs25_workspace_record(kind, record_id)
         title = self._gs25_workspace_name(kind, record)
         tabs = [{"key": "overview", "label": _("Tổng quan")}]
         steps = []
         replenishment = {}
+        progress = []
+        discrepancy_count = 0
         features = self._gs25_workspace_features(kind, record)
         if kind == "receipt":
             tabs.extend([
@@ -71,6 +39,7 @@ class StockPicking(models.Model):
                 {"key": "storage", "label": _("Nhập kho")},
             ])
             steps, guidance = self._gs25_workspace_receipt_steps(record)
+            progress, discrepancy_count = self._gs25_document_receipt_progress(record)
             if "shelf" in features:
                 tabs.append({"key": "shelf", "label": _("Nhu cầu lên kệ")})
         elif kind == "proposal":
@@ -120,7 +89,7 @@ class StockPicking(models.Model):
             "links": self._gs25_workspace_links(kind, record),
             "replenishment": replenishment,
             "operations": self._gs25_workspace_operation_info(kind, record),
-            "features": features,
+            "features": features, "progress": progress, "discrepancy_count": discrepancy_count,
         }
 
     @api.model
@@ -209,34 +178,6 @@ class StockPicking(models.Model):
             and not (user.has_group(RP_USER) or user.has_group(RC_USER))
         )
 
-    def _gs25_workspace_queues(self):
-        user = self.env.user
-        dw = self._gs25_workspace_is_dw()
-        queues = {}
-        if not dw and user.has_group(RP_USER) and self.env[PROPOSAL].has_access("read"):
-            queues["proposals"] = ("proposal", _("Đề xuất đặt bổ sung"), Domain.TRUE)
-        configurations = {
-            "approvals": ("proposal", RP_MANAGER, False),
-            "supply": ("proposal", RP_MANAGER, False),
-            "dispatch": ("dispatch", DW_USER, True),
-            "receiving": ("receipt", RC_USER, False),
-            "employee_cases": ("case", RC_USER, False),
-            "manager_cases": ("case", RC_MANAGER, False),
-            "dw_cases": ("case", DW_CASES, True),
-        }
-        for key, (kind, group, warehouse) in configurations.items():
-            if dw != warehouse or not user.has_group(group):
-                continue
-            model = self.env[{"proposal": PROPOSAL, "dispatch": PICKING, "receipt": PICKING, "case": CASE}[kind]]
-            if model.has_access("read"):
-                action = self.action_gs25_gw_worklist(key)
-                queues[key] = (kind, action["name"], Domain(action["domain"]))
-        if "dispatch" in queues:
-            queues["dispatch_documents"] = ("dispatch", _("Chứng từ xuất kho tổng"), Domain.TRUE)
-        if not queues:
-            raise AccessError(_("Tài khoản không có phạm vi công việc GS25 Workspace."))
-        return queues
-
     def _gs25_workspace_scope(self, kind):
         user = self.env.user
         dw = self._gs25_workspace_is_dw()
@@ -313,6 +254,28 @@ class StockPicking(models.Model):
             for index, (_key, label) in enumerate(states)
         ]
 
+    def _gs25_document_receipt_progress(self, record):
+        count = self.env[COUNT]
+        quality = self.env[QUALITY]
+        if not count.has_access("read") or not quality.has_access("read"):
+            return [], 0
+        source = Domain("picking_id", "=", record.id)
+        count_scope = source & Domain("revision", "=", record.gs25_count_revision)
+        counted = count_scope & Domain("is_counted", "=", True)
+        count_total = count.search_count(count_scope)
+        discrepancy_count = count.search_count(counted & Domain("result", "not in", ["matched", "pending"]))
+        progress = [{"label": _("Kiểm đếm"), "completed": count.search_count(counted), "total": count_total}]
+        quality_scope = source & Domain("revision", "=", record.gs25_quality_revision) & Domain(
+            "count_line_id.revision", "=", record.gs25_count_revision,
+        )
+        if record.gs25_count_state != "confirmed":
+            progress.append({"label": _("QC theo lô"), "note": _("Chờ chốt kiểm đếm để xác định số lô QC.")})
+        else:
+            checks = quality.search(quality_scope)
+            measured = checks.filtered(lambda row: row.gs25_gw_quality_progress != _("Chưa kiểm"))
+            progress.append({"label": _("QC theo lô"), "completed": len(measured), "total": len(checks)})
+        return progress, discrepancy_count
+
     def _gs25_workspace_receipt_steps(self, record):
         states = [
             ("waiting", _("Tiếp nhận")), ("counting", _("Kiểm đếm")), ("quality", _("Chất lượng")),
@@ -386,14 +349,18 @@ class StockPicking(models.Model):
         if tab == "count":
             labels = dict(row._fields["result"]._description_selection(self.env))
             return [
-                row.actual_product_id.display_name, row.source_lot_id.name or "—",
+                "\n".join(filter(None, [row.actual_product_id.name, row.actual_product_id.default_code,
+                                         row.actual_product_id.barcode])), row.source_lot_id.name or "—",
                 format_datetime(self.env, row.source_expiration, dt_format="short") if row.source_expiration else "—",
                 row.shipped_qty, row.counted_qty if row.is_counted else "—",
                 labels.get(row.result) if row.is_counted else _("Chưa đếm"),
             ]
         has_result = row.checked_at or row.accepted_qty or row.rejected_qty
         return [
-            row.product_id.display_name, row.lot_id.name or "—", row.counted_qty,
+            "\n".join(filter(None, [row.product_id.name, row.product_id.default_code, row.product_id.barcode])),
+            "\n".join(filter(None, [row.lot_id.name or "—", format_datetime(self.env, row.lot_id.expiration_date,
+                                                                     dt_format="short") if row.lot_id.expiration_date else None])),
+            row.counted_qty,
             row.accepted_qty if has_result else "—", row.failed_qty if has_result else "—",
             row.verification_qty if has_result else "—", row.gs25_gw_quality_progress,
         ]

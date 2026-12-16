@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_gs25_dx_document" model="ir.ui.view">
+        <field name="name">gs25.replenishment.proposal.document</field>
+        <field name="model">gs25.replenishment.proposal</field>
+        <field name="inherit_id" ref="gs25_replenishment.view_gs25_replenishment_proposal_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/*[1]" position="before">
+                <widget name="gs25_document" options="{'kind': 'proposal'}"
+                        groups="gs25_replenishment.group_gs25_replenishment_user"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_gs25_dw_document" model="ir.ui.view">
+        <field name="name">stock.picking.gs25.dispatch.document</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="gs25_replenishment.view_stock_picking_form_gs25_replenishment"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/*[1]" position="before">
+                <widget name="gs25_document" options="{'kind': 'dispatch'}"
+                        invisible="not gs25_dispatch_workflow"
+                        groups="gs25_replenishment.group_gs25_replenishment_central"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_gs25_receipt_document" model="ir.ui.view">
+        <field name="name">stock.picking.gs25.receipt.document</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="view_receiving_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/*[1]" position="before">
+                <widget name="gs25_document" options="{'kind': 'receipt'}" invisible="not gs25_receipt_scope"
+                        groups="gs25_receiving.group_receiving_user"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_gs25_case_document" model="ir.ui.view">
+        <field name="name">gs25.receiving.exception.document</field>
+        <field name="model">gs25.receiving.exception</field>
+        <field name="inherit_id" ref="view_exception_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/*[1]" position="before">
+                <widget name="gs25_document" options="{'kind': 'case'}"
+                        groups="gs25_receiving.group_receiving_user,gs25_receiving.group_receiving_warehouse"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

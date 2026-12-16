@@ -10,15 +10,6 @@ from odoo.tools.misc import format_datetime
 class StockPicking(models.Model):
     _inherit = "stock.picking"
 
-    @api.model
-    def gs25_workspace_generate_proposal(self):
-        if "proposals" not in self._gs25_workspace_queues():
-            raise AccessError(_("Bạn không có quyền lập đề xuất."))
-        action = self.env["gs25.replenishment.proposal"].action_gs25_generate_proposal()
-        if action.get("res_model") == "gs25.replenishment.proposal":
-            return {"id": self._gs25_workspace_record("proposal", action["res_id"]).id}
-        return {"notification": action}
-
     def _gs25_workspace_dx_commands(self, proposal):
         return {
             "submit": (proposal.can_edit_draft, _("Gửi lại") if proposal.submitted_date else _("Gửi duyệt"), proposal.action_submit),

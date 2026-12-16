@@ -113,6 +113,8 @@ class StockPicking(models.Model):
                 "fields": fields, "row_id": row.id, "revision": [row.revision, str(row.write_date)],
                 "facts": facts, "identity": row.display_name,
             }
+            if tab == "quality":
+                result["editor"]["quality"] = {"counted": row.counted_qty, "rounding": row.uom_id.rounding}
         return result
 
     @api.model

@@ -1,12 +1,13 @@
 /** @odoo-module **/
 
-import { Component, onMounted, onWillStart, useEffect, useExternalListener, useRef, useState } from "@odoo/owl";
+import { registry } from "@web/core/registry";
+import { Component, useEffect, useExternalListener, useRef, useState } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
-import { router, routerBus } from "@web/core/browser/router";
 import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { Dialog } from "@web/core/dialog/dialog";
 import { _t } from "@web/core/l10n/translation";
-import { useBus, useService } from "@web/core/utils/hooks";
+import { roundPrecision } from "@web/core/utils/numbers";
+import { useService } from "@web/core/utils/hooks";
 import { useSetupAction } from "@web/search/action_hook";
 
 const TABLE_TABS = new Set(["products", "shipments", "dispatch_plan", "moves", "count", "quality", "case_lines", "shelf"]);
@@ -30,13 +31,13 @@ class WorkspaceTable extends Component {
 class WorkspaceDrawer extends Component {
     static template = "gs25_replenishment.WorkspaceDrawer";
     static components = { Dialog };
-    static props = { close: Function, detail: Object, onOpen: Function };
+    static props = { close: Function, detail: Object };
 }
 
-export class Workspace extends Component {
-    static template = "gs25_replenishment.Workspace";
+class GS25Document extends Component {
+    static template = "gs25_replenishment.GS25Document";
     static components = { WorkspaceTable };
-    static props = ["*"];
+    static props = { record: Object, readonly: Boolean, kind: String };
 
     setup() {
         this.orm = useService("orm");
@@ -48,8 +49,8 @@ export class Workspace extends Component {
         this.taskTrigger = null;
         this.previewRequest = 0;
         this.state = useState({
-            loading: true, error: null, context: null, queue: null, detail: null, tab: "overview",
-            task: null, actionError: null, busy: false, uncertain: false, selected: {}, data: null, queueRows: [], collapsed: false, query: "", filter: "all", dirty: false,
+            loading: Boolean(this.props.record.resId), error: null, detail: null, tab: "overview",
+            task: null, actionError: null, busy: false, uncertain: false, selected: {}, data: null, query: "", filter: "all", dirty: false,
         });
         this.request = 0;
         useEffect((task, heading) => {
@@ -58,22 +59,28 @@ export class Workspace extends Component {
             }
         }, () => [this.state.task, this.taskHeading.el]);
         useSetupAction({ beforeLeave: () => this.confirmLeave() });
-        useBus(routerBus, "ROUTE_CHANGE", () => {
-            if ([String(this.props.action.id), "gs25-workspace"].includes(String(router.current.action))) {
-                this.restoreLocation();
-            }
-        });
         useExternalListener(browser, "beforeunload", (event) => {
             if (this.state.dirty) {
                 event.preventDefault();
                 event.returnValue = "";
             }
         });
-        onWillStart(() => this.loadContext());
-        onMounted(() => this.preserveLocation());
+        useEffect((id) => {
+            ++this.request;
+            this.dismissTask();
+            Object.assign(this.state, {
+                detail: null, data: null, error: null, selected: {}, query: "", filter: "all",
+            });
+            if (id) {
+                this.loadDetail(this.props.kind === "proposal" ? "products" : "overview");
+            }
+            return () => {
+                ++this.request;
+                ++this.previewRequest;
+            };
+        }, () => [this.props.record.resId]);
     }
 
-    // Editors can call this when B4 supplies local draft fields.
     markDirty(dirty) {
         this.state.dirty = dirty;
     }
@@ -113,7 +120,7 @@ export class Workspace extends Component {
     }
 
     get showTable() {
-        return !this.state.detail || TABLE_TABS.has(this.state.tab);
+        return this.state.detail && TABLE_TABS.has(this.state.tab);
     }
 
     get dx() {
@@ -129,9 +136,6 @@ export class Workspace extends Component {
     }
 
     get tableAction() {
-        if (!this.state.detail) {
-            return this.selectRecord.bind(this);
-        }
         if (this.dx && (["shipments", "products"].includes(this.state.tab))) {
             return this.openDxRow.bind(this);
         }
@@ -250,31 +254,27 @@ export class Workspace extends Component {
         }
     }
 
-    async generateProposal() {
-        if (this.state.busy) {
-            return;
-        }
-        this.state.busy = true;
-        this.state.actionError = null;
-        try {
-            const result = await this.call("gs25_workspace_generate_proposal");
-            if (result.id) {
-                await this.loadDetail("proposal", result.id, "products", true);
-            } else if (result.notification) {
-                await this.action.doAction(result.notification);
-            }
-        } catch (error) {
-            this.state.actionError = error.data?.message || _t("Không thể lập đề xuất. Hãy kiểm tra danh sách trước khi thử lại.");
-        } finally {
-            this.state.busy = false;
-        }
-    }
-
     fieldChanged(field) {
         if (this.state.task.key === "save_count" && field.name === "counted_qty") {
             this.state.task.values.is_counted = false;
         }
         this.markDirty(true);
+    }
+
+    toggleQualityCalculation(event) {
+        this.state.task.calculateQuality = event.currentTarget.checked;
+        this.markDirty(true);
+    }
+
+    get calculatedQuality() {
+        const { quality, values } = this.state.task;
+        const failed = values.failed_qty;
+        const pending = values.verification_qty;
+        if (failed === "" || pending === "") {
+            return null;
+        }
+        const balance = roundPrecision(quality.counted - Number(failed) - Number(pending), quality.rounding);
+        return Number.isFinite(balance) && balance >= 0 && Number(failed) >= 0 && Number(pending) >= 0 ? balance : null;
     }
 
     async openPending(after = 0) {
@@ -325,6 +325,14 @@ export class Workspace extends Component {
             const value = task.values[field.name];
             return [field.name, field.type === "number" ? Number(value) : value];
         })) : null;
+        if (task.calculateQuality) {
+            const quantity = this.calculatedQuality;
+            if (quantity === null) {
+                this.state.actionError = _t("Kiểm tra lại lượng không đạt và chờ xác minh so với thực đếm.");
+                return;
+            }
+            operationValues.accepted_qty = quantity;
+        }
         if (task.row_id) {
             Object.assign(operationValues, { id: task.row_id, revision: task.revision });
         }
@@ -336,6 +344,10 @@ export class Workspace extends Component {
         this.state.busy = true;
         this.state.actionError = null;
         try {
+            if (await this.props.record.isDirty()) {
+                this.state.actionError = _t("Lưu hoặc bỏ thay đổi trên phiếu trước khi thực hiện thao tác này.");
+                return;
+            }
             const result = task.operation
                 ? await this.runWorkspaceOperation(kind, id, mode === "evidence" ? "quality_evidence" : task.key, operationValues)
                 : await this.call("gs25_workspace_proposal_action", id, task.key, values);
@@ -355,7 +367,7 @@ export class Workspace extends Component {
             this.dismissTask();
             if (result.deleted) {
                 this.state.busy = false;
-                return await this.chooseQueue();
+                return await this.action.doAction("gs25_replenishment.action_gs25_replenishment_proposals", { clearBreadcrumbs: true });
             }
             await this.refreshDocument(kind, id);
             if (mode === "next") {
@@ -375,7 +387,7 @@ export class Workspace extends Component {
         let timer;
         const response = this.call("gs25_workspace_operate", kind, id, key, values);
         const deadline = new Promise((_resolve, reject) => {
-            timer = browser.setTimeout(() => reject(new Error("Workspace RPC reply timeout")), 15000);
+            timer = browser.setTimeout(() => reject(new Error("GS25 operation reply timeout")), 15000);
         });
         try {
             return await Promise.race([response, deadline]);
@@ -405,14 +417,11 @@ export class Workspace extends Component {
         if (ticket === this.request && this.state.detail?.id === id) {
             this.dismissTask();
             this.state.detail = detail;
+            await this.props.record.load();
             if (this.showTable) {
                 await this.loadTable(this.state.data?.page || 0);
             }
         }
-    }
-
-    get currentQueue() {
-        return this.state.context?.queues.find((queue) => queue.key === this.state.queue);
     }
 
     get sourceLinks() {
@@ -436,123 +445,32 @@ export class Workspace extends Component {
         return messages[this.state.tab];
     }
 
-    locationState() {
-        return {
-            gs25queue: this.state.queue ?? undefined,
-            gs25kind: this.state.detail?.kind,
-            gs25record: this.state.detail?.id,
-            gs25tab: this.state.detail ? this.state.tab : undefined,
-        };
-    }
-
-    writeLocation() {
-        router.pushState(this.locationState(), { sync: true });
-        this.preserveLocation();
-    }
-
-    preserveLocation() {
-        if (this.state.context && !this.state.error) {
-            this.props.updateActionState?.(this.locationState());
-        }
-    }
-
-    async loadContext() {
+    async loadDetail(tab = this.state.tab) {
         const ticket = ++this.request;
+        const { kind, record } = this.props;
         this.state.loading = true;
         this.state.error = null;
         try {
-            const context = await this.call("gs25_workspace_context");
-            if (ticket !== this.request) {
-                return;
-            }
-            this.state.context = context;
-            return this.restoreLocation();
-        } catch (error) {
-            this.fail(error, ticket);
-        }
-    }
-
-    async restoreLocation() {
-        if (!this.state.context || !(await this.confirmLeave())) {
-            return;
-        }
-        this.dismissTask();
-        this.state.selected = {};
-        const { gs25queue, gs25kind, gs25record, gs25tab } = router.current;
-        const queues = this.state.context.queues;
-        this.state.queue = queues.some((queue) => queue.key === gs25queue) ? gs25queue : queues[0].key;
-        this.state.query = "";
-        this.state.filter = "all";
-        if (gs25kind && gs25record) {
-            return this.loadDetail(gs25kind, gs25record, gs25tab, false);
-        }
-        this.state.detail = null;
-        this.preserveLocation();
-        return this.loadTable();
-    }
-
-    async chooseQueue(key = this.state.queue) {
-        if (!(await this.confirmLeave())) {
-            return;
-        }
-        this.dismissTask();
-        this.state.selected = {};
-        this.state.queue = key;
-        this.state.queueRows = [];
-        this.state.detail = null;
-        this.state.query = "";
-        this.state.filter = "all";
-        this.writeLocation();
-        return this.loadTable();
-    }
-
-    async selectRecord(row) {
-        if (!(await this.confirmLeave())) {
-            return;
-        }
-        this.state.query = "";
-        this.state.filter = "all";
-        this.dismissTask();
-        this.state.selected = {};
-        return this.loadDetail(row.kind, row.id, "overview", true);
-    }
-
-    async loadDetail(kind, id, tab, updateUrl) {
-        const ticket = ++this.request;
-        this.state.detail = null;
-        this.state.data = null;
-        this.state.loading = true;
-        this.state.error = null;
-        try {
-            const [detail, list] = await Promise.all([
-                this.call("gs25_workspace_detail", kind, id),
-                this.state.queueRows.length
-                    ? null : this.call("gs25_workspace_list", this.state.queue, 0, "").catch(() => null),
-            ]);
+            const detail = await this.call("gs25_workspace_detail", kind, record.resId);
             if (ticket !== this.request) {
                 return;
             }
             this.state.detail = detail;
-            if (list) {
-                this.state.queueRows = list.rows.slice(0, 5);
-            }
             this.state.tab = detail.tabs.some((item) => item.key === tab) ? tab : "overview";
-            if (updateUrl) {
-                this.writeLocation();
-            } else {
-                this.preserveLocation();
-            }
             if (this.showTable) {
                 return this.loadTable();
             }
             this.state.loading = false;
-            browser.requestAnimationFrame(() => this.heading.el?.focus());
         } catch (error) {
             this.fail(error, ticket);
         }
     }
 
-    async chooseTab(key) {
+    async openDiscrepancies() {
+        await this.chooseTab("count", "discrepancy");
+    }
+
+    async chooseTab(key, filter = "all") {
         if (!(await this.confirmLeave())) {
             return;
         }
@@ -560,11 +478,10 @@ export class Workspace extends Component {
         ++this.request;
         this.state.tab = key;
         this.state.query = "";
-        this.state.filter = "all";
+        this.state.filter = filter;
         this.state.data = null;
         this.state.loading = false;
         this.state.error = null;
-        this.writeLocation();
         if (this.showTable) {
             return this.loadTable();
         }
@@ -575,16 +492,11 @@ export class Workspace extends Component {
         this.state.loading = true;
         this.state.error = null;
         this.state.data = null;
-        const { detail, queue, query, tab, filter } = this.state;
+        const { detail, query, tab, filter } = this.state;
         try {
-            const table = detail
-                ? await this.call("gs25_workspace_table", detail.kind, detail.id, tab, page, query, filter)
-                : await this.call("gs25_workspace_list", queue, page, query);
+            const table = await this.call("gs25_workspace_table", detail.kind, detail.id, tab, page, query, filter);
             if (ticket === this.request) {
                 this.state.data = table;
-                if (!detail) {
-                    this.state.queueRows = table.rows.slice(0, 5);
-                }
                 this.state.loading = false;
             }
         } catch (error) {
@@ -611,14 +523,13 @@ export class Workspace extends Component {
         this.state.loading = false;
         this.state.error = denied
             ? { denied, title: _t("Không đủ quyền"), message: _t("Chứng từ hoặc danh sách không thuộc phạm vi được phép.") }
-            : { denied, title: _t("Không tải được dữ liệu"), message: _t("Thử tải lại Workspace hoặc dùng màn hình nghiệp vụ hiện hành.") };
+            : { denied, title: _t("Không tải được dữ liệu"), message: _t("Thử tải lại dữ liệu của phiếu.") };
     }
 
     openDrawer(event) {
         const trigger = event.currentTarget;
         this.dialog.add(WorkspaceDrawer, {
             detail: this.state.detail,
-            onOpen: () => this.openNative(),
         }, {
             onClose: () => browser.requestAnimationFrame(() => {
                 if (trigger.isConnected) {
@@ -628,7 +539,7 @@ export class Workspace extends Component {
         });
     }
 
-    async openNative(link = this.state.detail) {
+    async openNative(link) {
         if (!(await this.confirmLeave())) {
             return;
         }
@@ -643,3 +554,8 @@ export class Workspace extends Component {
         }
     }
 }
+
+registry.category("view_widgets").add("gs25_document", {
+    component: GS25Document,
+    extractProps: ({ options }) => ({ kind: options.kind }),
+});

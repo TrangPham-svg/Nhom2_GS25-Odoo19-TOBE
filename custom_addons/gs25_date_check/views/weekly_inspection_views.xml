@@ -24,6 +24,15 @@
         <field name="model">gs25.date.check.record</field>
         <field name="inherit_id" ref="view_gs25_date_check_record_form"/>
         <field name="arch" type="xml">
+            <xpath expr="//div[hasclass('gs25_dc_next')]" position="inside">
+                <div class="d-flex flex-wrap gap-2 mt-2"
+                     invisible="not can_edit_draft or (inspection_revision and inspection_status != 'pending')">
+                    <button name="action_gs25_take_snapshot" type="object" string="Chụp tồn theo vị trí"
+                            class="btn btn-primary" invisible="inspection_revision"/>
+                    <button name="action_gs25_inspection_lines" type="object" string="Kiểm đếm theo vị trí"
+                            class="btn btn-primary" invisible="not inspection_revision or inspection_status != 'pending' or create_uid != uid"/>
+                </div>
+            </xpath>
             <xpath expr="//header" position="inside">
                 <button name="action_gs25_take_snapshot" type="object" string="Chụp tồn theo vị trí"
                         invisible="not can_edit_draft or inspection_revision"/>
@@ -116,9 +125,9 @@
                         <field name="reconciliation_note"/>
                     </group>
                 </group>
-                <group string="Lịch sử kiểm đếm theo vị trí" invisible="not inspection_revision">
+                <group string="Lịch sử kiểm đếm theo vị trí" class="gs25_dc_history" invisible="not inspection_revision">
                     <field name="inspection_line_ids" nolabel="1">
-                        <list create="false" delete="false" decoration-warning="is_difference">
+                        <list create="false" delete="false" decoration-warning="is_difference" limit="25">
                             <field name="is_difference" column_invisible="True"/>
                             <field name="revision"/>
                             <field name="location_name" width="240px"/>
