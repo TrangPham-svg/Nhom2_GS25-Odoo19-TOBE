@@ -502,54 +502,69 @@ class ReceivingQualityLine(models.Model):
     def _gs25_write_posted_stock(self, vals):
         return super(ReceivingQualityLine, self).write(vals)
 
+    def _gs25_quality_confirmation_values(self, now):
+        self.ensure_one()
+        line = self
+        count = line.count_line_id
+        product = line.product_id.sudo()
+        lot = line.lot_id.sudo()
+        status, expiry, threshold, days = line._gs25_expiry_assessment(now)
+        if line.explicit_split and line._gs25_hold_kind() == "verify" and line.failed_qty:
+            raise ValidationError("Lô chưa xác minh được phải đưa toàn bộ lượng ngoại lệ vào nhóm chờ xác minh.")
+        if not all((line.packaging, line.seal, line.condition, line.storage)):
+            raise ValidationError("Cần kiểm tra bao bì, niêm phong, tình trạng và điều kiện bảo quản.")
+        if not line.accepted_qty and not line.rejected_qty:
+            raise ValidationError("Dòng chất lượng phải phân loại số lượng thực nhận lớn hơn 0.")
+        automatic = ("expiry" if status in ("expired", "short", "missing", "different")
+                     else "lot" if line._gs25_hold_kind() == "verify" else False)
+        reasons = line.reason_ids | line.reason_allocation_ids.reason_id
+        if automatic and line.rejected_qty:
+            reasons |= self.env.ref("gs25_receiving.quality_reason_" + automatic)
+        if line.rejected_qty and not reasons:
+            raise ValidationError("Cần chọn nguyên nhân cho lượng không đạt hoặc chưa xác minh.")
+        if line.reason_allocation_ids:
+            line.reason_allocation_ids._gs25_check_totals(require_match=True)
+        if "issue" in (line.packaging, line.seal, line.condition, line.storage) and not line.rejected_qty:
+            raise ValidationError("Tiêu chí có lỗi phải đi cùng lượng không đạt.")
+        if line.lot_check in ("missing", "wrong", "pending") and not (line.note or line.observed_lot or line.evidence_ids):
+            raise ValidationError("Cần ghi nhận thông tin quan sát hoặc bằng chứng xác minh lô.")
+        if line.accepted_qty:
+            if count.result in ("wrong", "extra"):
+                raise ValidationError("Hàng giao sai hoặc ngoài danh sách phải chờ xác minh.")
+            if lot or product.tracking != "none" or product.use_expiration_date:
+                if line.lot_check != "match" or not lot or lot.product_id != product:
+                    raise ValidationError("Chỉ chấp nhận hàng có lô nguồn được xác minh.")
+            elif line.lot_check != "na":
+                raise ValidationError("Cần xác nhận kiểm tra lô không áp dụng cho sản phẩm này.")
+            if status == "expired":
+                raise ValidationError("Hàng hết hạn không được đánh dấu đạt.")
+            if status in ("missing", "short"):
+                raise ValidationError("Hàng thiếu HSD hoặc dưới ngưỡng tiếp nhận không được đánh dấu đạt.")
+            if status == "different":
+                raise ValidationError("HSD đã thay đổi so với lúc tiếp nhận. Giữ hàng chờ xác minh.")
+            if line.observed_lot and lot and line.observed_lot.strip() != lot.name:
+                raise ValidationError("Mã lô quan sát khác lô chứng từ. Không được ghi hàng đạt.")
+        return {
+            "checked_by": self.env.uid, "checked_at": now, "expiration_snapshot": expiry,
+            "minimum_shelf_life_days": threshold, "remaining_shelf_life_days": days,
+            "reason_ids": [Command.set(reasons.ids)],
+        }
+
+    def _gs25_quality_ready_to_confirm(self, now):
+        self.ensure_one()
+        try:
+            self._gs25_check_quality_quantities()
+            self._gs25_quality_confirmation_values(now)
+        except (AccessError, ValidationError):
+            return False
+        return True
+
     def _gs25_validate_and_stamp_quality(self):
         now = fields.Datetime.now()
         self._gs25_check_quality_quantities()
         for line in self:
-            count = line.count_line_id
-            product = line.product_id.sudo()
-            lot = line.lot_id.sudo()
-            status, expiry, threshold, days = line._gs25_expiry_assessment(now)
-            if line.explicit_split and line._gs25_hold_kind() == "verify" and line.failed_qty:
-                raise ValidationError("Lô chưa xác minh được phải đưa toàn bộ lượng ngoại lệ vào nhóm chờ xác minh.")
-            if not all((line.packaging, line.seal, line.condition, line.storage)):
-                raise ValidationError("Cần kiểm tra bao bì, niêm phong, tình trạng và điều kiện bảo quản.")
-            if not line.accepted_qty and not line.rejected_qty:
-                raise ValidationError("Dòng chất lượng phải phân loại số lượng thực nhận lớn hơn 0.")
-            automatic = ("expiry" if status in ("expired", "short", "missing", "different")
-                         else "lot" if line._gs25_hold_kind() == "verify" else False)
-            reasons = line.reason_ids | line.reason_allocation_ids.reason_id
-            if automatic and line.rejected_qty:
-                reasons |= self.env.ref("gs25_receiving.quality_reason_" + automatic)
-            if line.rejected_qty and not reasons:
-                raise ValidationError("Cần chọn nguyên nhân cho lượng không đạt hoặc chưa xác minh.")
-            if line.reason_allocation_ids:
-                line.reason_allocation_ids._gs25_check_totals(require_match=True)
-            if "issue" in (line.packaging, line.seal, line.condition, line.storage) and not line.rejected_qty:
-                raise ValidationError("Tiêu chí có lỗi phải đi cùng lượng không đạt.")
-            if line.lot_check in ("missing", "wrong", "pending") and not (line.note or line.observed_lot or line.evidence_ids):
-                raise ValidationError("Cần ghi nhận thông tin quan sát hoặc bằng chứng xác minh lô.")
-            if line.accepted_qty:
-                if count.result in ("wrong", "extra"):
-                    raise ValidationError("Hàng giao sai hoặc ngoài danh sách phải chờ xác minh.")
-                if lot or product.tracking != "none" or product.use_expiration_date:
-                    if line.lot_check != "match" or not lot or lot.product_id != product:
-                        raise ValidationError("Chỉ chấp nhận hàng có lô nguồn được xác minh.")
-                elif line.lot_check != "na":
-                    raise ValidationError("Cần xác nhận kiểm tra lô không áp dụng cho sản phẩm này.")
-                if status == "expired":
-                    raise ValidationError("Hàng hết hạn không được đánh dấu đạt.")
-                if status in ("missing", "short"):
-                    raise ValidationError("Hàng thiếu HSD hoặc dưới ngưỡng tiếp nhận không được đánh dấu đạt.")
-                if status == "different":
-                    raise ValidationError("HSD đã thay đổi so với lúc tiếp nhận. Giữ hàng chờ xác minh.")
-                if line.observed_lot and lot and line.observed_lot.strip() != lot.name:
-                    raise ValidationError("Mã lô quan sát khác lô chứng từ. Không được ghi hàng đạt.")
-            super(ReceivingQualityLine, line.sudo()).write({
-                "checked_by": self.env.uid, "checked_at": now, "expiration_snapshot": expiry,
-                "minimum_shelf_life_days": threshold, "remaining_shelf_life_days": days,
-                "reason_ids": [Command.set(reasons.ids)],
-            })
+            values = line._gs25_quality_confirmation_values(now)
+            super(ReceivingQualityLine, line.sudo()).write(values)
 
 
 class QualityReasonAllocation(models.Model):

@@ -245,6 +245,15 @@ class GS25Document extends Component {
         if (command.key === "shelf_need") {
             return this.chooseTab("shelf");
         }
+        if (command.key === "open_pending_quality") {
+            if (this.state.tab !== "quality") {
+                await this.chooseTab("quality");
+            }
+            if (this.state.tab === "quality") {
+                return this.openPending();
+            }
+            return;
+        }
         if (await this.confirmLeave()) {
             if (command.operation) {
                 this.openOperation(command);

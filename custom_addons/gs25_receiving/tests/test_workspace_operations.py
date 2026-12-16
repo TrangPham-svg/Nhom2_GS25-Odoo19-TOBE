@@ -8,6 +8,38 @@ from .test_receiving import ReceivingFixture
 @tagged("post_install", "-at_install", "gs25_workspace")
 class TestWorkspaceOperations(ReceivingFixture, TransactionCase):
 
+    def test_quality_action_requires_complete_draft_and_respects_receipt_role(self):
+        _dispatch, receipt, _move = self._chain([(4, None)])
+        receipt = self._start(receipt)
+        self._count(receipt, 4)
+        receipt.action_gs25_confirm_count()
+        receipt.action_gs25_prepare_quality()
+        api = self.env["stock.picking"].with_user(self.employee)
+        receipt = receipt.with_user(self.employee)
+        line = receipt._gs25_current_quality()
+
+        def keys():
+            return [command["key"] for command in api._gs25_workspace_operation_info("receipt", receipt)]
+
+        self.assertEqual(keys()[0], "open_pending_quality")
+        self.assertNotIn("confirm_quality", keys())
+        line.write({"accepted_qty": 4})
+        self.assertEqual(api.gs25_workspace_pending_line(receipt.id, "quality")["id"], line.id)
+        self.assertNotIn("confirm_quality", keys())
+        with self.assertRaises(ValidationError):
+            receipt.action_gs25_confirm_quality()
+        self.assertFalse(line.checked_at)
+
+        line.write(self._qc_values(4, 0))
+        receipt.invalidate_recordset(["gs25_gw_quality_complete"])
+        self.assertEqual(keys()[0], "confirm_quality")
+        self.assertFalse(api.gs25_workspace_pending_line(receipt.id, "quality"))
+        self.assertFalse(line.checked_at)
+        with self.assertRaises(AccessError):
+            api.with_user(self.warehouse_user).gs25_workspace_pending_line(receipt.id, "quality")
+        api.gs25_workspace_operate("receipt", receipt.id, "confirm_quality")
+        self.assertTrue(line.checked_at)
+
     def test_dispatch_stale_quantity_and_mixed_role(self):
         dispatch, receipt, _move = self._chain([(10, None)], dispatch_now=False)
         self.warehouse_user.group_ids = [

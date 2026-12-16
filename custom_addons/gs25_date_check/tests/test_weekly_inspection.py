@@ -48,6 +48,22 @@ class TestWeeklyInspection(TransactionCase):
         for line in record.current_inspection_line_ids:
             line.write({"counted_qty": counts.get(line.location_id.id, 0), "counted": True})
 
+    def test_count_editor_opens_only_for_editable_snapshot_position(self):
+        record = self._draft()
+        record.action_gs25_take_snapshot()
+        line = record.current_inspection_line_ids[0]
+        action = line.action_gs25_open_count_editor()
+        self.assertEqual((action["res_id"], action["target"]), (line.id, "new"))
+        self.assertEqual(action["views"], [(self.env.ref("gs25_date_check.view_dc_inspection_line_count_form").id, "form")])
+        for actor in (self.other, self.manager):
+            with self.assertRaises(AccessError):
+                line.with_user(actor).action_gs25_open_count_editor()
+        line.write({"counted_qty": 0, "counted": True})
+        self.assertTrue(line.counted)
+        line._gs25_stamp_count()
+        with self.assertRaises(AccessError):
+            line.action_gs25_open_count_editor()
+
     def test_dashboard_period_buckets_and_calendar_keep_original_domains(self):
         records = self._draft() | self._draft()
         records.flush_recordset()

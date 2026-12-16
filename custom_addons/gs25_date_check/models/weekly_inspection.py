@@ -345,6 +345,21 @@ class DateCheckInspectionLine(models.Model):
             line.editable = (record.state == "draft" and line.revision == record.inspection_revision
                              and record.create_uid == self.env.user and not line.counted_at)
 
+    def action_gs25_open_count_editor(self):
+        self.ensure_one()
+        self.check_access("write")
+        if not self.editable:
+            raise AccessError("Snapshot hoặc số đếm đã khóa. Hãy thực hiện kiểm tra lại.")
+        view = self.env.ref("gs25_date_check.view_dc_inspection_line_count_form")
+        return {
+            "type": "ir.actions.act_window",
+            "name": "Nhập thực đếm theo vị trí",
+            "res_model": self._name,
+            "res_id": self.id,
+            "views": [(view.id, "form")],
+            "target": "new",
+        }
+
     def write(self, vals):
         if vals.keys() - {"counted", "counted_qty"}:
             raise AccessError("Chỉ được nhập số đếm thực tế.")

@@ -10,6 +10,8 @@
                 <field name="system_qty" string="Tồn hệ thống"/>
                 <field name="counted_qty" string="Thực đếm" readonly="not editable"/>
                 <field name="counted" string="Đã đếm" readonly="not editable"/>
+                <button name="action_gs25_open_count_editor" type="object" string="Nhập thực đếm"
+                        class="btn btn-link" invisible="not editable"/>
                 <field name="hold_editable" column_invisible="True"/>
                 <field name="hold_input_qty" string="Tách cách ly" readonly="not hold_editable"/>
                 <field name="hold_post_qty" string="Đã ghi sổ" optional="show"/>
@@ -17,6 +19,23 @@
                 <field name="inspection_uom_name" optional="show"/>
                 <field name="snapshot_at"/>
             </list>
+        </field>
+    </record>
+    <record id="view_dc_inspection_line_count_form" model="ir.ui.view">
+        <field name="name">gs25.date.check.inspection.line.count.form</field>
+        <field name="model">gs25.date.check.inspection.line</field>
+        <field name="arch" type="xml">
+            <form create="false" delete="false" duplicate="false">
+                <field name="editable" invisible="1"/>
+                <group>
+                    <field name="location_name" readonly="1"/>
+                    <field name="system_qty"/>
+                    <field name="inspection_uom_name" readonly="1"/>
+                    <field name="counted_qty" string="Thực đếm" readonly="not editable"/>
+                    <field name="counted" string="Đã đếm" readonly="not editable"/>
+                </group>
+                <div class="text-muted">Đánh dấu Đã đếm cả khi số lượng thực tế bằng 0.</div>
+            </form>
         </field>
     </record>
     <record id="view_dc_inspection_extension" model="ir.ui.view">
@@ -72,7 +91,7 @@
                 </div>
                 <div class="alert alert-info" role="status"
                      invisible="not inspection_required or inspection_status != 'pending' or state != 'draft' or create_uid != uid">
-                    Mở Kiểm đếm theo vị trí. Đánh dấu Đã đếm cả khi lượng thực tế bằng 0.
+                    Mở Kiểm đếm theo vị trí và chọn Nhập thực đếm ở từng dòng. Đánh dấu Đã đếm cả khi lượng thực tế bằng 0.
                 </div>
                 <div class="alert alert-warning" role="alert"
                      invisible="not inspection_required or quarantine_unposted_qty &lt;= 0">

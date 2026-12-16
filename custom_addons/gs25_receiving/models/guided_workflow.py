@@ -326,6 +326,9 @@ class StockPicking(models.Model):
             receipt.gs25_gw_quality_complete = receipt.gs25_gw_count_complete and all(
                 line.uom_id.compare(checked[line.id], line.counted_qty) == 0 for line in counts
             )
+            if receipt.gs25_receiving_state == "quality" and receipt.gs25_gw_quality_complete:
+                now = fields.Datetime.now()
+                receipt.gs25_gw_quality_complete = all(check._gs25_quality_ready_to_confirm(now) for check in checks)
             receipt.gs25_gw_receiving_panel = receipt._gs25_gw_render_receiving_panel(counts, counted, checks)
 
     def _gs25_gw_render_receiving_panel(self, counts, counted, checks):

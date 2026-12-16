@@ -1,4 +1,4 @@
-from odoo import _, api, models
+from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.fields import Domain
 from odoo.tools.misc import format_datetime
@@ -25,8 +25,11 @@ class StockPicking(models.Model):
                 ("confirm_quality", _("Xác nhận QC"), record.action_gs25_confirm_quality),
             ],
         }.get(state, [])
-        if state == "quality" and not record.gs25_gw_can_prepare_quality:
-            actions = [action for action in actions if action[0] != "prepare_quality"]
+        if state == "quality":
+            if not record.gs25_gw_can_prepare_quality:
+                actions = [action for action in actions if action[0] != "prepare_quality"]
+            if record.gs25_count_state != "confirmed" or not record.gs25_gw_quality_complete:
+                actions = [action for action in actions if action[0] != "confirm_quality"]
         if record.gs25_can_add_count_video:
             actions.append(("count_video", _("Thêm video kiểm đếm"), record.action_gs25_add_count_video))
         if state == "waiting" and not record.gs25_dispatch_ready:
@@ -37,6 +40,26 @@ class StockPicking(models.Model):
             if record.gs25_quality_state == "confirmed" and state == "ready":
                 actions.append(("recheck", _("Yêu cầu kiểm tra QC lại"), record.action_gs25_request_qc_recheck))
         return actions
+
+    def _gs25_workspace_operation_info(self, kind, record):
+        commands = super()._gs25_workspace_operation_info(kind, record)
+        if (kind == "receipt" and record.gs25_receiving_state == "quality"
+                and record.state not in ("done", "cancel") and not record.gs25_gw_quality_complete
+                and self._gs25_workspace_quality_to_review(record)):
+            commands.insert(0, {"key": "open_pending_quality", "label": _("Mở lô cần QC")})
+        return commands
+
+    def _gs25_workspace_quality_to_review(self, record):
+        checks = self._gs25_workspace_receiving_rows(record, "quality")
+        now = fields.Datetime.now()
+        pending = checks.browse()
+        for count, lines in checks.grouped("count_line_id").items():
+            total = sum(line.accepted_qty + line.rejected_qty for line in lines)
+            if count.uom_id.compare(total, count.counted_qty):
+                pending |= lines
+            else:
+                pending |= lines.filtered(lambda line: not line._gs25_quality_ready_to_confirm(now))
+        return pending.filtered(lambda line: line.can_edit and line.has_access("write")).sorted("id")
 
     def _gs25_workspace_receiving_rows(self, record, tab, row_id=None):
         if tab == "count":
@@ -59,12 +82,12 @@ class StockPicking(models.Model):
         record = self._gs25_workspace_record("receipt", record_id)
         if type(after) is not int or after < 0:
             raise AccessError(_("Dòng không hợp lệ."))
-        rows = self._gs25_workspace_receiving_rows(record, tab)
-        if tab == "count":
-            rows = rows.filtered(lambda line: not line.is_counted)
+        if tab == "quality":
+            rows = self._gs25_workspace_quality_to_review(record).filtered(lambda line: line.id != after)
         else:
-            rows = rows.filtered(lambda line: line.gs25_gw_quality_progress == _("Chưa kiểm"))
-        rows = rows.filtered("can_edit")
+            rows = self._gs25_workspace_receiving_rows(record, tab).filtered(
+                lambda line: not line.is_counted and line.can_edit
+            )
         following = rows.filtered(lambda line: line.id > after)
         row = (following or rows)[:1]
         return self._gs25_workspace_row("receipt", tab, record, row) if row else False
