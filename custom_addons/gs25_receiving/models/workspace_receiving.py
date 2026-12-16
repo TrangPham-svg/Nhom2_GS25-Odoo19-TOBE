@@ -103,6 +103,9 @@ class StockPicking(models.Model):
                 _("HSD trên lô: %s", format_datetime(self.env, row.lot_id.expiration_date)
                   if row.lot_id.expiration_date else "—"),
             ]
+        product = row.actual_product_id if tab == "count" else row.product_id
+        if product.barcode:
+            facts.append(_("Barcode: %s", product.barcode))
         facts.append(_("HSD nguồn: %s", format_datetime(self.env, source_expiry) if source_expiry else "—"))
         if row.can_edit and row.has_access("write"):
             result["editor"] = {

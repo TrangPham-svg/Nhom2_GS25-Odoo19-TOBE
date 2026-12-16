@@ -1,6 +1,6 @@
 /** @odoo-module **/
 
-import { Component, onMounted, onWillStart, useExternalListener, useRef, useState } from "@odoo/owl";
+import { Component, onMounted, onWillStart, useEffect, useExternalListener, useRef, useState } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
 import { router, routerBus } from "@web/core/browser/router";
 import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
@@ -49,9 +49,14 @@ export class Workspace extends Component {
         this.previewRequest = 0;
         this.state = useState({
             loading: true, error: null, context: null, queue: null, detail: null, tab: "overview",
-            task: null, actionError: null, busy: false, selected: {}, data: null, queueRows: [], collapsed: false, query: "", filter: "all", dirty: false,
+            task: null, actionError: null, busy: false, uncertain: false, selected: {}, data: null, queueRows: [], collapsed: false, query: "", filter: "all", dirty: false,
         });
         this.request = 0;
+        useEffect((task, heading) => {
+            if (task && heading) {
+                heading.focus();
+            }
+        }, () => [this.state.task, this.taskHeading.el]);
         useSetupAction({ beforeLeave: () => this.confirmLeave() });
         useBus(routerBus, "ROUTE_CHANGE", () => {
             if ([String(this.props.action.id), "gs25-workspace"].includes(String(router.current.action))) {
@@ -136,15 +141,16 @@ export class Workspace extends Component {
         return undefined;
     }
 
-    async openOperationRow(row) {
+    async openOperationRow(row, event) {
+        const trigger = event?.currentTarget;
         if (row.editor && await this.confirmLeave()) {
-            this.openOperation(row.editor);
+            this.openOperation(row.editor, trigger);
         }
     }
 
-    openOperation(command) {
+    openOperation(command, trigger) {
         const values = Object.fromEntries((command.fields || []).map((field) => [field.name, field.value]));
-        this.showTask({ ...command, operation: true, values });
+        this.showTask({ ...command, operation: true, values }, trigger);
     }
 
     toggleProduct(row) {
@@ -158,15 +164,15 @@ export class Workspace extends Component {
     dismissTask() {
         this.previewRequest++;
         this.state.task = null;
+        this.state.uncertain = false;
         this.state.actionError = null;
         this.markDirty(false);
     }
 
-    showTask(task) {
+    showTask(task, trigger = document.activeElement) {
         this.dismissTask();
-        this.taskTrigger = document.activeElement;
+        this.taskTrigger = trigger;
         this.state.task = task;
-        browser.requestAnimationFrame(() => this.taskHeading.el?.focus());
     }
 
     taskKeydown(event) {
@@ -178,9 +184,15 @@ export class Workspace extends Component {
 
     async closeTask() {
         const trigger = this.taskTrigger;
+        const rowId = this.state.task?.row_id;
         if (await this.confirmLeave()) {
             this.dismissTask();
-            browser.requestAnimationFrame(() => trigger?.isConnected && trigger.focus());
+            browser.setTimeout(() => {
+                if (!this.state.task && document.activeElement === document.body) {
+                    const row = rowId && this.table.el?.querySelector(`button[data-ws-row="${rowId}"]`);
+                    (row || (trigger?.isConnected ? trigger : this.heading.el))?.focus();
+                }
+            }, 50);
         }
     }
 
@@ -306,7 +318,7 @@ export class Workspace extends Component {
 
     async executeProposal(mode) {
         const task = this.state.task;
-        if (!task || this.state.busy) {
+        if (!task || this.state.busy || this.state.uncertain) {
             return;
         }
         const operationValues = task.operation ? Object.fromEntries((task.fields || []).map((field) => {
@@ -325,7 +337,7 @@ export class Workspace extends Component {
         this.state.actionError = null;
         try {
             const result = task.operation
-                ? await this.call("gs25_workspace_operate", kind, id, mode === "evidence" ? "quality_evidence" : task.key, operationValues)
+                ? await this.runWorkspaceOperation(kind, id, mode === "evidence" ? "quality_evidence" : task.key, operationValues)
                 : await this.call("gs25_workspace_proposal_action", id, task.key, values);
             this.markDirty(false);
             if (result.wizard) {
@@ -350,7 +362,38 @@ export class Workspace extends Component {
                 await this.openPending(task.row_id);
             }
         } catch (error) {
-            this.state.actionError = error.data?.message || _t("Hãy kiểm tra trạng thái phiếu trước khi thử lại.");
+            if (task.operation && !error.data) {
+                this.state.uncertain = true;
+            }
+            this.state.actionError = error.data?.message || _t("Chưa rõ kết quả thao tác. Đối chiếu trạng thái máy chủ trước khi thực hiện lại.");
+        } finally {
+            this.state.busy = false;
+        }
+    }
+
+    async runWorkspaceOperation(kind, id, key, values) {
+        let timer;
+        const response = this.call("gs25_workspace_operate", kind, id, key, values);
+        const deadline = new Promise((_resolve, reject) => {
+            timer = browser.setTimeout(() => reject(new Error("Workspace RPC reply timeout")), 15000);
+        });
+        try {
+            return await Promise.race([response, deadline]);
+        } finally {
+            browser.clearTimeout(timer);
+        }
+    }
+
+    async reconcileDocument() {
+        if (this.state.busy || !this.state.uncertain) {
+            return;
+        }
+        const { kind, id } = this.state.detail;
+        this.state.busy = true;
+        try {
+            await this.refreshDocument(kind, id);
+        } catch {
+            this.state.actionError = _t("Chưa đọc được trạng thái máy chủ. Thử đối chiếu lại.");
         } finally {
             this.state.busy = false;
         }

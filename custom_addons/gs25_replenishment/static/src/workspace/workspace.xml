@@ -40,7 +40,7 @@
                             <td t-foreach="row.cells" t-as="cell" t-key="cell_index"><t t-esc="cell"/></td>
                             <td t-if="props.onSelect">
                                 <button type="button" class="btn btn-sm btn-outline-primary"
-                                        t-att-aria-label="'Mở ' + row.cells[0]" t-att-disabled="props.editorsOnly &amp;&amp; !row.editor" t-on-click="() => props.onSelect(row)" t-esc="props.actionLabel || 'Mở'"/>
+                                        t-att-aria-label="'Mở ' + row.cells[0]" t-att-data-ws-row="row.id" t-att-disabled="props.editorsOnly &amp;&amp; !row.editor" t-on-click="(event) => props.onSelect(row, event)" t-esc="props.actionLabel || 'Mở'"/>
                             </td>
                         </tr></tbody>
                     </table>
@@ -226,7 +226,11 @@
                                         t-att-disabled="state.busy" t-on-click="closeTask"/>
                             </header>
                             <p t-if="state.actionError" role="alert" class="alert alert-warning" t-esc="state.actionError"/>
-                            <t t-if="state.task.key === 'trip'">
+                            <button t-if="state.uncertain" type="button" class="btn btn-outline-primary"
+                                    t-att-disabled="state.busy" t-on-click="reconcileDocument">
+                                Đối chiếu trạng thái máy chủ
+                            </button>
+                            <t t-elif="state.task.key === 'trip'">
                                 <p t-esc="state.task.row.cells[3]"/>
                                 <p t-if="state.task.detail" t-esc="state.task.detail.guidance"/>
                                 <div t-if="state.task.detail?.links.length" class="gs25_ws_links">
@@ -245,7 +249,8 @@
                                     </div>
                                 </dl>
                             </t>
-                            <form t-else="" class="d-grid gap-3" t-on-submit.prevent="executeProposal">
+                            <form t-else="" class="d-grid gap-3" t-att-class="{ 'gs25_qc_editor': state.task.key === 'save_quality' }"
+                                  t-on-submit.prevent="executeProposal">
                                 <t t-if="state.task.operation">
                                     <strong t-if="state.task.identity" t-esc="state.task.identity"/>
                                     <ul t-if="state.task.facts?.length">

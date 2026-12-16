@@ -179,3 +179,17 @@
         .gs25_ws_task_open { margin-right: 39rem; }
     }
 }
+
+.gs25_ws .gs25_qc_editor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > strong,
+    > ul,
+    > .btn-link {
+        grid-column: 1 / -1;
+    }
+
+    @media (max-width: 520px) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

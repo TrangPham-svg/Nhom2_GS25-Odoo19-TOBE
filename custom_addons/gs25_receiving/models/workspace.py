@@ -172,7 +172,7 @@ class StockPicking(models.Model):
                 ("receipt", "quality"): (
                     self.env[QUALITY], count_domain & current_quality
                     & Domain("count_line_id.revision", "=", record.gs25_count_revision),
-                    ["product_id.name", "product_id.default_code", "product_id.barcode", "lot_id.name"],
+                    ["product_id.name", "product_id.default_code", "product_id.barcode", "lot_id.name", "observed_lot"],
                     [_("Sản phẩm"), _("Lô"), _("Thực đếm"), _("Đạt"), _("Không đạt"), _("Chờ xác minh"), _("Tiến độ")],
                 ),
             })
@@ -330,12 +330,12 @@ class StockPicking(models.Model):
             if not stores:
                 steps[-1] = {"label": _("Đối chiếu NVT/STOR liên quan"), "state": "waiting"}
         guidance = {
-            "waiting": (_("Mở phiếu nhận khi hàng thực tế đến.") if record.gs25_dispatch_ready
+            "waiting": (_("Chỉ bắt đầu tiếp nhận sau khi đối chiếu hàng thực tế đến.") if record.gs25_dispatch_ready
                         else _("Chờ chứng từ kho tổng đủ điều kiện tiếp nhận.")),
-            "counting": _("Mở phiếu nhận để hoàn thành lần kiểm đếm hiện hành."),
-            "quality": _("Mở phiếu nhận để đối chiếu và thực hiện QC của phiên hiện hành."),
-            "ready": _("Mở phiếu nhận để kiểm tra điều kiện ghi nhận nhập hoặc cách ly."),
-            "stock_pending": _("Mở chứng từ lưu kho hàng đạt."),
+            "counting": _("Ghi thực đếm từng dòng, kể cả lượng bằng 0, rồi xác nhận phiên."),
+            "quality": _("Mở từng lô từ bảng Chất lượng. Chốt QC sau khi kiểm tra đủ lượng."),
+            "ready": _("Đối chiếu phần đạt, phần cách ly và phần chưa đủ căn cứ trước khi ghi nhập."),
+            "stock_pending": _("Đối chiếu chứng từ NVT/STOR và xác nhận lưu kho phần hàng đạt."),
             "completed": _("Đối chiếu chứng từ kho và ngoại lệ trong phạm vi được xem."),
         }.get(stage) or _("Mở chứng từ gốc để xem trạng thái.")
         return steps, guidance
