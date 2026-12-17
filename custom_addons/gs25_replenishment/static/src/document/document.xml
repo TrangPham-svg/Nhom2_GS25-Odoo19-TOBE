@@ -91,7 +91,7 @@
 
     <t t-name="gs25_replenishment.GS25Document">
         <section t-if="props.record.resId" class="gs25_ws gs25_document"
-                 t-att-class="{ gs25_stitch: stitchDX }"
+                 t-att-class="{ gs25_stitch: stitchDX || dispatchView, gs25_dispatch_stitch: dispatchView }"
                  t-att-data-show-native="state.showNative ? 'true' : 'false'" aria-label="Nghiệp vụ GS25">
             <div class="gs25_document_content">
                 <div t-if="state.error" class="gs25_ws_message alert alert-warning" role="alert">
@@ -100,6 +100,7 @@
                     <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.loadDetail()">Tải lại</button>
                 </div>
                 <t t-elif="stitchDX" t-call="gs25_replenishment.OrderedProposal"/>
+                <t t-elif="dispatchView" t-call="gs25_replenishment.DispatchDocument"/>
                 <t t-elif="state.detail">
                     <div t-if="state.detail" class="gs25_ws_doc_header">
                         <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
@@ -226,6 +227,7 @@
                         t-att-disabled="state.busy" t-on-click="reconcileDocument">
                     Đối chiếu trạng thái máy chủ
                 </button>
+                <t t-elif="state.task.key === 'dispatch_product'" t-call="gs25_replenishment.DispatchProductDetails"/>
                 <t t-elif="state.task.key === 'trip'">
                     <p t-esc="state.task.row.cells[3]"/>
                     <button t-if="state.task.detail" class="btn btn-primary mb-2" type="button"

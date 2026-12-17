@@ -77,8 +77,13 @@ class StockPicking(models.Model):
             }.get(record.state, _("Xem tình trạng trên đề xuất gốc."))
         elif kind in ("dispatch", "source_dispatch"):
             if kind == "dispatch":
-                tabs.append({"key": "dispatch_plan", "label": _("Nhu cầu soạn")})
-            tabs.append({"key": "moves", "label": _("Dòng soạn hàng")})
+                tabs.extend([
+                    {"key": "dispatch_plan", "label": _("Chuẩn bị hàng")},
+                    {"key": "handover", "label": _("Bàn giao")},
+                    {"key": "documents", "label": _("Chứng từ")},
+                ])
+            else:
+                tabs.append({"key": "moves", "label": _("Dòng soạn hàng")})
             states = [
                 ("request", _("Tiếp nhận yêu cầu")), ("preparing", _("Soạn hàng")),
                 ("checked", _("Đã kiểm tra")), ("handed", _("Bàn giao")),
@@ -104,6 +109,7 @@ class StockPicking(models.Model):
             "guidance": guidance, "tabs": tabs, "steps": steps, "facts": facts,
             "links": self._gs25_workspace_links(kind, record),
             "replenishment": replenishment,
+            "dispatch": self._gs25_dispatch_view(record) if kind == "dispatch" else None,
             "operations": self._gs25_workspace_operation_info(kind, record),
             "features": features, "progress": progress, "discrepancy_count": discrepancy_count,
         }
@@ -111,6 +117,8 @@ class StockPicking(models.Model):
     @api.model
     def gs25_workspace_table(self, kind, record_id, tab, page=0, query="", filter_key="all"):
         record = self._gs25_workspace_record(kind, record_id)
+        if kind == "dispatch" and tab == "dispatch_plan":
+            return self._gs25_dispatch_plan(record, page, query, filter_key)
         if (kind == "proposal" and record.state == "ordered" and tab == "products"
                 and filter_key in ("stored", "pending", "exceptions")):
             return self._gs25_workspace_dx_products(record, page, query, filter_key)
@@ -130,12 +138,6 @@ class StockPicking(models.Model):
         key = (kind, tab)
         count_domain = Domain("picking_id", "=", record.id)
         tables = {}
-        if kind == "dispatch":
-            tables[(kind, "dispatch_plan")] = (
-                self.env["stock.move"], count_domain & Domain("state", "!=", "cancel"),
-                ["product_id.name", "product_id.default_code", "product_id.barcode"],
-                [_("Sản phẩm / mã / barcode"), _("Cần soạn"), _("Đã soạn"), _("Đơn vị")],
-            )
         if kind in ("dispatch", "source_dispatch"):
             tables[(kind, "moves")] = (
                 self.env["stock.move.line"], count_domain,
@@ -353,10 +355,6 @@ class StockPicking(models.Model):
         return links
 
     def _gs25_workspace_cells(self, tab, row):
-        if tab == "dispatch_plan":
-            product = row.product_id
-            identity = "\n".join(filter(None, [product.name, product.default_code, product.barcode]))
-            return [identity, row.product_uom_qty, row.quantity, row.product_uom.name]
         if tab == "moves":
             product = row.product_id
             expiration = row.lot_id.expiration_date

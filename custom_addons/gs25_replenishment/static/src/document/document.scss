@@ -530,3 +530,93 @@
         .gs25_stitch_cards { grid-template-columns: minmax(0, 1fr); }
     }
 }
+
+.o_form_view:has(.gs25_dispatch_stitch) .o_statusbar_buttons {
+    [name="action_gs25_receive_dispatch"],
+    [name="action_gs25_check_dispatch"],
+    [name="action_gs25_reserve_dispatch"],
+    [name="button_validate"] { display: none; }
+}
+
+.gs25_dispatch_stitch.gs25_document {
+    .gs25_document_content > .btn-link { margin: 0 24px 10px; }
+
+    .gs25_dw_actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 8px 24px;
+        background: var(--stitch-background);
+        border-bottom: 1px solid var(--stitch-border);
+    }
+    .gs25_stitch_header { padding-block: 12px 10px; }
+    .gs25_stitch_active { background: #e0f2f1; color: #004d40; }
+
+    .gs25_stitch_steps {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        max-width: none;
+        margin: 0;
+        padding: 3px 24px 12px;
+        li:not(.done)::after { background: var(--stitch-border); }
+        .waiting span { color: var(--stitch-muted); background: #f1f3f5; }
+    }
+
+    .gs25_dw_metrics {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 8px;
+        margin: 0;
+        padding: 10px 24px;
+        border-block: 1px solid var(--stitch-border);
+        background: var(--stitch-background);
+
+        > div {
+            padding: 6px 10px;
+            border: 1px solid var(--stitch-border);
+            border-radius: 8px;
+            background: white;
+        }
+        dd { margin: 0; font: 600 20px/28px "GS25 Libre Franklin", sans-serif; font-variant-numeric: tabular-nums; }
+        .done dd { color: #15803d; }
+        .warning dd, .gs25_dw_warning { color: var(--stitch-warning); }
+    }
+    .gs25_dw_warning { color: var(--stitch-warning); }
+
+    .gs25_dw_next {
+        display: grid;
+        grid-template-columns: 1.1fr .7fr 1.25fr;
+        gap: 8px 16px;
+        margin: 10px 24px 4px;
+        padding: 8px 12px;
+        border: 1px solid var(--stitch-border);
+        border-inline-start: 3px solid var(--stitch-teal);
+        border-radius: 4px;
+        background: var(--stitch-background);
+        strong { display: block; }
+    }
+    .gs25_dw_event_list > div {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 5px 0;
+        border-block-end: 1px solid var(--stitch-border);
+        dd { text-align: end; margin: 0; }
+    }
+    .gs25_dw_table {
+        max-height: 47vh;
+        overflow: auto;
+        table { min-width: 1130px; border-collapse: separate; border-spacing: 0; }
+        thead { position: sticky; top: 0; z-index: 1; }
+        thead th { font-size: 12px; white-space: nowrap; }
+        thead tr:first-child th { background: #e9ecef; }
+        td:first-child { min-width: 225px; }
+        td:not(:first-child) { font-variant-numeric: tabular-nums; }
+        td, th { padding: 6px 9px; }
+    }
+    .gs25_stitch_toolbar .form-select { width: auto; }
+    .gs25_dw_drawer_facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .gs25_dx_task { z-index: 1040; }
+    .gs25_dx_task .gs25_ws_table_scroll { max-height: 45vh; }
+    .gs25_dx_task td { min-width: 68px; }
+}

@@ -36,7 +36,7 @@ class WorkspaceDrawer extends Component {
 
 class GS25Document extends Component {
     static template = "gs25_replenishment.GS25Document";
-    static components = { WorkspaceTable };
+    static components = { WorkspaceTable, WorkspacePager };
     static props = { record: Object, readonly: Boolean, kind: String };
 
     setup() {
@@ -122,6 +122,50 @@ class GS25Document extends Component {
     get showTable() {
         return this.state.detail && TABLE_TABS.has(this.state.tab)
             && (!this.stitchDX || this.state.tab === "products");
+    }
+
+    get dispatchView() {
+        return this.state.detail?.dispatch;
+    }
+
+    async openDispatchProduct(row, event) {
+        const trigger = event.currentTarget;
+        if (!(await this.confirmLeave())) {
+            return;
+        }
+        this.showTask({ key: "dispatch_product", label: row.name, row_id: row.id, loading: true }, trigger);
+        const ticket = ++this.previewRequest;
+        try {
+            const details = await this.call("gs25_dispatch_product_details", this.state.detail.id, row.id);
+            if (ticket === this.previewRequest) {
+                Object.assign(this.state.task, details);
+            }
+        } catch (error) {
+            if (ticket === this.previewRequest) {
+                this.state.actionError = error.data?.message || _t("Không tải được dữ liệu lô.");
+            }
+        } finally {
+            if (ticket === this.previewRequest) {
+                this.state.task.loading = false;
+            }
+        }
+    }
+
+    async openDispatchDocument(link) {
+        if (!(await this.confirmLeave())) {
+            return;
+        }
+        const ticket = this.request;
+        try {
+            const action = await this.call("gs25_dispatch_open_document", this.state.detail.id, link.kind, link.id);
+            if (ticket === this.request) {
+                return this.action.doAction(action);
+            }
+        } catch (error) {
+            if (ticket === this.request) {
+                this.state.actionError = error.data?.message || _t("Không mở được chứng từ.");
+            }
+        }
     }
 
     get dx() {
