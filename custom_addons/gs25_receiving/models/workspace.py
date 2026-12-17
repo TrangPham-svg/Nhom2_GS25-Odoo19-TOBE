@@ -1,4 +1,4 @@
-from odoo import _, api, models
+from odoo import _, api, fields, models
 from odoo.exceptions import AccessError
 from odoo.fields import Domain
 from odoo.tools.misc import format_datetime
@@ -20,6 +20,22 @@ QUALITY = "gs25.receiving.quality.line"
 
 class StockPicking(models.Model):
     _inherit = "stock.picking"
+
+    gs25_can_show_dispatch_document = fields.Boolean(
+        compute="_compute_gs25_can_show_dispatch_document", compute_sudo=False,
+    )
+
+    @api.depends("gs25_proposal_id.state", "picking_type_id", "location_dest_id.usage", "company_id")
+    @api.depends_context("uid", "company")
+    def _compute_gs25_can_show_dispatch_document(self):
+        self.gs25_can_show_dispatch_document = False
+        try:
+            model, scope = self._gs25_workspace_scope("dispatch")
+        except AccessError:
+            return
+        allowed_ids = set(model.search(scope & Domain("id", "in", self.ids)).ids)
+        for picking in self:
+            picking.gs25_can_show_dispatch_document = picking.id in allowed_ids
 
     @api.model
     def gs25_workspace_detail(self, kind, record_id):
