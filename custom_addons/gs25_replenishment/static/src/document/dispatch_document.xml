@@ -2,11 +2,15 @@
 <templates xml:space="preserve">
     <t t-name="gs25_replenishment.DispatchDocument">
         <div class="gs25_ws_doc_header">
-            <div t-if="commands.length" class="gs25_dw_actions">
+            <div class="gs25_dw_actions" t-att-class="{ gs25_dw_has_commands: commands.length }">
+                <button type="button" class="btn btn-sm gs25_dw_native_toggle"
+                        t-att-aria-expanded="state.showNative ? 'true' : 'false'"
+                        t-on-click="() => state.showNative = !state.showNative"
+                        t-esc="state.showNative ? 'Thu gọn chi tiết kho Odoo' : 'Chi tiết kho Odoo'"/>
                 <button t-foreach="commands.slice(1)" t-as="command" t-key="command.key"
                         type="button" class="btn btn-outline-secondary btn-sm" t-att-disabled="state.busy"
                         t-on-click="() => this.chooseCommand(command)" t-esc="command.label"/>
-                <button type="button" class="btn btn-primary btn-sm" t-att-disabled="state.busy"
+                <button t-if="commands.length" type="button" class="btn btn-primary btn-sm" t-att-disabled="state.busy"
                         t-on-click="() => this.chooseCommand(commands[0])" t-esc="commands[0].label"/>
             </div>
             <header class="gs25_stitch_header">
@@ -14,8 +18,16 @@
                     <h1 t-ref="heading" tabindex="-1" t-esc="state.detail.title"/>
                     <span class="gs25_stitch_badge" t-att-class="'gs25_stitch_' + dispatchView.tone" t-esc="dispatchView.status"/>
                 </div>
-                <strong>Phiếu xuất kho tổng</strong>
-                <dl class="gs25_stitch_facts">
+                <p class="gs25_dw_subtitle">Phiếu xuất kho tổng
+                    <span t-if="state.detail.kind === 'source_dispatch'" class="gs25_stitch_badge ms-2">Chứng từ nguồn</span>
+                </p>
+                <dl class="gs25_stitch_facts gs25_dw_facts">
+                    <div>
+                        <dt>Đề xuất nguồn</dt>
+                        <dd><button t-if="dispatchView.proposal" type="button" class="gs25_stitch_link gs25_stitch_code"
+                                    t-on-click="() => this.openDispatchDocument(dispatchView.proposal)" t-esc="dispatchView.proposal.title"/>
+                            <t t-else="">—</t></dd>
+                    </div>
                     <div t-foreach="dispatchView.facts" t-as="fact" t-key="fact.label">
                         <dt t-esc="fact.label"/><dd t-esc="fact.value || '—'"/>
                     </div>
@@ -49,45 +61,57 @@
         <div class="gs25_stitch_panel">
             <div t-if="state.tab === 'overview'" class="gs25_stitch_cards">
                 <section>
-                    <h2>Mốc xử lý</h2>
+                    <h2>Tình trạng chuyến cung ứng</h2>
                     <t t-call="gs25_replenishment.DispatchEvents"/>
                 </section>
                 <section>
-                    <h2>Luồng chứng từ</h2>
+                    <h2>Số lượng theo đơn vị tính</h2>
+                    <t t-call="gs25_replenishment.DispatchUnits"/>
+                </section>
+                <section class="gs25_dw_overview_links">
+                    <h2>Chứng từ cung ứng liên quan</h2>
                     <t t-call="gs25_replenishment.DispatchLinks"/>
                 </section>
             </div>
             <t t-elif="state.tab === 'dispatch_plan'">
+                <div t-if="dispatchView.checked" class="gs25_dw_checklist" aria-label="Kiểm tra trước xuất">
+                    <div t-foreach="dispatchView.checklist" t-as="item" t-key="item.label">
+                        <strong t-esc="item.label"/>
+                        <span class="gs25_stitch_badge" t-att-class="{ gs25_stitch_done: item.done }"
+                              t-esc="item.done ? 'Đã kiểm tra' : 'Chưa chốt'"/>
+                    </div>
+                </div>
                 <form class="gs25_stitch_toolbar mb-2" t-on-submit.prevent="() => this.loadTable()">
                     <input type="search" class="form-control form-control-sm" aria-label="Tìm sản phẩm"
-                           maxlength="120" placeholder="Tên sản phẩm, mã nội bộ hoặc barcode" t-model="state.query"/>
+                           maxlength="120" placeholder="Tìm tên, mã nội bộ, barcode…" t-model="state.query"/>
                     <button type="submit" class="btn btn-outline-secondary btn-sm">Tìm</button>
                     <select class="form-select form-select-sm" aria-label="Trạng thái chuẩn bị" t-att-value="state.filter"
                             t-on-change="(event) => this.changeFilter(event.target.value)">
                         <option value="all">Tất cả trạng thái</option>
-                        <option value="complete">Đủ lượng đã ghi</option>
-                        <option value="remaining">Chưa đủ lượng yêu cầu</option>
+                        <option value="complete">Đủ lượng trên phiếu</option>
+                        <option value="remaining">Chưa đủ lượng trên phiếu</option>
                     </select>
                     <small t-if="state.data" class="ms-auto"><t t-esc="state.data.total"/> SKU</small>
                 </form>
                 <div t-if="state.data" t-ref="table">
-                    <WorkspacePager t-if="state.data.total" data="state.data" onPage.bind="changePage" position="'top'"/>
                     <div t-if="state.data.rows.length" class="gs25_ws_table_scroll gs25_dw_table" tabindex="0"
                          role="region" aria-label="Bảng chuẩn bị hàng">
                         <table class="table">
                             <thead>
                                 <tr>
                                     <th colspan="3" scope="colgroup">Thông tin sản phẩm</th>
-                                    <th colspan="3" scope="colgroup">Yêu cầu cung ứng</th>
+                                    <th colspan="4" scope="colgroup">Yêu cầu cung ứng</th>
                                     <th colspan="3" scope="colgroup">Thông tin lô</th>
-                                    <th colspan="2" scope="colgroup">Kiểm tra</th>
+                                    <th colspan="3" scope="colgroup">Kiểm tra</th>
                                 </tr>
                                 <tr>
-                                    <th scope="col">Sản phẩm</th><th scope="col">Mã nội bộ</th><th scope="col">ĐVT</th>
-                                    <th scope="col" class="text-end">Cần xuất</th><th scope="col" class="text-end">Lượng đã ghi</th>
-                                    <th scope="col" class="text-end">Còn lại</th><th scope="col">Mã lô</th>
-                                    <th scope="col">Hạn sử dụng</th><th scope="col">Ngày loại bỏ</th>
-                                    <th scope="col">Trạng thái</th><th scope="col">Thao tác</th>
+                                    <th scope="col">Tên sản phẩm</th><th scope="col">Mã nội bộ</th><th scope="col">ĐVT</th>
+                                    <th scope="col" class="text-end">Cần xuất</th>
+                                    <th scope="col" class="text-end" t-esc="dispatchView.exported ? 'Thực xuất' : 'Đã phân bổ'"/>
+                                    <th scope="col" class="text-end" title="Số lượng được ghi nhận sau checklist kiểm tra hàng">Lượng đã kiểm</th>
+                                    <th scope="col" class="text-end">Còn lại</th>
+                                    <th scope="col">Mã lô</th><th scope="col">HSD</th><th scope="col">Ngày loại bỏ</th>
+                                    <th scope="col">Trạng thái</th><th scope="col">Cảnh báo</th><th scope="col">Thao tác</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -96,15 +120,30 @@
                                     <td class="gs25_stitch_code" t-esc="row.code || '—'"/>
                                     <td t-esc="row.uom"/>
                                     <td class="text-end" t-esc="displayQty(row.requested)"/>
-                                    <td class="text-end" t-esc="displayQty(row.allocated)"/>
+                                    <td class="text-end" t-esc="displayQty(dispatchView.exported ? row.exported : row.allocated)"/>
+                                    <td class="text-end" t-esc="displayQty(row.verified)"/>
                                     <td class="text-end" t-esc="displayQty(row.remaining)"/>
-                                    <td class="gs25_stitch_code" t-esc="row.lot_count &gt; 1 ? row.lot_count + ' lô' : row.lot || '—'"/>
-                                    <td t-esc="row.expiration || '—'"/><td t-esc="row.removal || '—'"/>
+                                    <t t-foreach="['name', 'expiration', 'removal']" t-as="column" t-key="column">
+                                        <td t-att-class="{ gs25_stitch_code: column === 'name' }">
+                                            <ul t-if="row.lots.length" class="gs25_dw_lot_list">
+                                                <li t-foreach="row.lots" t-as="lot" t-key="lot.id" t-esc="lot[column] || '—'"/>
+                                            </ul>
+                                            <t t-else="">—</t>
+                                            <small t-if="column === 'name' &amp;&amp; row.lot_count &gt; row.lots.length" class="d-block">
+                                                +<t t-esc="row.lot_count - row.lots.length"/> lô
+                                            </small>
+                                        </td>
+                                    </t>
+                                    <td><span class="gs25_stitch_badge"
+                                              t-att-class="{ gs25_stitch_done: row.complete &amp;&amp; (dispatchView.checked || dispatchView.exported) }"
+                                              t-esc="row.status"/></td>
                                     <td>
-                                        <span class="gs25_stitch_badge" t-att-class="{ gs25_stitch_done: row.complete }" t-esc="row.status"/>
-                                        <small t-if="row.missing_expiration" class="d-block gs25_dw_warning">Lô thiếu hạn sử dụng</small>
+                                        <small t-if="row.missing_expiration" class="gs25_dw_warning">Thiếu HSD</small>
+                                        <small t-elif="row.missing_removal" class="gs25_dw_warning">Thiếu ngày loại bỏ</small>
+                                        <t t-else="">—</t>
                                     </td>
                                     <td><button type="button" class="gs25_stitch_link" t-att-data-ws-row="row.id"
+                                                t-att-aria-label="'Chi tiết ' + row.name"
                                                 t-on-click="(event) => this.openDispatchProduct(row, event)">Chi tiết</button></td>
                                 </tr>
                             </tbody>
@@ -113,52 +152,124 @@
                     <p t-else="" class="text-muted">Không tìm thấy sản phẩm phù hợp trên phiếu này.</p>
                     <WorkspacePager t-if="state.data.total" data="state.data" onPage.bind="changePage" position="'bottom'"/>
                 </div>
-                <small>Lượng đã ghi lấy từ phiếu kho. Khi chưa xuất, lượng còn lại là phần chưa có trên dòng soạn.</small>
+                <small t-if="!dispatchView.exported">Phân bổ lấy từ dòng kho và có thể gồm hàng đã giữ chỗ. Lượng đã kiểm chỉ hiển thị sau checklist. Còn lại tính theo yêu cầu trên phiếu.</small>
+                <small t-else="">Thực xuất lấy từ chứng từ kho đã hoàn tất. Lượng còn lại đối chiếu với yêu cầu trên phiếu.</small>
             </t>
-            <div t-elif="state.tab === 'handover'" class="gs25_stitch_cards">
-                <section>
-                    <h2>Xuất kho và bàn giao</h2>
-                    <p t-esc="dispatchView.status"/>
-                    <p t-if="dispatchView.carrier">Vận chuyển <strong t-esc="dispatchView.carrier"/></p>
-                    <t t-call="gs25_replenishment.DispatchEvents"/>
-                    <div t-if="dispatchView.units.length" class="gs25_ws_table_scroll mt-2">
-                        <table class="table table-sm">
-                            <thead><tr>
-                                <th scope="col">ĐVT</th><th scope="col" class="text-end">Trên phiếu</th>
-                                <th scope="col" class="text-end">Đã phân bổ</th>
-                                <th scope="col" class="text-end">Đã xuất</th>
-                                <th scope="col" class="text-end">Đã bàn giao</th>
-                            </tr></thead>
-                            <tbody><tr t-foreach="dispatchView.units" t-as="unit" t-key="unit.label">
-                                <td t-esc="unit.label"/><td class="text-end" t-esc="displayQty(unit.requested)"/>
-                                <td class="text-end" t-esc="displayQty(unit.allocated)"/>
-                                <td class="text-end" t-esc="dispatchView.exported ? displayQty(unit.allocated) : '—'"/>
-                                <td class="text-end" t-esc="dispatchView.handed ? displayQty(unit.allocated) : '—'"/>
-                            </tr></tbody>
-                        </table>
-                    </div>
-                </section>
-                <section>
-                    <h2>Phiếu tiếp nhận tại cửa hàng</h2>
-                    <t t-set="receiptOnly" t-value="true"/>
-                    <t t-call="gs25_replenishment.DispatchLinks"/>
-                </section>
-            </div>
+            <t t-elif="state.tab === 'handover'">
+                <div class="gs25_dw_handover_cards" aria-label="Lượng hàng theo từng mốc">
+                    <section>
+                        <h2>Hàng đã kiểm</h2>
+                        <t t-set="summaryKey" t-value="'verified'"/>
+                        <t t-set="summaryKnown" t-value="dispatchView.checked"/>
+                        <t t-call="gs25_replenishment.DispatchUnitSummary"/>
+                    </section>
+                    <section>
+                        <h2>Hàng đã xuất kho</h2>
+                        <t t-set="summaryKey" t-value="'exported'"/>
+                        <t t-set="summaryKnown" t-value="dispatchView.exported"/>
+                        <t t-call="gs25_replenishment.DispatchUnitSummary"/>
+                    </section>
+                    <section>
+                        <h2>Hàng đã bàn giao</h2>
+                        <t t-set="summaryKey" t-value="'exported'"/>
+                        <t t-set="summaryKnown" t-value="dispatchView.handed"/>
+                        <t t-call="gs25_replenishment.DispatchUnitSummary"/>
+                    </section>
+                    <section>
+                        <h2>Lượng xuất chưa có mốc bàn giao</h2>
+                        <t t-set="summaryKey" t-value="'exported'"/>
+                        <t t-set="summaryKnown" t-value="dispatchView.exported &amp;&amp; !dispatchView.handed"/>
+                        <t t-call="gs25_replenishment.DispatchUnitSummary"/>
+                    </section>
+                </div>
+                <div class="gs25_dw_callout" t-att-class="{ 'gs25_dw_callout_warning': dispatchView.exported &amp;&amp; !dispatchView.handed }">
+                    <strong t-esc="dispatchView.status"/>
+                    <span t-if="dispatchView.carrier"> · Vận chuyển <t t-esc="dispatchView.carrier"/></span>
+                    <p t-if="dispatchView.exported &amp;&amp; !dispatchView.handed">Chưa có mốc bàn giao. Không dùng số liệu này để xác định sai lệch tiếp nhận tại NVT.</p>
+                    <p t-elif="dispatchView.handed">Đã ghi nhận bàn giao. Đối chiếu kết quả tiếp nhận trên NVT/IN.</p>
+                </div>
+                <div class="gs25_stitch_cards">
+                    <section>
+                        <h2>Xuất kho và bàn giao theo ĐVT</h2>
+                        <t t-call="gs25_replenishment.DispatchUnits"/>
+                    </section>
+                    <section>
+                        <h2>Mốc xử lý và phiếu tiếp nhận</h2>
+                        <t t-call="gs25_replenishment.DispatchEvents"/>
+                        <t t-set="receiptOnly" t-value="true"/>
+                        <t t-call="gs25_replenishment.DispatchLinks"/>
+                    </section>
+                </div>
+            </t>
             <section t-else="">
                 <h2>Chứng từ liên quan</h2>
-                <t t-call="gs25_replenishment.DispatchLinks"/>
+                <div class="gs25_ws_table_scroll gs25_dw_docs" tabindex="0" role="region" aria-label="Bảng chứng từ liên quan">
+                    <table class="table">
+                        <thead><tr>
+                            <th scope="col">Mã chứng từ</th><th scope="col">Loại chứng từ</th><th scope="col">Liên kết</th>
+                            <th scope="col">Trạng thái</th><th scope="col">Người phụ trách</th><th scope="col">Thời gian</th>
+                            <th scope="col">Thao tác</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr t-foreach="dispatchView.documents" t-as="link" t-key="link.kind + '-' + link.id">
+                                <td class="gs25_stitch_code" t-esc="link.title"/><td t-esc="link.label"/><td t-esc="link.note"/>
+                                <td><span class="gs25_stitch_badge" t-att-class="{ gs25_stitch_done: link.done }" t-esc="link.status"/></td>
+                                <td t-esc="link.user || '—'"/><td t-esc="link.date || '—'"/>
+                                <td><small t-if="link.kind === 'dispatch'">Đang mở</small>
+                                    <button t-else="" type="button" class="gs25_stitch_link"
+                                            t-att-aria-label="'Mở ' + link.title"
+                                            t-on-click="() => this.openDispatchDocument(link)">Mở phiếu</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </section>
         </div>
     </t>
 
+    <t t-name="gs25_replenishment.DispatchUnitSummary">
+        <ul t-if="summaryKnown &amp;&amp; dispatchView.units.length">
+            <li t-foreach="dispatchView.units" t-as="unit" t-key="unit.id">
+                <t t-esc="displayQty(unit[summaryKey])"/> <t t-esc="unit.label"/>
+            </li>
+        </ul>
+        <p t-else="">—</p>
+    </t>
+
+    <t t-name="gs25_replenishment.DispatchUnits">
+        <div t-if="dispatchView.units.length" class="gs25_ws_table_scroll gs25_dw_units" tabindex="0" role="region" aria-label="Số lượng theo đơn vị tính">
+            <table class="table table-sm">
+                <thead><tr>
+                    <th scope="col">ĐVT</th><th scope="col" class="text-end">Cần xuất</th>
+                    <th t-if="!dispatchView.exported" scope="col" class="text-end">Đã phân bổ</th>
+                    <th scope="col" class="text-end">Đã kiểm</th>
+                    <th scope="col" class="text-end">Đã xuất</th>
+                    <th scope="col" class="text-end">Đã bàn giao</th>
+                </tr></thead>
+                <tbody><tr t-foreach="dispatchView.units" t-as="unit" t-key="unit.id">
+                    <td t-esc="unit.label"/><td class="text-end" t-esc="displayQty(unit.requested)"/>
+                    <td t-if="!dispatchView.exported" class="text-end" t-esc="displayQty(unit.allocated)"/>
+                    <td class="text-end" t-esc="dispatchView.checked ? displayQty(unit.verified) : '—'"/>
+                    <td class="text-end" t-esc="dispatchView.exported ? displayQty(unit.exported) : '—'"/>
+                    <td class="text-end" t-esc="dispatchView.handed ? displayQty(unit.exported) : '—'"/>
+                </tr></tbody>
+            </table>
+        </div>
+    </t>
+
     <t t-name="gs25_replenishment.DispatchEvents">
-        <dl class="gs25_stitch_list gs25_dw_event_list">
+        <dl class="gs25_dw_event_list">
             <div t-foreach="dispatchView.events" t-as="event" t-key="event.label">
-                <dt t-esc="event.label"/>
-                <dd>
-                    <t t-esc="event.date || 'Chưa ghi nhận'"/>
-                    <small t-if="event.user"> · <t t-esc="event.user"/></small>
-                </dd>
+                <div>
+                    <dt t-esc="event.label"/>
+                    <dd t-if="event.date">
+                        <small t-esc="event.date"/>
+                        <small t-if="event.user"> · <t t-esc="event.user"/></small>
+                    </dd>
+                </div>
+                <dd><span class="gs25_stitch_badge" t-att-class="{ gs25_stitch_done: !!event.date }"
+                          t-esc="event.date ? 'Đã ghi nhận' : event.pending"/></dd>
             </div>
         </dl>
     </t>
@@ -185,8 +296,9 @@
                 <div><dt>Barcode</dt><dd t-esc="product.barcode || '—'"/></div>
                 <div><dt>ĐVT</dt><dd t-esc="product.uom"/></div>
                 <div><dt>Cần xuất</dt><dd t-esc="displayQty(product.requested)"/></div>
-                <div><dt>Lượng đã ghi</dt><dd t-esc="displayQty(product.allocated)"/></div>
-                <div><dt>Còn lại</dt><dd t-esc="displayQty(product.remaining)"/></div>
+                <div><dt t-esc="dispatchView.exported ? 'Thực xuất' : 'Đã phân bổ'"/>
+                    <dd t-esc="displayQty(dispatchView.exported ? product.exported : product.allocated)"/></div>
+                <div><dt>Lượng đã kiểm</dt><dd t-esc="displayQty(product.verified)"/></div>
             </dl>
             <section class="gs25_stitch_drawer_section">
                 <h3>Lô phân bổ trên phiếu</h3>
@@ -194,7 +306,7 @@
                     <table class="table table-sm">
                         <thead><tr>
                             <th scope="col">Mã lô</th><th scope="col">Hạn sử dụng</th><th scope="col">Ngày loại bỏ</th>
-                            <th scope="col" class="text-end">Lượng</th><th scope="col">Thao tác</th>
+                            <th scope="col" class="text-end" t-esc="dispatchView.exported ? 'Thực xuất' : 'Phân bổ'"/><th scope="col">Thao tác</th>
                         </tr></thead>
                         <tbody>
                             <tr t-foreach="state.task.lines" t-as="line" t-key="line.id">
@@ -214,7 +326,7 @@
                 </p>
             </section>
             <section t-if="state.task.tracked" class="gs25_stitch_drawer_section">
-                <h3>Căn cứ FEFO</h3>
+                <h3>Căn cứ ưu tiên FEFO</h3>
                 <p>Quy trình soạn hiện tại ưu tiên ngày loại bỏ sớm trong lượng đủ điều kiện của kho. Dòng thiếu ngày loại bỏ hiển thị sau dòng có ngày.</p>
             </section>
         </t>

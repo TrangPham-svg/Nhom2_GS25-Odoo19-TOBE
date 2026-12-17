@@ -531,11 +531,22 @@
     }
 }
 
-.o_form_view:has(.gs25_dispatch_stitch) .o_statusbar_buttons {
+.o_form_view:has(.gs25_dispatch_stitch[data-show-native="false"]) .o_form_statusbar {
+    display: none !important;
+}
+
+.o_form_view:has(.gs25_dispatch_stitch[data-dispatch-mode="dispatch"] .gs25_dw_has_commands) .o_statusbar_buttons {
     [name="action_gs25_receive_dispatch"],
     [name="action_gs25_check_dispatch"],
     [name="action_gs25_reserve_dispatch"],
     [name="button_validate"] { display: none; }
+}
+
+// The source form remains available through the explicit native toggle or on an RPC error.
+.o_form_sheet:has(> .o_widget_gs25_document > .gs25_dispatch_stitch[data-show-native="false"]) {
+    > .o_widget_gs25_document ~ :not(.o_widget_gs25_document):not(.o-mail-Form-chatter) {
+        display: none !important;
+    }
 }
 
 .gs25_dispatch_stitch.gs25_document {
@@ -548,8 +559,24 @@
         padding: 8px 24px;
         background: var(--stitch-background);
         border-bottom: 1px solid var(--stitch-border);
+        .btn { min-height: 30px; }
+        .gs25_dw_native_toggle {
+            margin-inline-end: auto;
+            color: var(--stitch-teal);
+            &:hover { text-decoration: underline; }
+        }
+    }
+    .gs25_dw_actions .btn-primary,
+    .gs25_dx_task .btn-primary {
+        background: var(--stitch-plum);
+        border-color: var(--stitch-plum);
+        color: white;
+
+        &:hover { background: #57344f; border-color: #57344f; }
     }
     .gs25_stitch_header { padding-block: 12px 10px; }
+    .gs25_dw_subtitle { color: var(--stitch-muted); font-weight: 600; }
+    .gs25_dw_facts { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .gs25_stitch_active { background: #e0f2f1; color: #004d40; }
 
     .gs25_stitch_steps {
@@ -594,29 +621,142 @@
         background: var(--stitch-background);
         strong { display: block; }
     }
+    .gs25_stitch_cards > section {
+        padding: 0 12px 8px;
+
+        > h2 {
+            margin-inline: -12px;
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--stitch-border);
+            background: var(--stitch-background);
+        }
+    }
+    .gs25_dw_overview_links { grid-column: 1 / -1; }
     .gs25_dw_event_list > div {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         justify-content: space-between;
         gap: 12px;
-        padding: 5px 0;
+        padding: 7px 0;
         border-block-end: 1px solid var(--stitch-border);
-        dd { text-align: end; margin: 0; }
+
+        &:last-child { border-block-end: 0; }
+        dt { color: var(--stitch-ink); font-size: 14px; }
+        dd { margin: 0; }
+    }
+    .gs25_dw_handover_cards {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+        margin-bottom: 12px;
+
+        > section {
+            border: 1px solid var(--stitch-border);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        h2 {
+            padding: 6px 10px;
+            border-bottom: 1px solid var(--stitch-border);
+            background: var(--stitch-background);
+        }
+        ul, p { margin: 0; padding: 6px 10px; list-style: none; }
+    }
+    .gs25_dw_callout {
+        padding: 8px 12px;
+        margin-bottom: 12px;
+        border-radius: 8px;
+        color: #004d40;
+        background: #e0f2f1;
+    }
+    .gs25_dw_callout_warning { color: var(--stitch-warning); background: #ffedd5; }
+    .gs25_dw_checklist {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+        gap: 8px;
+        margin-bottom: 10px;
+
+        > div {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 4px 8px;
+            padding: 6px 10px;
+            border: 1px solid var(--stitch-border);
+            border-radius: 4px;
+            background: var(--stitch-background);
+        }
+    }
+    .gs25_dw_docs { margin-top: 8px; table { min-width: 750px; } }
+    .gs25_dw_units {
+        margin-top: 8px;
+        table { min-width: 360px; }
     }
     .gs25_dw_table {
         max-height: 47vh;
         overflow: auto;
-        table { min-width: 1130px; border-collapse: separate; border-spacing: 0; }
+        table { min-width: 1260px; border-collapse: separate; border-spacing: 0; }
         thead { position: sticky; top: 0; z-index: 1; }
         thead th { font-size: 12px; white-space: nowrap; }
         thead tr:first-child th { background: #e9ecef; }
-        td:first-child { min-width: 225px; }
+        td:first-child { min-width: 195px; }
+        td:nth-child(2) { white-space: nowrap; }
         td:not(:first-child) { font-variant-numeric: tabular-nums; }
-        td, th { padding: 6px 9px; }
+        td, th { padding: 6px 8px; vertical-align: top; }
+        tbody tr:hover > td { background: var(--stitch-background); }
+        thead tr:last-child th:last-child, tbody td:last-child {
+            position: sticky;
+            inset-inline-end: 0;
+            box-shadow: -1px 0 var(--stitch-border);
+            min-width: 76px;
+        }
+        tbody td:last-child { background: white; }
+    }
+    .gs25_dw_lot_list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        white-space: nowrap;
+
+        li { min-height: 19px; }
+        li + li { border-top: 1px solid var(--stitch-border); }
     }
     .gs25_stitch_toolbar .form-select { width: auto; }
     .gs25_dw_drawer_facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .gs25_dx_task { z-index: 1040; }
+    .gs25_dw_drawer_backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 1039;
+        background-color: rgba(33, 37, 41, .42);
+        border: 0;
+    }
+    .gs25_dx_task {
+        z-index: 1040;
+        width: 672px;
+        padding: 16px 24px;
+
+        > header {
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--stitch-border);
+        }
+    }
     .gs25_dx_task .gs25_ws_table_scroll { max-height: 45vh; }
     .gs25_dx_task td { min-width: 68px; }
+}
+
+@media (max-width: 1100px) {
+    .gs25_dispatch_stitch.gs25_document .gs25_dw_facts {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-height: 820px) {
+    .gs25_dispatch_stitch.gs25_document {
+        .gs25_dw_actions { padding-block: 5px; }
+        .gs25_stitch_header { padding-block: 9px 5px; }
+        .gs25_dw_facts { margin-top: 6px; }
+        .gs25_dw_metrics { padding-block: 7px; }
+        .gs25_stitch_steps { padding-bottom: 8px; }
+        .gs25_dw_next { margin-top: 7px; }
+    }
 }

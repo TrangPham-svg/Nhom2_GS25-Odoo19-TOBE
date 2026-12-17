@@ -124,6 +124,10 @@ class GS25Document extends Component {
             && (!this.stitchDX || this.state.tab === "products");
     }
 
+    get dispatchSurface() {
+        return ["dispatch", "source_dispatch"].includes(this.props.kind);
+    }
+
     get dispatchView() {
         return this.state.detail?.dispatch;
     }
@@ -136,7 +140,7 @@ class GS25Document extends Component {
         this.showTask({ key: "dispatch_product", label: row.name, row_id: row.id, loading: true }, trigger);
         const ticket = ++this.previewRequest;
         try {
-            const details = await this.call("gs25_dispatch_product_details", this.state.detail.id, row.id);
+            const details = await this.call("gs25_dispatch_product_details", this.state.detail.id, row.id, this.state.detail.kind);
             if (ticket === this.previewRequest) {
                 Object.assign(this.state.task, details);
             }
@@ -157,7 +161,7 @@ class GS25Document extends Component {
         }
         const ticket = this.request;
         try {
-            const action = await this.call("gs25_dispatch_open_document", this.state.detail.id, link.kind, link.id);
+            const action = await this.call("gs25_dispatch_open_document", this.state.detail.id, link.kind, link.id, this.state.detail.kind);
             if (ticket === this.request) {
                 return this.action.doAction(action);
             }

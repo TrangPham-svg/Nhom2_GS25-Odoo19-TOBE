@@ -21,6 +21,10 @@
                 <widget name="gs25_document" options="{'kind': 'dispatch'}"
                         invisible="not gs25_can_show_dispatch_document"
                         groups="gs25_replenishment.group_gs25_replenishment_central"/>
+                <field name="gs25_can_show_source_dispatch_document" invisible="1"/>
+                <widget name="gs25_document" options="{'kind': 'source_dispatch'}"
+                        invisible="not gs25_can_show_source_dispatch_document"
+                        groups="gs25_replenishment.group_gs25_replenishment_user,gs25_receiving.group_receiving_user"/>
             </xpath>
         </field>
     </record>

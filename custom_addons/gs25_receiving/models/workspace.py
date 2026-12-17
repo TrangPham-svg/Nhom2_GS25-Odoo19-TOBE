@@ -37,6 +37,22 @@ class StockPicking(models.Model):
         for picking in self:
             picking.gs25_can_show_dispatch_document = picking.id in allowed_ids
 
+    gs25_can_show_source_dispatch_document = fields.Boolean(
+        compute="_compute_gs25_can_show_source_dispatch_document", compute_sudo=False,
+    )
+
+    @api.depends("gs25_proposal_id.state", "picking_type_id", "location_dest_id.usage", "company_id")
+    @api.depends_context("uid", "company")
+    def _compute_gs25_can_show_source_dispatch_document(self):
+        self.gs25_can_show_source_dispatch_document = False
+        try:
+            model, scope = self._gs25_workspace_scope("source_dispatch")
+        except AccessError:
+            return
+        allowed_ids = set(model.search(scope & Domain("id", "in", self.ids)).ids)
+        for picking in self:
+            picking.gs25_can_show_source_dispatch_document = picking.id in allowed_ids
+
     @api.model
     def gs25_workspace_detail(self, kind, record_id):
         record = self._gs25_workspace_record(kind, record_id)
@@ -76,14 +92,11 @@ class StockPicking(models.Model):
                 "ordered": _("Xem chứng từ cung ứng thực tế của đề xuất."),
             }.get(record.state, _("Xem tình trạng trên đề xuất gốc."))
         elif kind in ("dispatch", "source_dispatch"):
-            if kind == "dispatch":
-                tabs.extend([
-                    {"key": "dispatch_plan", "label": _("Chuẩn bị hàng")},
-                    {"key": "handover", "label": _("Bàn giao")},
-                    {"key": "documents", "label": _("Chứng từ")},
-                ])
-            else:
-                tabs.append({"key": "moves", "label": _("Dòng soạn hàng")})
+            tabs.extend([
+                {"key": "dispatch_plan", "label": _("Chuẩn bị hàng")},
+                {"key": "handover", "label": _("Bàn giao")},
+                {"key": "documents", "label": _("Chứng từ")},
+            ])
             states = [
                 ("request", _("Tiếp nhận yêu cầu")), ("preparing", _("Soạn hàng")),
                 ("checked", _("Đã kiểm tra")), ("handed", _("Bàn giao")),
@@ -104,20 +117,22 @@ class StockPicking(models.Model):
             facts.append({"label": _("Lịch trên chứng từ"), "value": format_datetime(self.env, record.scheduled_date)})
         if kind in ("dispatch", "source_dispatch") and record.gs25_dispatch_handed_at:
             facts.append({"label": _("Mốc bàn giao"), "value": format_datetime(self.env, record.gs25_dispatch_handed_at)})
+        operations = self._gs25_workspace_operation_info(kind, record)
+        is_dispatch = kind in ("dispatch", "source_dispatch")
         return {
             "id": record.id, "kind": kind, "title": title, "status": self._gs25_workspace_status(kind, record),
             "guidance": guidance, "tabs": tabs, "steps": steps, "facts": facts,
             "links": self._gs25_workspace_links(kind, record),
             "replenishment": replenishment,
-            "dispatch": self._gs25_dispatch_view(record) if kind == "dispatch" else None,
-            "operations": self._gs25_workspace_operation_info(kind, record),
+            "dispatch": self._gs25_dispatch_view(record, kind, operations) if is_dispatch else None,
+            "operations": operations,
             "features": features, "progress": progress, "discrepancy_count": discrepancy_count,
         }
 
     @api.model
     def gs25_workspace_table(self, kind, record_id, tab, page=0, query="", filter_key="all"):
         record = self._gs25_workspace_record(kind, record_id)
-        if kind == "dispatch" and tab == "dispatch_plan":
+        if kind in ("dispatch", "source_dispatch") and tab == "dispatch_plan":
             return self._gs25_dispatch_plan(record, page, query, filter_key)
         if (kind == "proposal" and record.state == "ordered" and tab == "products"
                 and filter_key in ("stored", "pending", "exceptions")):
