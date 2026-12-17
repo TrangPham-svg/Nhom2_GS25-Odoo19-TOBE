@@ -1,3 +1,5 @@
+from collections import defaultdict
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.fields import Domain
@@ -48,6 +50,111 @@ class StockPicking(models.Model):
                 and self._gs25_workspace_quality_to_review(record)):
             commands.insert(0, {"key": "open_pending_quality", "label": _("Mở lô cần QC")})
         return commands
+
+    def _gs25_receipt_stitch(self, record, links, operations):
+        counts = self._gs25_workspace_receiving_rows(record, "count")
+        quality = self._gs25_workspace_receiving_rows(record, "quality")
+        counted = counts.filtered("is_counted")
+        discrepancies = counted.filtered(lambda row: row.result not in ("matched", "pending"))
+        checked = quality.filtered("checked_at")
+        failed = quality.filtered("failed_qty")
+        pending = quality.filtered("verification_qty")
+        stage = record.gs25_receiving_state
+        products = record.move_ids.filtered(lambda row: row.state != "cancel").product_id | counts.actual_product_id
+        documents = [self._gs25_receipt_stitch_link(link) for link in links]
+        source = record.gs25_dispatch_ids.filtered(lambda picking: any(
+            link["kind"] == "source_dispatch" and link["id"] == picking.id for link in links
+        ))
+        handover = max(filter(None, source.mapped("gs25_dispatch_handed_at")), default=False)
+        exported = max(filter(None, source.mapped("date_done")), default=False)
+        store = [link for link in documents if link["role"] == "store"]
+        waiting = stage == "waiting" and not record.gs25_dispatch_ready
+        stamp = lambda date: format_datetime(self.env, date, dt_format="short") if date else None
+        task = operations[0]["label"] if operations else (
+            _("Đối chiếu nguồn bàn giao") if waiting else _("Theo dõi chứng từ và ngoại lệ")
+        )
+        conditions = {
+            "waiting": _("Còn chứng từ DW chưa đủ điều kiện tiếp nhận.") if waiting
+                       else _("Đối chiếu hàng thực tế trước khi bắt đầu tiếp nhận."),
+            "counting": _("Còn %s dòng chưa xác nhận thực đếm.", len(counts - counted)) if counts != counted
+                        else _("Đối chiếu các dòng chênh lệch trước khi xác nhận phiên."),
+            "quality": _("Đủ lượng và căn cứ theo từng lô trước khi chốt QC. Nháp QC chưa phải kết quả đã chốt."),
+            "ready": _("Đối chiếu lượng đạt, giữ vật lý và đủ căn cứ cách ly trước khi ghi NVT/IN."),
+            "stock_pending": _("NVT/IN đã ghi nhận. Xác nhận NVT/STOR riêng cho phần hàng đạt."),
+            "completed": _("Đối chiếu các chứng từ đã ghi nhận và tiếp tục theo dõi ngoại lệ còn mở."),
+        }
+        quantities = defaultdict(lambda: defaultdict(float))
+        for line in counted:
+            quantities[(line.uom_id.id, line.uom_id.name)]["counted"] += line.counted_qty
+        for line in counts:
+            quantities[(line.expected_uom_id.id, line.expected_uom_id.name)]["shipped"] += line.shipped_qty
+        for line in quality:
+            values = quantities[(line.uom_id.id, line.uom_id.name)]
+            for key, field in (
+                ("accepted", "accepted_qty"), ("failed", "failed_qty"), ("pending", "verification_qty"),
+                ("stock", "gs25_sale_qty"), ("quarantine", "gs25_quarantine_qty"), ("unposted", "gs25_unposted_qty"),
+            ):
+                values[key] += line[field]
+        case_ids = [link["id"] for link in links if link["kind"] == "case"]
+        cases = self.env["gs25.receiving.exception"].browse(case_ids).filtered(
+            lambda case: case.kind == "kd" and not case.stale
+        )
+        holds = self.env["gs25.receiving.exception.line"]
+        if cases and holds.has_access("read"):
+            holds = holds.search([("exception_id", "in", cases.ids), ("isolated_qty", ">", 0)])
+            for line in holds.filtered(lambda line: line.revision == line.exception_id.revision):
+                quantities[(line.uom_id.id, line.uom_id.name)]["physical"] += line.isolated_qty
+        units = [{"id": unit_id, "label": label, **values}
+                 for (unit_id, label), values in sorted(quantities.items())]
+        qc_total = len(quality) if record.gs25_count_state == "confirmed" else None
+        return {
+            "stage": stage, "waiting": waiting, "received": bool(record.gs25_received_at),
+            "count_confirmed": record.gs25_count_state == "confirmed", "quality_confirmed": record.gs25_quality_state == "confirmed",
+            "posted": bool(record.gs25_inventory_posted_at), "stored": bool(store) and all(item["done"] for item in store),
+            "facts": [
+                {"label": _("Kho gửi"), "value": source[:1].picking_type_id.warehouse_id.name},
+                {"label": _("Cửa hàng nhận"), "value": record.picking_type_id.warehouse_id.name},
+                {"label": _("Người tiếp nhận"), "value": record.gs25_received_by.name or record.user_id.name},
+                {"label": _("Dự kiến"), "value": stamp(record.scheduled_date)},
+                {"label": _("Bàn giao thực tế"), "value": stamp(handover)},
+            ],
+            "metrics": [
+                {"label": _("Số SKU"), "value": len(products)},
+                {"label": _("Dòng lô kiểm đếm"), "value": len(counts) if counts or record.gs25_received_at else None},
+                {"label": _("Đã xác nhận thực đếm"), "value": len(counted), "total": len(counts) if counts else None},
+                {"label": _("Đã chốt QC"), "value": len(checked), "total": qc_total},
+                {"label": _("Dòng chênh lệch đếm"), "value": len(discrepancies), "tone": "warning"},
+                {"label": _("Dòng QC cần xử lý"), "value": len(failed | pending), "tone": "warning"},
+            ],
+            "events": [
+                {"label": _("Xuất từ DW"), "date": stamp(exported), "actor": None},
+                {"label": _("Bàn giao cửa hàng"), "date": stamp(handover), "actor": None},
+                {"label": _("Tiếp nhận tại NVT"), "date": stamp(record.gs25_received_at), "actor": record.gs25_received_by.name},
+                {"label": _("Ghi nhận NVT/IN"), "date": stamp(record.gs25_inventory_posted_at), "actor": record.gs25_inventory_posted_by.name},
+            ],
+            "next": task, "condition": conditions.get(stage, _("Đối chiếu chứng từ hiện có.")),
+            "operator": record.gs25_received_by.name or record.user_id.name or _("Cửa hàng nhận"),
+            "documents": documents, "units": units, "count_revision": record.gs25_count_revision,
+            "quality_revision": record.gs25_quality_revision, "failed_lines": len(failed), "pending_lines": len(pending),
+        }
+
+    def _gs25_receipt_stitch_link(self, link):
+        kind = link["kind"]
+        model = {"proposal": "gs25.replenishment.proposal", "case": "gs25.receiving.exception"}.get(kind, self._name)
+        item = self.env[model].browse(link["id"])
+        role, label = kind, _("Chứng từ")
+        if kind == "proposal":
+            label = _("Đề xuất nguồn")
+        elif kind == "source_dispatch":
+            label = _("Phiếu xuất kho tổng")
+        elif kind == "case":
+            label = _("Hồ sơ SL") if item.kind == "sl" else _("Hồ sơ KĐ")
+        elif kind == "transfer":
+            role = item.gs25_inventory_destination or "shelf"
+            label = {"store": _("Lưu kho"), "quarantine": _("Cách ly trên hệ thống"),
+                     "shelf": _("Bổ sung lên kệ")}[role]
+        return dict(link, role=role, label=label, status=self._gs25_workspace_status(kind, item),
+                    done=item.state in ("done", "closed", "ordered"))
 
     def _gs25_workspace_quality_to_review(self, record):
         checks = self._gs25_workspace_receiving_rows(record, "quality")
@@ -127,6 +234,27 @@ class StockPicking(models.Model):
                   if row.lot_id.expiration_date else "—"),
             ]
         product = row.actual_product_id if tab == "count" else row.product_id
+        date = source_expiry if tab == "count" else row.lot_id.expiration_date or source_expiry
+        common = {
+            "product": product.name, "code": product.default_code, "barcode": product.barcode,
+            "uom": row.uom_id.name, "lot": (row.source_lot_id.name if tab == "count" else row.lot_id.name or row.observed_lot),
+            "expiry": format_datetime(self.env, date, dt_format="short") if date else None,
+            "counted": row.counted_qty if tab == "quality" or row.is_counted else None,
+        }
+        if tab == "count":
+            tone = "done" if row.result == "matched" else "warning" if row.is_counted else ""
+            common.update({
+                "shipped": row.shipped_qty, "shipped_uom": row.expected_uom_id.name,
+                "delta": row.difference_qty if row.is_counted and row.result != "wrong" else None,
+                "status": result["cells"][-1], "tone": tone, "confirmed": row.is_counted,
+            })
+        else:
+            tone = "warning" if row.failed_qty or row.verification_qty else "done" if row.checked_at else ""
+            common.update({
+                "accepted": result["cells"][3], "failed": result["cells"][4], "pending": result["cells"][5],
+                "status": row.gs25_gw_quality_progress, "tone": tone,
+            })
+        result["receipt_line"] = common
         if product.barcode:
             facts.append(_("Barcode: %s", product.barcode))
         facts.append(_("HSD nguồn: %s", format_datetime(self.env, source_expiry) if source_expiry else "—"))

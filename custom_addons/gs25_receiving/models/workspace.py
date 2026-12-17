@@ -68,7 +68,8 @@ class StockPicking(models.Model):
                 {"key": "count", "label": _("Kiểm đếm")},
                 {"key": "quality", "label": _("Chất lượng")},
                 {"key": "cases", "label": _("Ngoại lệ")},
-                {"key": "storage", "label": _("Nhập kho")},
+                {"key": "storage", "label": _("Nhập và lưu kho")},
+                {"key": "documents", "label": _("Chứng từ")},
             ])
             steps, guidance = self._gs25_workspace_receipt_steps(record)
             progress, discrepancy_count = self._gs25_document_receipt_progress(record)
@@ -118,11 +119,13 @@ class StockPicking(models.Model):
         if kind in ("dispatch", "source_dispatch") and record.gs25_dispatch_handed_at:
             facts.append({"label": _("Mốc bàn giao"), "value": format_datetime(self.env, record.gs25_dispatch_handed_at)})
         operations = self._gs25_workspace_operation_info(kind, record)
+        links = self._gs25_workspace_links(kind, record)
         is_dispatch = kind in ("dispatch", "source_dispatch")
         return {
             "id": record.id, "kind": kind, "title": title, "status": self._gs25_workspace_status(kind, record),
             "guidance": guidance, "tabs": tabs, "steps": steps, "facts": facts,
-            "links": self._gs25_workspace_links(kind, record),
+            "links": links,
+            "receipt": self._gs25_receipt_stitch(record, links, operations) if kind == "receipt" else None,
             "replenishment": replenishment,
             "dispatch": self._gs25_dispatch_view(record, kind, operations) if is_dispatch else None,
             "operations": operations,

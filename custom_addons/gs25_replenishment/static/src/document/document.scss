@@ -760,3 +760,146 @@
         .gs25_dw_next { margin-top: 7px; }
     }
 }
+
+.o_form_view:has(.gs25_receipt_stitch[data-show-native="false"]) .o_form_statusbar {
+    display: none !important;
+}
+
+.o_form_sheet:has(> .o_widget_gs25_document > .gs25_receipt_stitch[data-show-native="false"]) {
+    > .o_widget_gs25_document ~ :not(.o_widget_gs25_document):not(.o-mail-Form-chatter) {
+        display: none !important;
+    }
+}
+
+.gs25_receipt_stitch.gs25_document {
+    .gs25_rc_actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 6px 24px;
+        border-bottom: 1px solid var(--stitch-border);
+        background: var(--stitch-background);
+    }
+    .gs25_rc_native_toggle { margin-inline-end: auto; color: var(--stitch-teal); }
+    .btn-primary {
+        background: var(--stitch-plum);
+        border-color: var(--stitch-plum);
+        color: white;
+    }
+    .gs25_stitch_header { padding-block: 10px; }
+    .gs25_rc_subtitle { color: var(--stitch-muted); font-weight: 600; }
+    .gs25_rc_facts {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        margin-top: 8px;
+
+        .gs25_stitch_link + .gs25_stitch_link { margin-inline-start: 8px; }
+    }
+    .gs25_rc_active { color: #004d40; background: #e0f2f1; }
+    .gs25_stitch_steps {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        max-width: none;
+        margin: 0;
+        padding: 3px 24px 10px;
+
+        li:not(.done)::after { background: var(--stitch-border); }
+        .waiting span { color: var(--stitch-muted); background: #f1f3f5; }
+    }
+    .gs25_stitch_kpi { padding-block: 8px; }
+    .gs25_stitch_kpi .gs25_rc_kpi_split { font-size: 12px; }
+    .gs25_rc_warning { color: var(--stitch-warning); }
+    .gs25_rc_next {
+        display: grid;
+        grid-template-columns: 1.2fr .65fr 1.35fr;
+        gap: 8px 16px;
+        margin: 8px 24px 2px;
+        padding: 7px 12px;
+        border: 1px solid var(--stitch-border);
+        border-inline-start: 3px solid var(--stitch-teal);
+        border-radius: 4px;
+        background: var(--stitch-background);
+
+        strong { display: block; }
+    }
+    .gs25_stitch_cards > section {
+        padding: 0 12px 8px;
+
+        > h2 {
+            margin-inline: -12px;
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--stitch-border);
+            background: var(--stitch-background);
+        }
+    }
+    .gs25_rc_callout, .gs25_rc_qc_hint {
+        padding: 8px 12px;
+        border-radius: 6px;
+        color: #004d40;
+        background: #e0f2f1;
+    }
+    .gs25_rc_callout { margin-bottom: 10px; }
+    .gs25_rc_callout_warning { color: var(--stitch-warning); background: #ffedd5; }
+    .gs25_rc_events > div {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 7px 0;
+        border-block-end: 1px solid var(--stitch-border);
+
+        dd { text-align: end; }
+    }
+    .gs25_rc_tools { margin-bottom: 8px; .form-select { width: auto; } }
+    .gs25_rc_units, .gs25_rc_links {
+        margin-block: 8px;
+        table { min-width: 460px; }
+    }
+    .gs25_rc_units td:not(:first-child) { text-align: end; }
+    .gs25_rc_table {
+        max-height: 47vh;
+        overflow: auto;
+
+        table { min-width: 1180px; border-collapse: separate; border-spacing: 0; }
+        thead { position: sticky; top: 0; z-index: 1; }
+        th, td { padding: 6px 8px; vertical-align: top; }
+        th { white-space: nowrap; }
+        .gs25_rc_groups th { background: #e9ecef; }
+        td:first-child { min-width: 190px; }
+        td:nth-child(2), td:nth-child(3) { white-space: nowrap; }
+        td.text-end { font-variant-numeric: tabular-nums; }
+        .gs25_rc_row_warning > td { background-color: #fff8ed; }
+    }
+    .gs25_dw_drawer_backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 1039;
+        background-color: rgba(33, 37, 41, .42);
+        border: 0;
+    }
+    .gs25_dx_task {
+        z-index: 1040;
+        width: 672px;
+        padding: 16px 24px;
+
+        > header {
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--stitch-border);
+        }
+        h2 { font: 600 20px/28px "GS25 Libre Franklin", system-ui, sans-serif; }
+        .gs25_rc_qc_hint { grid-column: 1 / -1; }
+        .gs25_qc_editor { gap: .7rem !important; }
+        .gs25_qc_editor > ul {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 2px 12px;
+            margin: 0;
+            padding: 8px 10px;
+            border: 1px solid var(--stitch-border);
+            border-radius: 6px;
+            list-style: none;
+        }
+    }
+
+    @media (max-width: 1100px) {
+        .gs25_rc_facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+}

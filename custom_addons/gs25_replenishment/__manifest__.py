@@ -40,6 +40,7 @@
             'gs25_replenishment/static/src/document/document.js',
             'gs25_replenishment/static/src/document/document.xml',
             'gs25_replenishment/static/src/document/dispatch_document.xml',
+            'gs25_replenishment/static/src/document/receipt_document.xml',
             'gs25_replenishment/static/src/document/document.scss',
             'gs25_replenishment/static/src/views/proposal_lines.js',
             'gs25_replenishment/static/src/views/proposal_lines.xml',

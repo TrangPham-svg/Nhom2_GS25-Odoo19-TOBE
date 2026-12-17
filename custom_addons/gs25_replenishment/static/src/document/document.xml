@@ -91,9 +91,9 @@
 
     <t t-name="gs25_replenishment.GS25Document">
         <section t-if="props.record.resId" class="gs25_ws gs25_document"
-                 t-att-class="{ gs25_stitch: stitchDX || dispatchSurface, gs25_dispatch_stitch: dispatchSurface }"
+                 t-att-class="{ gs25_stitch: stitchDX || dispatchSurface || props.kind === 'receipt', gs25_dispatch_stitch: dispatchSurface, gs25_receipt_stitch: props.kind === 'receipt' }"
                  t-att-data-dispatch-mode="dispatchSurface ? props.kind : null"
-                 t-att-data-show-native="state.showNative || (dispatchSurface &amp;&amp; state.error) ? 'true' : 'false'" aria-label="Nghiệp vụ GS25">
+                 t-att-data-show-native="state.showNative || ((dispatchSurface || props.kind === 'receipt') &amp;&amp; state.error) ? 'true' : 'false'" aria-label="Nghiệp vụ GS25">
             <div class="gs25_document_content">
                 <div t-if="state.error" class="gs25_ws_message alert alert-warning" role="alert">
                     <h1 class="h4" t-esc="state.error.title"/>
@@ -102,6 +102,7 @@
                 </div>
                 <t t-elif="stitchDX" t-call="gs25_replenishment.OrderedProposal"/>
                 <t t-elif="dispatchView" t-call="gs25_replenishment.DispatchDocument"/>
+                <t t-elif="receiptView" t-call="gs25_replenishment.ReceiptDocument"/>
                 <t t-elif="state.detail">
                     <div t-if="state.detail" class="gs25_ws_doc_header">
                         <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
@@ -210,13 +211,13 @@
                 <div t-if="state.loading" class="gs25_ws_message" role="status" aria-busy="true">
                     <i class="fa fa-spinner fa-spin me-2" aria-hidden="true"/>Đang tải dữ liệu…
                 </div>
-                <button t-if="state.detail &amp;&amp; !state.error &amp;&amp; !dispatchSurface" type="button" class="btn btn-sm btn-link px-0"
+                <button t-if="state.detail &amp;&amp; !state.error &amp;&amp; !dispatchSurface &amp;&amp; !receiptView" type="button" class="btn btn-sm btn-link px-0"
                         t-att-aria-expanded="state.showNative ? 'true' : 'false'" t-on-click="() => state.showNative = !state.showNative">
                     <t t-if="state.showNative">Thu gọn chi tiết phiếu</t>
                     <t t-else="">Hiện chi tiết phiếu</t>
                 </button>
             </div>
-            <button t-if="state.task?.key === 'dispatch_product'" class="gs25_dw_drawer_backdrop" type="button"
+            <button t-if="(state.task?.key === 'dispatch_product' || ['save_count','save_quality','receipt_preview'].includes(state.task?.key))" class="gs25_dw_drawer_backdrop" type="button"
                     tabindex="-1" aria-label="Đóng chi tiết sản phẩm" t-on-click="closeTask"/>
             <aside t-if="state.task" class="gs25_dx_task" aria-label="Thao tác chứng từ"
                    t-on-keydown="taskKeydown">
@@ -230,6 +231,7 @@
                         t-att-disabled="state.busy" t-on-click="reconcileDocument">
                     Đối chiếu trạng thái máy chủ
                 </button>
+                <t t-elif="state.task.key === 'receipt_preview'" t-call="gs25_replenishment.ReceiptRowPreview"/>
                 <t t-elif="state.task.key === 'dispatch_product'" t-call="gs25_replenishment.DispatchProductDetails"/>
                 <t t-elif="state.task.key === 'trip'">
                     <p t-esc="state.task.row.cells[3]"/>
@@ -263,6 +265,7 @@
                         <ul t-if="state.task.facts?.length">
                             <li t-foreach="state.task.facts" t-as="fact" t-key="fact_index" t-esc="fact"/>
                         </ul>
+                        <p t-if="state.task.quality" class="gs25_rc_qc_hint">Đối chiếu lô và HSD, ghi đơn vị thực tế. Lượng đạt, không đạt và chờ xác minh phải khớp lượng thực đếm. Phiên QC chỉ được chốt từ phiếu.</p>
                         <label t-if="state.task.quality" class="d-flex align-items-start gap-2 gs25_qc_acknowledgement">
                             <input type="checkbox" t-att-checked="state.task.calculateQuality" t-on-change="toggleQualityCalculation"/>
                             <span>Tôi đã kiểm tra thực tế lô này. Tính nháp lượng đạt từ thực đếm.</span>
@@ -321,7 +324,7 @@
                             class="btn btn-outline-primary" t-att-disabled="state.busy"
                             t-on-click="() => this.runLineAction(choice)" t-esc="choice.label"/>
                     <button t-if="!state.task.menu" type="submit" class="btn btn-primary" t-att-disabled="state.busy">
-                        <t t-esc="state.task.key === 'adjust' ? 'Lưu điều chỉnh' : state.task.label"/>
+                        <t t-esc="state.task.key === 'adjust' ? 'Lưu điều chỉnh' : state.task.key === 'save_quality' ? 'Lưu kết quả QC' : state.task.key === 'save_count' ? 'Lưu thực đếm' : state.task.label"/>
                     </button>
                     <button t-if="['save_count','save_quality'].includes(state.task.key)" type="button"
                             class="btn btn-outline-primary" t-att-disabled="state.busy"

@@ -124,6 +124,20 @@ class GS25Document extends Component {
             && (!this.stitchDX || this.state.tab === "products");
     }
 
+    get receiptView() {
+        return this.state.detail?.receipt;
+    }
+
+    async openReceiptRow(row, event) {
+        const trigger = event.currentTarget;
+        if (row.editor) {
+            return this.openOperationRow(row, event);
+        }
+        if (await this.confirmLeave()) {
+            this.showTask({ key: "receipt_preview", label: row.receipt_line.product, line: row.receipt_line }, trigger);
+        }
+    }
+
     get dispatchSurface() {
         return ["dispatch", "source_dispatch"].includes(this.props.kind);
     }
