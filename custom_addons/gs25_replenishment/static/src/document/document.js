@@ -25,7 +25,7 @@ class WorkspaceTable extends Component {
     static components = { WorkspacePager };
     static props = { data: Object, onPage: Function, onSelect: { type: Function, optional: true },
         onToggle: { type: Function, optional: true }, selected: { type: Object, optional: true },
-        actionLabel: { type: String, optional: true }, editorsOnly: { type: Boolean, optional: true } };
+        actionLabel: { type: String, optional: true }, orderedProducts: { type: Boolean, optional: true }, editorsOnly: { type: Boolean, optional: true } };
 }
 
 class WorkspaceDrawer extends Component {
@@ -120,11 +120,31 @@ class GS25Document extends Component {
     }
 
     get showTable() {
-        return this.state.detail && TABLE_TABS.has(this.state.tab);
+        return this.state.detail && TABLE_TABS.has(this.state.tab)
+            && (!this.stitchDX || this.state.tab === "products");
     }
 
     get dx() {
         return this.state.detail?.kind === "proposal" ? this.state.detail.replenishment : null;
+    }
+
+    get stitchDX() {
+        return this.dx?.ordered || null;
+    }
+
+    get orderedTabs() {
+        return [
+            ["overview", _t("Tổng quan")],
+            ["products", _t("Sản phẩm"), this.stitchDX.metrics[0].value],
+            ["shipments", _t("Từng chuyến"), this.stitchDX.trips.length],
+            ["documents", _t("Chứng từ"), this.stitchDX.documents.length],
+        ];
+    }
+
+    displayQty(quantity) {
+        return typeof quantity === "number" ? new Intl.NumberFormat("vi-VN", {
+            maximumFractionDigits: 6,
+        }).format(quantity) : quantity ?? "—";
     }
 
     get commands() {
@@ -200,8 +220,29 @@ class GS25Document extends Component {
         }
     }
 
-    async openDxRow(row) {
+    async openDxRow(row, event) {
+        const trigger = event?.currentTarget;
         if (!(await this.confirmLeave())) {
+            return;
+        }
+        if (this.stitchDX && row.product && this.state.tab === "products") {
+            this.showTask({
+                key: "product", label: row.product.name, row, row_id: row.id,
+                progressColumns: this.state.data.columns.slice(2), loading: true,
+            }, trigger);
+            const ticket = ++this.previewRequest;
+            try {
+                const detail = await this.call("gs25_stitch_dx_product", this.state.detail.id, row.id);
+                if (ticket === this.previewRequest) {
+                    Object.assign(this.state.task, detail);
+                    this.state.task.loading = false;
+                }
+            } catch {
+                if (ticket === this.previewRequest) {
+                    this.state.actionError = _t("Không đọc được dữ liệu lô của sản phẩm.");
+                    this.state.task.loading = false;
+                }
+            }
             return;
         }
         if (this.state.tab === "products") {
@@ -465,7 +506,8 @@ class GS25Document extends Component {
                 return;
             }
             this.state.detail = detail;
-            this.state.tab = detail.tabs.some((item) => item.key === tab) ? tab : "overview";
+            const initialTab = detail.replenishment?.ordered ? "overview" : tab;
+            this.state.tab = detail.tabs.some((item) => item.key === initialTab) ? initialTab : "overview";
             if (this.showTable) {
                 return this.loadTable();
             }

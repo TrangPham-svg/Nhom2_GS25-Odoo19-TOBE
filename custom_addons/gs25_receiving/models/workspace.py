@@ -95,6 +95,9 @@ class StockPicking(models.Model):
     @api.model
     def gs25_workspace_table(self, kind, record_id, tab, page=0, query="", filter_key="all"):
         record = self._gs25_workspace_record(kind, record_id)
+        if (kind == "proposal" and record.state == "ordered" and tab == "products"
+                and filter_key in ("stored", "pending", "exceptions")):
+            return self._gs25_workspace_dx_products(record, page, query, filter_key)
         if not isinstance(tab, str) or not isinstance(filter_key, str) or filter_key not in (
             "all", "unprocessed", "matched", "discrepancy",
         ):

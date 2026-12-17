@@ -22,14 +22,26 @@
     <t t-name="gs25_replenishment.WorkspaceTable">
         <section class="gs25_ws_table_panel">
             <t t-if="props.data.rows.length">
-                <WorkspacePager data="props.data" onPage="props.onPage" position="'Phân trang đầu bảng'"/>
+                <WorkspacePager t-if="!props.orderedProducts" data="props.data" onPage="props.onPage" position="'Phân trang đầu bảng'"/>
                 <div class="gs25_ws_table_scroll" tabindex="0" role="region" aria-label="Bảng dữ liệu">
-                    <table class="table table-sm mb-0" t-att-class="{ 'gs25_dx_selectable': props.onToggle }">
-                        <thead><tr>
+                    <table class="table table-sm mb-0" t-att-class="{ 'gs25_dx_selectable': props.onToggle, 'gs25_stitch_products': props.orderedProducts }">
+                        <thead>
+                            <tr t-if="props.orderedProducts">
+                                <th colspan="4" scope="colgroup">Thông tin sản phẩm</th>
+                                <th colspan="3" scope="colgroup">Đặt bổ sung</th>
+                                <th colspan="2" scope="colgroup">Cung ứng</th>
+                                <th colspan="4" scope="colgroup">Tiếp nhận</th>
+                                <th colspan="3" scope="colgroup">Ngoại lệ</th>
+                                <th scope="col">Thao tác</th>
+                            </tr>
+                            <tr>
                             <th t-if="props.onToggle" scope="col">Chọn</th>
-                            <th t-foreach="props.data.columns" t-as="column" t-key="column_index" scope="col">
-                                <t t-esc="column"/>
-                            </th>
+                            <t t-foreach="props.data.columns" t-as="column" t-key="column_index">
+                                <t t-if="props.orderedProducts &amp;&amp; column_index === 0">
+                                    <th scope="col">Tên sản phẩm</th><th scope="col">Mã nội bộ</th><th scope="col">Barcode</th>
+                                </t>
+                                <th t-else="" scope="col" t-esc="column"/>
+                            </t>
                             <th t-if="props.onSelect" scope="col">Chi tiết</th>
                         </tr></thead>
                         <tbody><tr t-foreach="props.data.rows" t-as="row" t-key="row.id">
@@ -37,7 +49,14 @@
                                 <input type="checkbox" t-att-checked="props.selected[row.id] ? true : undefined"
                                        t-att-aria-label="'Chọn ' + row.cells[0]" t-on-change="() => props.onToggle(row)"/>
                             </td>
-                            <td t-foreach="row.cells" t-as="cell" t-key="cell_index"><t t-esc="cell"/></td>
+                            <t t-foreach="row.cells" t-as="cell" t-key="cell_index">
+                                <t t-if="props.orderedProducts &amp;&amp; cell_index === 0">
+                                    <td><strong t-esc="row.product.name"/></td>
+                                    <td class="gs25_stitch_code" t-esc="row.product.code || '—'"/>
+                                    <td class="gs25_stitch_code" t-esc="row.product.barcode || '—'"/>
+                                </t>
+                                <td t-else="" t-esc="cell"/>
+                            </t>
                             <td t-if="props.onSelect">
                                 <button type="button" class="btn btn-sm btn-outline-primary"
                                         t-att-aria-label="'Mở ' + row.cells[0]" t-att-data-ws-row="row.id" t-att-disabled="props.editorsOnly &amp;&amp; !row.editor" t-on-click="(event) => props.onSelect(row, event)" t-esc="props.actionLabel || 'Mở'"/>
@@ -72,6 +91,7 @@
 
     <t t-name="gs25_replenishment.GS25Document">
         <section t-if="props.record.resId" class="gs25_ws gs25_document"
+                 t-att-class="{ gs25_stitch: stitchDX }"
                  t-att-data-show-native="state.showNative ? 'true' : 'false'" aria-label="Nghiệp vụ GS25">
             <div class="gs25_document_content">
                 <div t-if="state.error" class="gs25_ws_message alert alert-warning" role="alert">
@@ -79,6 +99,7 @@
                     <p t-esc="state.error.message"/>
                     <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.loadDetail()">Tải lại</button>
                 </div>
+                <t t-elif="stitchDX" t-call="gs25_replenishment.OrderedProposal"/>
                 <t t-elif="state.detail">
                     <div t-if="state.detail" class="gs25_ws_doc_header">
                         <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
@@ -221,6 +242,7 @@
                     <p t-if="state.task.loading" role="status" aria-busy="true">Đang tải chi tiết chuyến…</p>
                     <WorkspaceTable t-if="state.task.preview" data="state.task.preview" onPage.bind="loadTrip"/>
                 </t>
+                <t t-elif="state.task.key === 'product' &amp;&amp; stitchDX" t-call="gs25_replenishment.OrderedProductDetails"/>
                 <t t-elif="state.task.key === 'product'">
                     <strong class="gs25_dx_identity" t-esc="state.task.row.cells[0]"/>
                     <dl class="gs25_ws_facts mt-3">
@@ -305,4 +327,198 @@
             </aside>
         </section>
     </t>
+    <t t-name="gs25_replenishment.OrderedProposal">
+        <div class="gs25_ws_doc_header gs25_stitch_header">
+            <div class="gs25_stitch_title">
+                <h1 t-ref="heading" tabindex="-1" t-esc="state.detail.title"/>
+                <span class="gs25_stitch_badge gs25_stitch_done" t-esc="state.detail.status"/>
+                <span t-if="stitchDX.cases.length" class="gs25_stitch_badge gs25_stitch_warning">
+                    <t t-esc="stitchDX.cases.length"/> hồ sơ mở
+                </span>
+            </div>
+            <dl class="gs25_stitch_facts">
+                <div t-foreach="dx.facts.filter((fact) => fact.label !== 'Sản phẩm')" t-as="fact" t-key="fact.label">
+                    <dt t-esc="fact.label"/><dd t-esc="fact.value"/>
+                </div>
+                <div t-if="stitchDX.created_at"><dt>Ngày lập</dt><dd t-esc="stitchDX.created_at"/></div>
+                <div t-if="stitchDX.approved_by"><dt>Người duyệt</dt><dd t-esc="stitchDX.approved_by"/></div>
+            </dl>
+            <ol class="gs25_stitch_steps" aria-label="Phê duyệt đề xuất">
+                <li t-foreach="state.detail.steps" t-as="step" t-key="step.label"
+                    t-att-class="step.state" t-att-aria-current="step.state === 'current' ? 'step' : undefined">
+                    <span aria-hidden="true" class="fa fa-check"/><strong t-esc="step.label"/>
+                </li>
+            </ol>
+        </div>
+        <section class="gs25_stitch_kpi" aria-label="Tiến độ theo SKU">
+            <div class="gs25_stitch_kpi_label"><h2>Tổng quan tiến độ cung ứng</h2><span>Theo SKU hoàn thành từng mốc</span></div>
+            <dl>
+                <div t-foreach="stitchDX.metrics" t-as="metric" t-key="metric.label">
+                    <dt t-esc="metric.label"/>
+                    <dd><t t-esc="metric.value ?? '—'"/><small t-if="metric.total !== undefined"> / <t t-esc="metric.total"/></small></dd>
+                </div>
+            </dl>
+            <div t-if="stitchDX.metrics[2].value !== null &amp;&amp; stitchDX.metrics[2].value &lt; stitchDX.metrics[2].total"
+                 class="gs25_stitch_supply_alert">
+                <strong>Cảnh báo cung ứng</strong>
+                <span><t t-esc="stitchDX.metrics[2].total - stitchDX.metrics[2].value"/> SKU chưa có đủ lượng thực xuất.</span>
+            </div>
+        </section>
+        <nav class="gs25_stitch_tabs" aria-label="Nội dung phiếu đề xuất">
+            <button t-foreach="orderedTabs" t-as="tab" t-key="tab[0]" type="button"
+                    t-att-data-gs25-tab="tab[0]" t-att-aria-current="state.tab === tab[0] ? 'true' : 'false'"
+                    t-on-click="() => this.chooseTab(tab[0])">
+                <t t-esc="tab[1]"/><small t-if="tab[2] !== undefined" t-esc="tab[2]"/>
+            </button>
+        </nav>
+        <div class="gs25_stitch_panel">
+            <div t-if="state.tab === 'overview'" class="gs25_stitch_cards">
+                <section>
+                    <h2>Việc cần thực hiện tiếp theo</h2>
+                    <ul t-if="stitchDX.next.length" class="gs25_stitch_list">
+                        <li t-foreach="stitchDX.next" t-as="doc" t-key="doc.key">
+                            <div><strong t-esc="doc.status"/><small t-if="doc.owner" t-esc="doc.owner"/></div>
+                            <button type="button" class="gs25_stitch_link" t-on-click="() => this.openNative(doc)" t-esc="doc.title"/>
+                        </li>
+                    </ul>
+                    <p t-else="" class="gs25_stitch_hint">Chưa có chứng từ đang chờ trong phạm vi đọc.</p>
+                </section>
+                <section>
+                    <h2>Ngoại lệ và điều kiện cần đối chiếu</h2>
+                    <ul t-if="stitchDX.cases.length" class="gs25_stitch_list">
+                        <li t-foreach="stitchDX.cases" t-as="doc" t-key="doc.key">
+                            <div><strong t-esc="doc.label"/><small t-esc="doc.status"/></div>
+                            <button type="button" class="gs25_stitch_link" t-on-click="() => this.openNative(doc)" t-esc="doc.title"/>
+                        </li>
+                    </ul>
+                    <p t-else="" class="gs25_stitch_hint">Chưa có hồ sơ ngoại lệ mở trong phạm vi đọc.</p>
+                </section>
+                <section class="gs25_stitch_unit_card">
+                    <h2>Tình trạng cung ứng theo đơn vị tính</h2>
+                    <dl class="gs25_stitch_units">
+                        <div t-foreach="stitchDX.units" t-as="unit" t-key="unit.unit">
+                            <dt t-esc="unit.unit"/>
+                            <dd>Đặt <strong t-esc="this.displayQty(unit.ordered)"/> · Lưu kho <strong t-esc="this.displayQty(unit.stored)"/></dd>
+                        </div>
+                    </dl>
+                </section>
+            </div>
+            <t t-elif="state.tab === 'products'">
+                <form class="gs25_stitch_toolbar" t-on-submit.prevent="() => this.loadTable()">
+                    <input type="search" class="form-control" aria-label="Tìm sản phẩm"
+                           placeholder="Tìm tên, mã nội bộ, barcode…" maxlength="120" t-model="state.query"/>
+                    <button type="submit" class="btn btn-outline-secondary">Tìm</button>
+                    <select class="form-select" aria-label="Lọc tiến độ cung ứng" t-att-value="state.filter"
+                            t-on-change="(event) => this.changeFilter(event.target.value)">
+                        <option value="all">Tất cả trạng thái</option>
+                        <option value="stored">Đã lưu kho đủ</option>
+                        <option value="pending">Còn lượng chờ xuất</option>
+                        <option value="exceptions">Có ngoại lệ</option>
+                    </select>
+                    <span t-if="state.data" class="ms-auto text-muted" aria-live="polite">
+                        <t t-esc="state.data.total"/> / <t t-esc="stitchDX.metrics[0].value"/> sản phẩm
+                    </span>
+                </form>
+                <div t-if="state.data" t-ref="table">
+                    <WorkspaceTable data="state.data" onPage.bind="changePage" onSelect="tableAction" actionLabel="'Chi tiết'" orderedProducts="true"/>
+                </div>
+                <small class="gs25_stitch_hint">ĐVT theo dòng đề xuất. — Chưa có số liệu xác nhận. Lệch SL hiển thị độ lớn sai lệch.</small>
+            </t>
+            <t t-elif="state.tab === 'shipments'">
+                <div class="gs25_stitch_cards gs25_stitch_trips">
+                    <section t-foreach="stitchDX.trips" t-as="trip" t-key="trip.key">
+                        <h2><button type="button" class="gs25_stitch_link" t-on-click="() => this.openNative(trip)" t-esc="trip.title"/>
+                            <span class="gs25_stitch_badge" t-esc="trip.status"/>
+                        </h2>
+                        <dl class="gs25_stitch_trip_dates">
+                            <div><dt>Dự kiến</dt><dd t-esc="trip.scheduled || '—'"/></div>
+                            <div><dt>Xuất kho</dt><dd t-esc="trip.exported || '—'"/></div>
+                            <div><dt>Bàn giao</dt><dd t-esc="trip.handover || '—'"/></div>
+                        </dl>
+                        <details t-if="trip.items.length" class="gs25_stitch_trip_items">
+                            <summary><t t-esc="trip.exported ? 'Lượng thực xuất' : 'Lượng theo kế hoạch'"/> · <t t-esc="trip.items.length"/> dòng</summary>
+                            <ul class="gs25_stitch_list">
+                                <li t-foreach="trip.items" t-as="item" t-key="item.id">
+                                    <span t-esc="item.name"/><strong><t t-esc="this.displayQty(item.qty)"/> <t t-esc="item.unit"/></strong>
+                                </li>
+                            </ul>
+                        </details>
+                        <ul t-if="trip.related.length" class="gs25_stitch_list">
+                            <li t-foreach="trip.related" t-as="doc" t-key="doc.key">
+                                <div><strong t-esc="doc.label"/><small t-esc="doc.status"/></div>
+                                <button type="button" class="gs25_stitch_link" t-on-click="() => this.openNative(doc)" t-esc="doc.title"/>
+                            </li>
+                        </ul>
+                    </section>
+                </div>
+                <p t-if="!stitchDX.trips.length" class="gs25_stitch_hint">Chưa có phiếu xuất trong phạm vi đọc.</p>
+            </t>
+            <t t-elif="state.tab === 'documents'">
+                <div class="gs25_ws_table_scroll" role="region" tabindex="0" aria-label="Danh sách chứng từ">
+                    <table class="table table-sm mb-0 gs25_stitch_docs">
+                        <thead><tr><th scope="col">Mã chứng từ</th><th scope="col">Loại chứng từ</th>
+                            <th scope="col">DW nguồn</th><th scope="col">Trạng thái</th><th scope="col">Người phụ trách</th>
+                            <th scope="col">Thời gian</th><th scope="col">Thao tác</th></tr></thead>
+                        <tbody><tr t-foreach="stitchDX.documents" t-as="doc" t-key="doc.key">
+                            <td class="gs25_stitch_code" t-esc="doc.title"/><td t-esc="doc.label"/>
+                            <td class="gs25_stitch_code" t-esc="doc.source_names || '—'"/>
+                            <td><span class="gs25_stitch_badge" t-att-class="doc.closed ? 'gs25_stitch_done' : ''" t-esc="doc.status"/></td>
+                            <td t-esc="doc.owner || '—'"/><td t-esc="doc.date || (doc.scheduled ? doc.scheduled + ' (dự kiến)' : '—')"/>
+                            <td><button class="gs25_stitch_link" type="button" t-on-click="() => this.openNative(doc)"
+                                        t-att-aria-label="'Mở ' + doc.title" t-esc="doc.kind === 'case' ? 'Mở hồ sơ' : 'Mở phiếu'"/></td>
+                        </tr></tbody>
+                    </table>
+                </div>
+            </t>
+        </div>
+        <p t-if="state.actionError &amp;&amp; !state.task" class="alert alert-warning" role="alert" t-esc="state.actionError"/>
+    </t>
+
+    <t t-name="gs25_replenishment.OrderedProductDetails">
+        <t t-set="product" t-value="state.task.row.product"/>
+        <section class="gs25_stitch_drawer_section">
+            <h3>Thông tin sản phẩm</h3>
+            <dl class="gs25_stitch_facts">
+                <div><dt>Mã nội bộ</dt><dd class="gs25_stitch_code" t-esc="product.code || '—'"/></div>
+                <div><dt>Barcode</dt><dd class="gs25_stitch_code" t-esc="product.barcode || '—'"/></div>
+                <div><dt>Đơn vị tính</dt><dd t-esc="product.unit"/></div>
+            </dl>
+        </section>
+        <section class="gs25_stitch_drawer_section">
+            <h3>Căn cứ đề xuất đặt bổ sung</h3>
+            <dl class="gs25_stitch_facts">
+                <div t-foreach="product.snapshot" t-as="fact" t-key="fact[0]">
+                    <dt t-esc="fact[0]"/><dd t-esc="this.displayQty(fact[1])"/>
+                </div>
+            </dl>
+        </section>
+        <section class="gs25_stitch_drawer_section">
+            <h3>Tiến độ cung ứng</h3>
+            <dl class="gs25_stitch_facts">
+                <div t-foreach="state.task.progressColumns" t-as="column" t-key="column_index">
+                    <dt t-esc="column"/><dd t-esc="this.displayQty(state.task.row.cells[column_index + 2])"/>
+                </div>
+            </dl>
+        </section>
+        <section class="gs25_stitch_drawer_section">
+            <h3>Lô hàng thực tế và kết quả QC</h3>
+            <p t-if="state.task.loading" role="status">Đang tải lô…</p>
+            <div t-elif="state.task.lots?.length" class="gs25_ws_table_scroll" tabindex="0" role="region" aria-label="Lô đã chốt QC">
+                <table class="table table-sm gs25_stitch_docs">
+                    <thead><tr><th>Lô / Phiếu nhận</th><th>HSD</th><th>ĐVT</th><th>Đạt</th><th>Không đạt</th><th>Chờ xác minh</th></tr></thead>
+                    <tbody><tr t-foreach="state.task.lots" t-as="lot" t-key="lot.id">
+                        <td><strong t-esc="lot.lot"/><small class="d-block" t-esc="lot.receipt"/></td><td t-esc="lot.expiry || '—'"/>
+                        <td t-esc="lot.unit"/><td t-esc="this.displayQty(lot.accepted)"/><td t-esc="this.displayQty(lot.failed)"/>
+                        <td t-esc="this.displayQty(lot.verification)"/>
+                    </tr></tbody>
+                </table>
+            </div>
+            <p t-else="" class="gs25_stitch_hint">Chưa có lô đã chốt QC trong phạm vi đọc.</p>
+            <div t-if="state.task.cases?.length" class="gs25_ws_links mt-2" aria-label="Hồ sơ ngoại lệ của sản phẩm">
+                <button t-foreach="state.task.cases" t-as="doc" t-key="doc.id" type="button"
+                        class="gs25_stitch_link" t-on-click="() => this.openNative(doc)" t-esc="doc.title"/>
+            </div>
+        </section>
+    </t>
+
 </templates>

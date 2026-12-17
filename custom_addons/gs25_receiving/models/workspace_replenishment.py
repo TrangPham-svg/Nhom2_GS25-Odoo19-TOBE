@@ -4,7 +4,7 @@ from math import isfinite
 from odoo import _, api, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.fields import Domain
-from odoo.tools.misc import format_datetime
+from odoo.tools.misc import format_date, format_datetime
 
 
 class StockPicking(models.Model):
@@ -80,12 +80,169 @@ class StockPicking(models.Model):
             if reason:
                 facts.append({"label": label, "value": reason})
         return {
+            "ordered": self._gs25_stitch_dx_overview(proposal) if proposal.state == "ordered" else False,
             "facts": facts,
             "commands": [{"key": key, "label": label} for key, (permitted, label, method)
                          in self._gs25_workspace_dx_commands(proposal).items() if permitted],
             "can_remove": bool(proposal.can_remove_lines and not proposal.submitted_date and not proposal.returned_date),
             "can_adjust": bool(proposal.can_review),
         }
+
+    def _gs25_stitch_dx_documents(self, proposal):
+        """Read the document graph in the same scopes used by native links."""
+        pickings = proposal._gs25_gw_source_pickings()
+        documents = {}
+        allowed = pickings.browse()
+        for kind in ("source_dispatch", "receipt", "transfer", "case"):
+            try:
+                model, scope = self._gs25_workspace_scope(kind)
+            except AccessError:
+                continue
+            if kind == "source_dispatch":
+                domain = Domain("id", "in", pickings.ids)
+            elif kind == "receipt":
+                domain = Domain("id", "in", pickings.ids)
+            elif kind == "transfer":
+                domain = Domain("gs25_inventory_receipt_id", "in", allowed.ids)
+            else:
+                domain = Domain("picking_id", "in", allowed.ids)
+            records = model.search(scope & domain & Domain("company_id", "=", proposal.company_id.id),
+                                   order="id")
+            if kind == "receipt":
+                allowed = records
+            for doc in records:
+                receipt = (doc if kind == "receipt" else doc.gs25_inventory_receipt_id if kind == "transfer"
+                           else doc.picking_id if kind == "case" else allowed.browse())
+                source = receipt.gs25_dispatch_ids if receipt else pickings.browse()
+                owner = (doc.gs25_dispatch_handed_by or doc.gs25_dispatch_checked_by if kind == "source_dispatch"
+                         else doc.gs25_received_by if kind == "receipt" else doc.owner_id if kind == "case"
+                         else doc.user_id)
+                when = (doc.gs25_dispatch_handed_at or doc.date_done if kind == "source_dispatch"
+                        else doc.gs25_received_at or doc.date_done if kind == "receipt"
+                        else doc.closed_at or doc.forwarded_at or doc.first_submitted_at if kind == "case"
+                        else doc.date_done)
+                label = (_("Xuất kho tổng") if kind == "source_dispatch" else _("Tiếp nhận") if kind == "receipt"
+                         else _("Hồ sơ SL") if kind == "case" and doc.kind == "sl"
+                         else _("Hồ sơ KĐ") if kind == "case"
+                         else _("Lưu kho") if doc.gs25_inventory_destination == "store" else _("Cách ly"))
+                status = self._gs25_workspace_status(kind, doc)
+                if kind == "source_dispatch" and doc.state == "done":
+                    status = _("Đã xuất · Đã bàn giao") if doc.gs25_dispatch_handed_at else _("Đã xuất · Chưa ghi nhận bàn giao")
+                records_key = (kind, doc.id)
+                documents[records_key] = {
+                    "id": doc.id, "key": "%s-%s" % records_key, "kind": kind, "title": doc.display_name if kind == "case" else doc.name,
+                    "label": label, "status": status, "owner": owner.name or "",
+                    "date": format_datetime(self.env, when) if when else "",
+                    "scheduled": format_datetime(self.env, doc.scheduled_date) if kind != "case" and doc.scheduled_date else "",
+                    "exported": format_datetime(self.env, doc.date_done) if kind == "source_dispatch" and doc.state == "done" and doc.date_done else "",
+                    "handover": format_datetime(self.env, doc.gs25_dispatch_handed_at) if kind == "source_dispatch" and doc.gs25_dispatch_handed_at else "",
+                    "sources": source.ids,
+                    "closed": doc.state in ("closed", "cancelled") if kind == "case" else doc.state in ("done", "cancel"),
+                    "cancelled": doc.state in ("cancel", "cancelled"),
+                }
+        dispatch_ids = [doc_id for kind, doc_id in documents if kind == "source_dispatch"]
+        moves = self.env["stock.move"]
+        by_dispatch = {}
+        if dispatch_ids and moves.has_access("read"):
+            by_dispatch = moves.search([
+                ("picking_id", "in", dispatch_ids), ("company_id", "=", proposal.company_id.id), ("state", "!=", "cancel"),
+            ]).grouped("picking_id")
+        trips = []
+        for (kind, doc_id), doc in documents.items():
+            if kind == "source_dispatch":
+                related = [entry for entry in documents.values() if doc_id in entry["sources"]]
+                lines = by_dispatch.get(pickings.browse(doc_id), moves)
+                items = [{
+                    "id": move.id, "name": move.product_id.display_name, "unit": move.product_uom.name,
+                    "qty": move.quantity if move.state == "done" else move.product_uom_qty,
+                } for move in lines]
+                trips.append(dict(doc, related=related, items=items))
+        visible_dw = {trip["id"]: trip["title"] for trip in trips}
+        for doc in documents.values():
+            doc["source_names"] = ", ".join(visible_dw[i] for i in doc["sources"] if i in visible_dw)
+        return trips, list(documents.values())
+
+    def _gs25_stitch_dx_overview(self, proposal):
+        lines = proposal.line_ids
+        quantities = self._gs25_workspace_dx_quantities(proposal, lines.product_id)
+        ordered = lines.filtered(lambda line: line.uom_id.compare(line.approved_qty, 0) > 0)
+        totals = {}
+        for line in ordered:
+            progress = quantities[line.product_id.id]
+            bucket = totals.setdefault(line.uom_id.id, {"unit": line.uom_id.name, "ordered": 0, "stored": 0, "seen": False})
+            bucket["ordered"] += line.approved_qty
+            stored = progress.get("stored")
+            if stored is not None:
+                bucket["stored"] += line.product_id.uom_id._compute_quantity(stored, line.uom_id, round=False)
+                bucket["seen"] = True
+        for item in totals.values():
+            if not item.pop("seen"):
+                item["stored"] = None
+        metrics = [{"label": _("Số SKU"), "value": len(lines.product_id)}]
+        can_read_receiving = (self.env.user.has_group("gs25_receiving.group_receiving_user")
+                              and self.env["gs25.receiving.count.line"].has_access("read")
+                              and self.env["gs25.receiving.quality.line"].has_access("read"))
+        for label, stage in [(_("Đã đặt hàng"), "ordered"), (_("Đã xuất kho tổng"), "shipped"),
+                             (_("Đã kiểm đếm"), "received"), (_("Đạt chất lượng"), "accepted"), (_("Đã lưu kho"), "stored")]:
+            available = stage in ("ordered", "shipped") or can_read_receiving
+            completed = ordered.filtered(lambda line: self._gs25_stitch_dx_complete(line, quantities[line.product_id.id], stage)) if available else ordered.browse()
+            metrics.append({"label": label, "value": len(completed.product_id) if available else None,
+                            "total": len(ordered.product_id)})
+        trips, documents = self._gs25_stitch_dx_documents(proposal)
+        cases = [doc for doc in documents if doc["kind"] == "case" and not doc["closed"]]
+        pending = [doc for doc in documents if (doc["kind"] in ("receipt", "transfer") and not doc["closed"])
+                   or (doc["kind"] == "source_dispatch" and not doc["cancelled"] and not doc["handover"])]
+        return {
+            "metrics": metrics, "units": list(totals.values()), "trips": trips, "documents": documents,
+            "cases": cases, "next": pending[:3],
+            "created_at": format_datetime(self.env, proposal.proposal_date) if proposal.proposal_date else "",
+            "approved_by": proposal.approved_by_id.name or "",
+        }
+
+    def _gs25_stitch_dx_complete(self, line, amounts, stage):
+        if stage == "ordered":
+            return True
+        qty = amounts.get(stage)
+        return qty is not None and line.uom_id.compare(
+            line.product_id.uom_id._compute_quantity(qty, line.uom_id, round=False), line.approved_qty,
+        ) >= 0
+
+    @api.model
+    def gs25_stitch_dx_product(self, proposal_id, line_id):
+        proposal = self._gs25_workspace_record("proposal", proposal_id)
+        if proposal.state != "ordered" or type(line_id) is not int:
+            raise AccessError(_("Chi tiết cung ứng chỉ có trên đề xuất đã đặt hàng."))
+        line = self.env["gs25.replenishment.proposal.line"].search([
+            ("id", "=", line_id), ("proposal_id", "=", proposal.id),
+        ], limit=1)
+        if not line:
+            raise AccessError(_("Dòng không thuộc đề xuất này."))
+        receipts = proposal._gs25_gw_source_pickings().filtered("gs25_receipt_scope")
+        quality = self.env["gs25.receiving.quality.line"]
+        lots = []
+        if quality.has_access("read") and self.env.user.has_group("gs25_receiving.group_receiving_user"):
+            entries = quality.search([
+                ("picking_id", "in", receipts.filtered(lambda receipt: receipt.gs25_quality_state == "confirmed").ids),
+                ("product_id", "=", line.product_id.id),
+            ]).filtered(lambda qc: qc.revision == qc.picking_id.gs25_quality_revision
+                        and qc.count_line_id.revision == qc.picking_id.gs25_count_revision)
+            for qc in entries:
+                lots.append({
+                    "id": qc.id, "lot": qc.observed_lot or qc.lot_id.name or "—",
+                    "expiry": format_date(self.env, qc.expiration_snapshot.date()) if qc.expiration_snapshot else "",
+                    "unit": qc.uom_id.name, "accepted": qc.accepted_qty, "failed": qc.failed_qty,
+                    "verification": qc.verification_qty, "receipt": qc.picking_id.name,
+                })
+        cases = []
+        case_line = self.env["gs25.receiving.exception.line"]
+        if self.env.user.has_group("gs25_receiving.group_receiving_user") and case_line.has_access("read"):
+            model, scope = self._gs25_workspace_scope("case")
+            matches = case_line.search([
+                ("product_id", "=", line.product_id.id), ("exception_id.picking_id", "in", receipts.ids),
+            ]).filtered(lambda case_row: case_row.revision == case_row.exception_id.revision)
+            accessible = model.search(scope & Domain("id", "in", matches.exception_id.ids))
+            cases = [{"id": case.id, "kind": "case", "title": case.display_name} for case in accessible]
+        return {"lots": lots, "cases": cases}
 
     def _gs25_workspace_dx_trips(self, proposal, page, query):
         central = proposal.company_id._gs25_get_central_warehouse()
@@ -170,9 +327,22 @@ class StockPicking(models.Model):
                 add(line.product_id, line.uom_id, line.verification_qty, "verify")
         return values
 
-    def _gs25_workspace_dx_products(self, proposal, page, query):
+    def _gs25_workspace_dx_products(self, proposal, page, query, filter_key="all"):
+        domain = Domain("proposal_id", "=", proposal.id)
+        if filter_key != "all":
+            lines = proposal.line_ids
+            quantities = self._gs25_workspace_dx_quantities(proposal, lines.product_id)
+            if filter_key == "stored":
+                lines = lines.filtered(lambda line: line.approved_qty > 0 and
+                                       self._gs25_stitch_dx_complete(line, quantities[line.product_id.id], "stored"))
+            elif filter_key == "pending":
+                lines = lines.filtered(lambda line: quantities[line.product_id.id].get("pending", 0) > 0)
+            else:
+                lines = lines.filtered(lambda line: any(quantities[line.product_id.id].get(stage, 0)
+                                                        for stage in ("discrepancy", "failed", "verify")))
+            domain &= Domain("id", "in", lines.ids)
         rows, total, page = self._gs25_workspace_search(
-            self.env["gs25.replenishment.proposal.line"], Domain("proposal_id", "=", proposal.id),
+            self.env["gs25.replenishment.proposal.line"], domain,
             ["product_id.name", "product_id.default_code", "product_id.barcode"], page, query,
         )
         quantities = self._gs25_workspace_dx_quantities(proposal, rows.product_id)
@@ -199,6 +369,19 @@ class StockPicking(models.Model):
                           (_("Khả dụng đủ điều kiện"), line.eligible_available_qty),
                           (_("Thiếu nguồn lúc lập"), line.source_shortage_qty)]
             result.append({"id": line.id, "cells": cells,
+                           "product": {
+                               "name": product.name, "code": product.default_code or "", "barcode": product.barcode or "",
+                               "unit": line.uom_id.name,
+                               "snapshot": [
+                                   [_("Tồn vật lý"), line.on_hand_qty],
+                                   [_("Đủ điều kiện bán"), line.eligible_on_hand_qty if line.qualified_snapshot else "—"],
+                                   [_("Đang về hợp lệ"), line.incoming_qty if line.qualified_snapshot else "—"],
+                                   [_("Đang xuất"), line.outgoing_qty if line.qualified_snapshot else "—"],
+                                   [_("Tồn dự báo"), line.forecast_qty],
+                                   [_("Min – Max"), "%s – %s" % (line.min_qty, line.max_qty)],
+                                   [_("Lượng đề xuất"), line.suggested_qty],
+                               ],
+                           } if ordered else False,
                            "facts": [{"label": label, "value": value} for label, value in facts],
                            "approval": {"quantity": line.approved_qty, "reason": line.adjust_reason or ""}
                            if proposal.can_review else False})

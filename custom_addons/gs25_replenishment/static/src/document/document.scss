@@ -187,3 +187,346 @@
 .o_form_sheet:has(> .o_widget_gs25_document .gs25_document[data-show-native="false"] .gs25_ws_doc_header) {
     > .o_widget_gs25_document ~ :not(.o-mail-Form-chatter) { display: none !important; }
 }
+
+@font-face {
+    font-family: "GS25 Libre Franklin";
+    src: url("/gs25_replenishment/static/src/document/fonts/LibreFranklin.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 600 700;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "GS25 Source Sans 3";
+    src: url("/gs25_replenishment/static/src/document/fonts/SourceSans3.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 400 600;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "GS25 Source Code Pro";
+    src: url("/gs25_replenishment/static/src/document/fonts/SourceCodePro.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+}
+
+// Ordered replenishment proposals use the Stitch presentation inside the original Odoo form.
+.o_form_view .o_content:has(.gs25_stitch) {
+    overflow-x: hidden !important;
+}
+
+.o_form_renderer:has(.gs25_stitch) {
+    background: #f8f9fa;
+
+    > .o_form_sheet_bg {
+        padding-inline: 0 !important;
+    }
+
+    .o_form_sheet_bg > .o_form_sheet {
+        width: 94% !important;
+        max-width: 1800px !important;
+        padding: 0 !important;
+        margin: 16px auto;
+        border-color: #dee2e6;
+        border-radius: 8px;
+    }
+
+    > .o-mail-Form-chatter.o-aside {
+        width: 94%;
+        max-width: 1800px;
+        margin: 0 auto;
+    }
+}
+
+.gs25_stitch.gs25_document {
+    --stitch-plum: #714b67;
+    --stitch-teal: #017e84;
+    --stitch-background: #f8f9fa;
+    --stitch-border: #dee2e6;
+    --stitch-ink: #212529;
+    --stitch-muted: #495057;
+    --stitch-success: #166534;
+    --stitch-warning: #9a3412;
+    margin: 0;
+    padding: 0;
+    color: var(--stitch-ink);
+    background: white;
+    border: 0;
+    font: 400 14px/20px "GS25 Source Sans 3", system-ui, sans-serif;
+
+    h1, h2, h3, p, dl, dd {
+        margin: 0;
+    }
+
+    .gs25_document_content > .btn-link {
+        margin: 0 24px 12px;
+        color: var(--stitch-teal);
+    }
+
+    h1 {
+        font: 700 24px/32px "GS25 Libre Franklin", system-ui, sans-serif;
+        letter-spacing: -.25px;
+    }
+
+    h2 { font-weight: 600; font-size: 16px; line-height: 24px; }
+    h3 { font-weight: 600; font-size: 14px; line-height: 20px; }
+    dt, small { color: var(--stitch-muted); font-size: 12px; line-height: 16px; }
+    dt { font-weight: 600; }
+
+    .gs25_stitch_header { padding: 18px 24px 12px; }
+    .gs25_stitch_title {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .gs25_stitch_badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 9999px;
+        color: var(--stitch-muted);
+        background: #f1f3f5;
+        font-size: 12px;
+        line-height: 16px;
+        font-weight: 600;
+
+        &.gs25_stitch_done { color: var(--stitch-success); background: #dcfce7; }
+        &.gs25_stitch_warning { color: var(--stitch-warning); background: #ffedd5; }
+    }
+
+    .gs25_stitch_facts {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+        gap: 10px 16px;
+        margin-top: 12px;
+        dd { font-weight: 600; overflow-wrap: anywhere; }
+    }
+
+    .gs25_stitch_steps {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        padding: 0;
+        margin: 18px 0 0;
+        list-style: none;
+        max-width: 950px;
+
+        li {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            text-align: center;
+            color: var(--stitch-muted);
+        }
+        li:not(:last-child)::after {
+            content: "";
+            position: absolute;
+            inset-block-start: 12px;
+            inset-inline-start: calc(50% + 17px);
+            width: calc(100% - 34px);
+            height: 2px;
+            background: #15803d;
+        }
+        span {
+            display: grid;
+            place-items: center;
+            border-radius: 50%;
+            min-width: 26px;
+            height: 26px;
+            background: #15803d;
+            color: white;
+        }
+        .current { color: var(--stitch-plum); }
+        .current span { background: var(--stitch-plum); }
+        strong { font-weight: 600; }
+    }
+
+    .gs25_stitch_kpi {
+        background: var(--stitch-background);
+        border-block: 1px solid var(--stitch-border);
+        padding: 10px 24px 12px;
+
+        .gs25_stitch_kpi_label {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px 16px;
+            margin-bottom: 8px;
+            span { color: var(--stitch-muted); font-size: 12px; }
+        }
+        dl {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 8px;
+        }
+        dl > div {
+            padding: 7px 10px;
+            background: white;
+            border: 1px solid var(--stitch-border);
+            border-radius: 8px;
+        }
+        dd {
+            margin-top: 2px;
+            font: 600 20px/28px "GS25 Libre Franklin", system-ui, sans-serif;
+            font-variant-numeric: tabular-nums;
+        }
+        small { font-size: 14px; font-family: "GS25 Source Sans 3", system-ui, sans-serif; }
+    }
+
+    .gs25_stitch_supply_alert {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 8px;
+        padding: 6px 10px;
+        border-radius: 4px;
+        color: var(--stitch-warning);
+        background: #ffedd5;
+        font-size: 12px;
+    }
+
+    .gs25_stitch_tabs {
+        display: flex;
+        gap: 6px;
+        overflow: auto;
+        border-bottom: 1px solid var(--stitch-border);
+        padding-inline: 24px;
+        button {
+            background: white;
+            color: var(--stitch-muted);
+            border: 0;
+            border-bottom: 2px solid transparent;
+            padding: 10px 12px 8px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        button[aria-current="true"] {
+            color: var(--stitch-teal);
+            border-bottom-color: var(--stitch-teal);
+        }
+        small { margin-inline-start: 6px; }
+    }
+
+    .gs25_stitch_panel { padding: 14px 24px 8px; }
+    .gs25_stitch_cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        > section {
+            min-width: 0;
+            padding: 12px 14px;
+            border: 1px solid var(--stitch-border);
+            border-radius: 8px;
+        }
+    }
+    .gs25_stitch_unit_card { grid-column: 1 / -1; }
+    .gs25_stitch_list {
+        list-style: none;
+        padding: 0;
+        margin: 4px 0 0;
+        li {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 8px 0;
+        }
+        li + li { border-top: 1px solid var(--stitch-border); }
+        small { display: block; }
+    }
+    .gs25_stitch_units, .gs25_stitch_trip_dates {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+        gap: 8px;
+        margin-top: 8px;
+        div { padding: 6px 10px; background: var(--stitch-background); border-radius: 4px; }
+    }
+    .gs25_stitch_trip_items { margin-block: 8px; }
+    .gs25_stitch_trip_items summary { color: var(--stitch-teal); cursor: pointer; }
+    .gs25_stitch_trips section h2 {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .gs25_stitch_link {
+        border: 0;
+        padding: 0;
+        background: transparent;
+        color: #00696e;
+        font-weight: 600;
+        text-align: start;
+        &:hover { text-decoration: underline; }
+    }
+    .gs25_stitch_hint { display: block; padding-top: 6px; color: var(--stitch-muted); }
+    .gs25_stitch_toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+        input { width: 330px; max-width: 100%; }
+        select { width: auto; }
+    }
+
+    .gs25_ws_table_scroll {
+        max-height: 540px;
+        border: 1px solid var(--stitch-border);
+        border-radius: 8px;
+    }
+    table {
+        --table-bg: white;
+        font-size: 12px;
+        line-height: 16px;
+        table-layout: auto;
+        th, td { padding: 8px 10px; overflow-wrap: normal; }
+        thead { position: sticky; top: 0; z-index: 2; }
+        thead th { position: static; background: #f1f3f5; color: var(--stitch-muted); font-weight: 600; }
+        th:first-child { width: auto; }
+    }
+    .gs25_stitch_products { min-width: 1260px; }
+    .gs25_stitch_products thead tr:first-child th { background: #e9ecef; }
+    .gs25_stitch_products thead tr:nth-child(2) th { white-space: normal; font-size: 11px; line-height: 14px; }
+    .gs25_stitch_products td:first-child { min-width: 164px; }
+    .gs25_stitch_products td.gs25_stitch_code { white-space: nowrap; }
+    .gs25_stitch_products td:last-child {
+        position: sticky;
+        inset-inline-end: 0;
+        background: white;
+        z-index: 1;
+    }
+    .gs25_stitch_products td:nth-child(n+5):not(:last-child) {
+        text-align: end;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+    .gs25_stitch_products td:last-child, .gs25_stitch_docs td:last-child { white-space: nowrap; }
+    .gs25_stitch_code { font: 500 13px/18px "GS25 Source Code Pro", ui-monospace, monospace; }
+    .gs25_stitch_drawer_section {
+        margin-top: 14px;
+        h3 { padding-bottom: 6px; border-bottom: 1px solid var(--stitch-border); }
+        .gs25_stitch_facts { margin: 8px 0 0; }
+        .gs25_ws_table_scroll { margin-top: 8px; }
+    }
+    .gs25_dx_task {
+        width: 672px; max-width: 100%;
+        padding: 16px 24px;
+        border-color: var(--stitch-border);
+        h2 { font: 600 20px/28px "GS25 Libre Franklin", system-ui, sans-serif; }
+    }
+
+    @media (max-height: 820px) {
+        .gs25_stitch_header { padding-block: 10px 8px; }
+        .gs25_ws_table_scroll { max-height: 56vh; }
+        .gs25_stitch_steps { margin-top: 10px; }
+        .gs25_stitch_kpi { padding-block: 6px; }
+    }
+    @media (max-width: 900px) {
+        .gs25_stitch_kpi dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .gs25_stitch_cards { grid-template-columns: minmax(0, 1fr); }
+    }
+}
