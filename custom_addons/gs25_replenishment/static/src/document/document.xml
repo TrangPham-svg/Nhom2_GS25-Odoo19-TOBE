@@ -218,138 +218,159 @@
                     <t t-else="">Hiện chi tiết phiếu</t>
                 </button>
             </div>
-            <button t-if="(state.task?.key === 'dispatch_product' || ['save_count','save_quality','receipt_preview','case_line'].includes(state.task?.key))" class="gs25_dw_drawer_backdrop" type="button"
-                    tabindex="-1" aria-label="Đóng chi tiết sản phẩm" t-on-click="closeTask"/>
-            <aside t-if="state.task" class="gs25_dx_task" aria-label="Thao tác chứng từ"
-                   t-on-keydown="taskKeydown">
-                <header class="d-flex align-items-start justify-content-between gap-2">
-                    <h2 t-ref="taskHeading" tabindex="-1" t-esc="state.task.label"/>
-                    <button type="button" class="btn-close" aria-label="Đóng"
-                            t-att-disabled="state.busy" t-on-click="closeTask"/>
-                </header>
-                <p t-if="state.actionError" role="alert" class="alert alert-warning" t-esc="state.actionError"/>
-                <button t-if="state.uncertain" type="button" class="btn btn-outline-primary"
-                        t-att-disabled="state.busy" t-on-click="reconcileDocument">
-                    Đối chiếu trạng thái máy chủ
-                </button>
-                <t t-elif="state.task.key === 'receipt_preview'" t-call="gs25_replenishment.ReceiptRowPreview"/>
-                <t t-elif="state.task.case_line" t-call="gs25_replenishment.CaseLineDrawer"/>
-                <t t-elif="state.task.key === 'dispatch_product'" t-call="gs25_replenishment.DispatchProductDetails"/>
-                <t t-elif="state.task.key === 'trip'">
-                    <p t-esc="state.task.row.cells[3]"/>
-                    <button t-if="state.task.detail" class="btn btn-primary mb-2" type="button"
-                            t-on-click="() => this.openNative(state.task.row)">
-                        <t t-if="state.task.row.kind === 'receipt'">Mở phiếu nhận</t>
-                        <t t-else="">Mở phiếu xuất</t>
-                    </button>
-                    <p t-if="state.task.detail" t-esc="state.task.detail.guidance"/>
-                    <div t-if="state.task.detail?.links.length" class="gs25_ws_links">
-                        <button t-foreach="state.task.detail.links" t-as="link" t-key="link_index"
-                                type="button" class="btn btn-sm btn-link"
-                                t-on-click="() => this.openNative(link)" t-esc="link.title"/>
-                    </div>
-                    <p t-if="state.task.loading" role="status" aria-busy="true">Đang tải chi tiết chuyến…</p>
-                    <WorkspaceTable t-if="state.task.preview" data="state.task.preview" onPage.bind="loadTrip"/>
-                </t>
-                <t t-elif="state.task.key === 'product' &amp;&amp; stitchDX" t-call="gs25_replenishment.OrderedProductDetails"/>
-                <t t-elif="state.task.key === 'product'">
-                    <strong class="gs25_dx_identity" t-esc="state.task.row.cells[0]"/>
-                    <dl class="gs25_ws_facts mt-3">
-                        <div t-foreach="state.task.row.facts" t-as="fact" t-key="fact.label">
-                            <dt t-esc="fact.label"/><dd t-esc="fact.value"/>
-                        </div>
-                    </dl>
-                </t>
-                <form t-else="" class="d-grid gap-3" t-att-class="{ 'gs25_qc_editor': state.task.key === 'save_quality' }"
-                      t-on-submit.prevent="executeProposal">
-                    <t t-if="state.task.operation">
-                        <t t-if="state.task.count_line">
-                            <t t-set="line" t-value="state.task.count_line"/>
-                            <section class="gs25_count_drawer_data">
-                                <h3 t-esc="line.product"/>
-                                <p t-esc="[line.code, line.barcode, line.lot].filter((value) => value).join(' · ')"/>
-                                <dl class="gs25_ws_facts">
-                                    <div><dt>HSD</dt><dd t-esc="line.expiry || '—'"/></div>
-                                    <div><dt>DW giao</dt><dd><t t-esc="displayQty(line.shipped)"/> <t t-esc="line.shipped_uom"/></dd></div>
-                                    <div><dt>Chênh lệch đã lưu</dt><dd t-esc="displayQty(line.delta)"/></div>
-                                    <div><dt>ĐVT thực đếm</dt><dd t-esc="line.uom"/></div>
-                                </dl>
-                            </section>
-                        </t>
-                        <strong t-elif="state.task.identity" t-esc="state.task.identity"/>
-                        <ul t-if="!state.task.count_line &amp;&amp; state.task.facts?.length">
-                            <li t-foreach="state.task.facts" t-as="fact" t-key="fact_index" t-esc="fact"/>
-                        </ul>
-                        <p t-if="state.task.quality" class="gs25_rc_qc_hint">Đối chiếu lô và HSD, ghi đơn vị thực tế. Lượng đạt, không đạt và chờ xác minh phải khớp lượng thực đếm. Phiên QC chỉ được chốt từ phiếu.</p>
-                        <label t-if="state.task.quality" class="d-flex align-items-start gap-2 gs25_qc_acknowledgement">
-                            <input type="checkbox" t-att-checked="state.task.calculateQuality" t-on-change="toggleQualityCalculation"/>
-                            <span>Tôi đã kiểm tra thực tế lô này. Tính nháp lượng đạt từ thực đếm.</span>
-                        </label>
-                        <div t-foreach="state.task.fields || []" t-as="field" t-key="field.name">
-                            <label t-if="field.type === 'boolean'" class="d-flex gap-2 align-items-center">
-                                <input type="checkbox" t-model="state.task.values[field.name]"
-                                       t-on-change="() => this.fieldChanged(field)"/>
-                                <t t-esc="field.label"/>
-                            </label>
-                            <label t-elif="field.type === 'select'" class="d-block">
-                                <t t-esc="field.label"/>
-                                <select class="form-select" t-model="state.task.values[field.name]"
-                                        t-on-change="() => this.fieldChanged(field)">
-                                    <option value="">Chọn kết quả</option>
-                                    <option t-foreach="field.choices" t-as="choice" t-key="choice[0]"
-                                            t-att-value="choice[0]" t-esc="choice[1]"/>
-                                </select>
-                            </label>
-                            <div t-elif="field.name === 'accepted_qty' &amp;&amp; state.task.calculateQuality">
-                                <label>
-                                    Lượng đạt · dự tính
-                                    <output class="form-control" aria-live="polite" t-esc="calculatedQuality ?? '—'"/>
-                                </label>
-                            </div>
-                            <label t-else="" class="d-block">
-                                <t t-esc="field.label"/>
-                                <input class="form-control" t-att-type="field.type" t-att-step="field.name === 'counted_qty' &amp;&amp; state.task.count_line ? state.task.count_line.rounding : 'any'" min="0"
-                                       t-att-required="field.type === 'number'"
-                                       t-model="state.task.values[field.name]" t-on-input="() => this.fieldChanged(field)"/>
-                            </label>
-                        </div>
-                    </t>
-                    <t t-elif="state.task.key === 'adjust'">
-                        <strong class="gs25_dx_identity" t-esc="state.task.row.cells[0]"/>
-                        <label>Lượng duyệt
-                            <input class="form-control" type="number" step="any" min="0" required="required"
-                                   t-model="state.task.quantity" t-on-input="() => this.markDirty(true)"/>
-                        </label>
-                        <label>Lý do điều chỉnh
-                            <textarea class="form-control" t-model="state.task.reason" t-on-input="() => this.markDirty(true)"/>
-                        </label>
-                        <dl class="gs25_ws_facts">
-                            <div t-foreach="state.task.row.facts" t-as="fact" t-key="fact.label">
-                                <dt t-esc="fact.label"/><dd t-esc="fact.value"/>
-                            </div>
-                        </dl>
-                    </t>
-                    <t t-elif="state.task.key === 'remove'">
-                        <p>Phạm vi xác nhận gồm mọi dòng đã chọn, kể cả dòng ở trang hoặc bộ lọc khác.</p>
-                        <ul class="gs25_dx_selection">
-                            <li t-foreach="selectedRows" t-as="row" t-key="row[0]" t-esc="row[1]"/>
-                        </ul>
-                    </t>
-                    <button t-foreach="state.task.menu || []" t-as="choice" t-key="choice.key" type="button"
-                            class="btn btn-outline-primary" t-att-disabled="state.busy"
-                            t-on-click="() => this.runLineAction(choice)" t-esc="choice.label"/>
-                    <button t-if="!state.task.menu" type="submit" class="btn btn-primary" t-att-disabled="state.busy">
-                        <t t-esc="state.task.key === 'adjust' ? 'Lưu điều chỉnh' : state.task.key === 'save_quality' ? 'Lưu kết quả QC' : state.task.key === 'save_count' ? 'Lưu thực đếm' : state.task.label"/>
-                    </button>
-                    <button t-if="['save_count','save_quality'].includes(state.task.key)" type="button"
-                            class="btn btn-outline-primary" t-att-disabled="state.busy"
-                            t-on-click="saveAndContinue">Lưu và mở dòng tiếp</button>
-                    <button t-if="state.task.key === 'save_quality'" type="button" class="btn btn-link"
-                            t-att-disabled="state.busy" t-on-click="openQualityEvidence">Nguyên nhân, phân bổ và minh chứng</button>
-                </form>
-            </aside>
+            <t t-if="receivingDrawer" t-portal="'body'">
+                <div class="gs25_receiving_drawer_layer gs25_ws gs25_document gs25_stitch"
+                     t-att-class="{ gs25_receipt_stitch: props.kind === 'receipt' }">
+                    <t t-call="gs25_replenishment.DocumentTask"/>
+                </div>
+            </t>
+            <t t-else="" t-call="gs25_replenishment.DocumentTask"/>
         </section>
     </t>
+
+    <t t-name="gs25_replenishment.DocumentTask">
+        <button t-if="receivingDrawer || (state.task?.key === 'dispatch_product' || ['save_count','save_quality','receipt_preview','case_line'].includes(state.task?.key))" class="gs25_dw_drawer_backdrop" type="button"
+                    tabindex="-1" aria-label="Đóng chi tiết sản phẩm" t-on-click="closeTask" t-on-wheel="drawerBackdropWheel"/>
+        <aside t-if="state.task" class="gs25_dx_task" aria-label="Thao tác chứng từ"
+               t-att-role="receivingDrawer ? 'dialog' : undefined"
+               t-att-aria-modal="receivingDrawer ? 'true' : undefined"
+               t-on-keydown="taskKeydown">
+            <header class="d-flex align-items-start justify-content-between gap-2">
+                <h2 t-ref="taskHeading" tabindex="-1" t-esc="state.task.label"/>
+                <button type="button" class="btn-close" aria-label="Đóng"
+                        t-att-disabled="state.busy" t-on-click="closeTask"/>
+            </header>
+            <div t-if="receivingDrawer" class="gs25_receiving_drawer_body" tabindex="0"
+                 role="region" aria-label="Nội dung chi tiết">
+                <t t-call="gs25_replenishment.DocumentTaskBody"/>
+            </div>
+            <t t-else="" t-call="gs25_replenishment.DocumentTaskBody"/>
+        </aside>
+    </t>
+
+    <t t-name="gs25_replenishment.DocumentTaskBody">
+        <p t-if="state.actionError" role="alert" class="alert alert-warning" t-esc="state.actionError"/>
+        <button t-if="state.uncertain" type="button" class="btn btn-outline-primary"
+                t-att-disabled="state.busy" t-on-click="reconcileDocument">
+            Đối chiếu trạng thái máy chủ
+        </button>
+        <t t-elif="state.task.key === 'receipt_preview'" t-call="gs25_replenishment.ReceiptRowPreview"/>
+        <t t-elif="state.task.case_line" t-call="gs25_replenishment.CaseLineDrawer"/>
+        <t t-elif="state.task.key === 'dispatch_product'" t-call="gs25_replenishment.DispatchProductDetails"/>
+        <t t-elif="state.task.key === 'trip'">
+            <p t-esc="state.task.row.cells[3]"/>
+            <button t-if="state.task.detail" class="btn btn-primary mb-2" type="button"
+                    t-on-click="() => this.openNative(state.task.row)">
+                <t t-if="state.task.row.kind === 'receipt'">Mở phiếu nhận</t>
+                <t t-else="">Mở phiếu xuất</t>
+            </button>
+            <p t-if="state.task.detail" t-esc="state.task.detail.guidance"/>
+            <div t-if="state.task.detail?.links.length" class="gs25_ws_links">
+                <button t-foreach="state.task.detail.links" t-as="link" t-key="link_index"
+                        type="button" class="btn btn-sm btn-link"
+                        t-on-click="() => this.openNative(link)" t-esc="link.title"/>
+            </div>
+            <p t-if="state.task.loading" role="status" aria-busy="true">Đang tải chi tiết chuyến…</p>
+            <WorkspaceTable t-if="state.task.preview" data="state.task.preview" onPage.bind="loadTrip"/>
+        </t>
+        <t t-elif="state.task.key === 'product' &amp;&amp; stitchDX" t-call="gs25_replenishment.OrderedProductDetails"/>
+        <t t-elif="state.task.key === 'product'">
+            <strong class="gs25_dx_identity" t-esc="state.task.row.cells[0]"/>
+            <dl class="gs25_ws_facts mt-3">
+                <div t-foreach="state.task.row.facts" t-as="fact" t-key="fact.label">
+                    <dt t-esc="fact.label"/><dd t-esc="fact.value"/>
+                </div>
+            </dl>
+        </t>
+        <form t-else="" class="d-grid gap-3" t-att-class="{ 'gs25_qc_editor': state.task.key === 'save_quality' }"
+              t-on-submit.prevent="executeProposal">
+            <t t-if="state.task.operation">
+                <t t-if="state.task.count_line">
+                    <t t-set="line" t-value="state.task.count_line"/>
+                    <section class="gs25_count_drawer_data">
+                        <h3 t-esc="line.product"/>
+                        <p t-esc="[line.code, line.barcode, line.lot].filter((value) => value).join(' · ')"/>
+                        <dl class="gs25_ws_facts">
+                            <div><dt>HSD</dt><dd t-esc="line.expiry || '—'"/></div>
+                            <div><dt>DW giao</dt><dd><t t-esc="displayQty(line.shipped)"/> <t t-esc="line.shipped_uom"/></dd></div>
+                            <div><dt>Chênh lệch đã lưu</dt><dd t-esc="displayQty(line.delta)"/></div>
+                            <div><dt>ĐVT thực đếm</dt><dd t-esc="line.uom"/></div>
+                        </dl>
+                    </section>
+                </t>
+                <strong t-elif="state.task.identity" t-esc="state.task.identity"/>
+                <ul t-if="!state.task.count_line &amp;&amp; state.task.facts?.length">
+                    <li t-foreach="state.task.facts" t-as="fact" t-key="fact_index" t-esc="fact"/>
+                </ul>
+                <p t-if="state.task.quality" class="gs25_rc_qc_hint">Đối chiếu lô và HSD, ghi đơn vị thực tế. Lượng đạt, không đạt và chờ xác minh phải khớp lượng thực đếm. Phiên QC chỉ được chốt từ phiếu.</p>
+                <label t-if="state.task.quality" class="d-flex align-items-start gap-2 gs25_qc_acknowledgement">
+                    <input type="checkbox" t-att-checked="state.task.calculateQuality" t-on-change="toggleQualityCalculation"/>
+                    <span>Tôi đã kiểm tra thực tế lô này. Tính nháp lượng đạt từ thực đếm.</span>
+                </label>
+                <div t-foreach="state.task.fields || []" t-as="field" t-key="field.name">
+                    <label t-if="field.type === 'boolean'" class="d-flex gap-2 align-items-center">
+                        <input type="checkbox" t-model="state.task.values[field.name]"
+                               t-on-change="() => this.fieldChanged(field)"/>
+                        <t t-esc="field.label"/>
+                    </label>
+                    <label t-elif="field.type === 'select'" class="d-block">
+                        <t t-esc="field.label"/>
+                        <select class="form-select" t-model="state.task.values[field.name]"
+                                t-on-change="() => this.fieldChanged(field)">
+                            <option value="">Chọn kết quả</option>
+                            <option t-foreach="field.choices" t-as="choice" t-key="choice[0]"
+                                    t-att-value="choice[0]" t-esc="choice[1]"/>
+                        </select>
+                    </label>
+                    <div t-elif="field.name === 'accepted_qty' &amp;&amp; state.task.calculateQuality">
+                        <label>
+                            Lượng đạt · dự tính
+                            <output class="form-control" aria-live="polite" t-esc="calculatedQuality ?? '—'"/>
+                        </label>
+                    </div>
+                    <label t-else="" class="d-block">
+                        <t t-esc="field.label"/>
+                        <input class="form-control" t-att-type="field.type" t-att-step="field.name === 'counted_qty' &amp;&amp; state.task.count_line ? state.task.count_line.rounding : 'any'" min="0"
+                               t-att-required="field.type === 'number'"
+                               t-model="state.task.values[field.name]" t-on-input="() => this.fieldChanged(field)"/>
+                    </label>
+                </div>
+            </t>
+            <t t-elif="state.task.key === 'adjust'">
+                <strong class="gs25_dx_identity" t-esc="state.task.row.cells[0]"/>
+                <label>Lượng duyệt
+                    <input class="form-control" type="number" step="any" min="0" required="required"
+                           t-model="state.task.quantity" t-on-input="() => this.markDirty(true)"/>
+                </label>
+                <label>Lý do điều chỉnh
+                    <textarea class="form-control" t-model="state.task.reason" t-on-input="() => this.markDirty(true)"/>
+                </label>
+                <dl class="gs25_ws_facts">
+                    <div t-foreach="state.task.row.facts" t-as="fact" t-key="fact.label">
+                        <dt t-esc="fact.label"/><dd t-esc="fact.value"/>
+                    </div>
+                </dl>
+            </t>
+            <t t-elif="state.task.key === 'remove'">
+                <p>Phạm vi xác nhận gồm mọi dòng đã chọn, kể cả dòng ở trang hoặc bộ lọc khác.</p>
+                <ul class="gs25_dx_selection">
+                    <li t-foreach="selectedRows" t-as="row" t-key="row[0]" t-esc="row[1]"/>
+                </ul>
+            </t>
+            <button t-foreach="state.task.menu || []" t-as="choice" t-key="choice.key" type="button"
+                    class="btn btn-outline-primary" t-att-disabled="state.busy"
+                    t-on-click="() => this.runLineAction(choice)" t-esc="choice.label"/>
+            <button t-if="!state.task.menu" type="submit" class="btn btn-primary" t-att-disabled="state.busy">
+                <t t-esc="state.task.key === 'adjust' ? 'Lưu điều chỉnh' : state.task.key === 'save_quality' ? 'Lưu kết quả QC' : state.task.key === 'save_count' ? 'Lưu thực đếm' : state.task.label"/>
+            </button>
+            <button t-if="['save_count','save_quality'].includes(state.task.key)" type="button"
+                    class="btn btn-outline-primary" t-att-disabled="state.busy"
+                    t-on-click="saveAndContinue">Lưu và mở dòng tiếp</button>
+            <button t-if="state.task.key === 'save_quality'" type="button" class="btn btn-link"
+                    t-att-disabled="state.busy" t-on-click="openQualityEvidence">Nguyên nhân, phân bổ và minh chứng</button>
+        </form>
+    </t>
+
     <t t-name="gs25_replenishment.OrderedProposal">
         <div class="gs25_ws_doc_header gs25_stitch_header">
             <div class="gs25_stitch_title">

@@ -1043,3 +1043,46 @@
     margin-block: 8px;
     .o_progressbar { min-width: 120px; flex: 1; }
 }
+
+
+// Receiving row drawers mount at body level, below native Odoo dialogs.
+.gs25_receiving_drawer_layer.gs25_document {
+    position: fixed;
+    inset: 0;
+    z-index: $zindex-modal-backdrop - 1;
+    background: transparent;
+
+    > .gs25_dw_drawer_backdrop {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        background: rgba(33, 37, 41, .42);
+        border: 0;
+        touch-action: none;
+    }
+
+    > .gs25_dx_task {
+        position: absolute;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        width: 672px;
+        margin: 0;
+        padding: 0;
+
+        > header {
+            flex: 0 0 auto;
+            padding: 16px 24px 12px;
+            border-bottom: 1px solid var(--stitch-border);
+        }
+    }
+
+    .gs25_receiving_drawer_body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: auto;
+        overscroll-behavior: contain;
+        padding: 16px 24px;
+    }
+}

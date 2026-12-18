@@ -378,10 +378,35 @@ class GS25Document extends Component {
         this.state.task = task;
     }
 
+    get receivingDrawer() {
+        const task = this.state.task;
+        return Boolean(task?.case_line || (this.props.kind === "receipt" &&
+            ["save_count", "save_quality", "receipt_preview"].includes(task?.key)));
+    }
+
+    drawerBackdropWheel(event) {
+        if (this.receivingDrawer) {
+            event.preventDefault();
+        }
+    }
+
     taskKeydown(event) {
         if (event.key === "Escape") {
             event.stopPropagation();
             return this.closeTask();
+        }
+        if (event.key !== "Tab" || !this.receivingDrawer) {
+            return;
+        }
+        const controls = Array.from(event.currentTarget.querySelectorAll(
+            "button:enabled, a[href], input:enabled, select:enabled, textarea:enabled, [tabindex='0']"
+        )).filter((control) => control.tabIndex >= 0 && control.getClientRects().length);
+        const first = controls[0];
+        const last = controls.at(-1);
+        const focused = document.activeElement;
+        if (!controls.includes(focused) || (event.shiftKey ? focused === first : focused === last)) {
+            event.preventDefault();
+            (event.shiftKey ? last : first)?.focus();
         }
     }
 
