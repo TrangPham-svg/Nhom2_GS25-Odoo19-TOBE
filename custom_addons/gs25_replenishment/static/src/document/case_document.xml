@@ -203,7 +203,10 @@
                 <ol class="gs25_case_history">
                     <li t-foreach="view.history" t-as="event" t-key="event.id">
                         <strong t-esc="event.label"/>
-                        <small><t t-esc="event.at"/> <t t-if="event.actor">· <t t-esc="event.actor"/></t></small>
+                        <t t-call="gs25_replenishment.ReceivingEventStamp">
+                            <t t-set="stamp" t-value="event.at"/>
+                            <t t-set="actor" t-value="event.actor"/>
+                        </t>
                         <p t-if="event.note" t-esc="event.note"/>
                     </li>
                 </ol>

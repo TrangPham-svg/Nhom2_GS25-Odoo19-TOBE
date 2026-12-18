@@ -264,8 +264,10 @@
                 <div>
                     <dt t-esc="event.label"/>
                     <dd t-if="event.date">
-                        <small t-esc="event.date"/>
-                        <small t-if="event.user"> · <t t-esc="event.user"/></small>
+                        <t t-call="gs25_replenishment.ReceivingEventStamp">
+                            <t t-set="stamp" t-value="event.date"/>
+                            <t t-set="actor" t-value="event.user"/>
+                        </t>
                     </dd>
                 </div>
                 <dd><span class="gs25_stitch_badge" t-att-class="{ gs25_stitch_done: !!event.date }"

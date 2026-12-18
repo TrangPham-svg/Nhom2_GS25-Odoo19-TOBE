@@ -641,6 +641,7 @@
         border-block-end: 1px solid var(--stitch-border);
 
         &:last-child { border-block-end: 0; }
+        > div { min-width: 0; }
         dt { color: var(--stitch-ink); font-size: 14px; }
         dd { margin: 0; }
     }
@@ -846,7 +847,7 @@
         padding: 7px 0;
         border-block-end: 1px solid var(--stitch-border);
 
-        dd { text-align: end; }
+        dd { min-width: 0; text-align: end; }
     }
     .gs25_rc_tools { margin-bottom: 8px; .form-select { width: auto; } }
     .gs25_rc_units, .gs25_rc_links {
@@ -1085,4 +1086,12 @@
         overscroll-behavior: contain;
         padding: 16px 24px;
     }
+}
+
+.gs25_receiving_event_stamp {
+    display: block;
+    overflow-wrap: anywhere;
+
+    > span { display: block; font-weight: 600; }
+    > small { display: block; color: var(--stitch-muted); font-size: .875em; }
 }

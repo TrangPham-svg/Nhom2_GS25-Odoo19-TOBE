@@ -80,8 +80,12 @@
                         <dl class="gs25_rc_events">
                             <div t-foreach="receiptView.events" t-as="event" t-key="event.label">
                                 <dt t-esc="event.label"/>
-                                <dd><t t-esc="event.date || 'Chưa ghi nhận'"/>
-                                    <small t-if="event.actor"> · <t t-esc="event.actor"/></small></dd>
+                                <dd>
+                                    <t t-call="gs25_replenishment.ReceivingEventStamp">
+                                        <t t-set="stamp" t-value="event.date || 'Chưa ghi nhận'"/>
+                                        <t t-set="actor" t-value="event.actor"/>
+                                    </t>
+                                </dd>
                             </div>
                         </dl>
                     </section>
@@ -301,5 +305,11 @@
                 <div><dt>Chờ xác minh</dt><dd t-esc="displayQty(line.pending)"/></div>
             </t>
         </dl>
+    </t>
+    <t t-name="gs25_replenishment.ReceivingEventStamp">
+        <span class="gs25_receiving_event_stamp">
+            <span t-esc="stamp"/>
+            <small t-if="actor" t-esc="actor"/>
+        </span>
     </t>
 </templates>
