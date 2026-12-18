@@ -60,6 +60,8 @@
         <div class="gs25_stitch_panel gs25_case_info">
             <section class="gs25_case_next"><i class="fa fa-info-circle" aria-hidden="true"/>
                 <div><strong>Việc cần thực hiện tiếp theo</strong><p t-esc="view.next"/></div>
+                <div t-if="view.operator"><strong>Phụ trách bước tiếp theo</strong><p t-esc="view.operator"/></div>
+                <strong t-if="view.overdue" class="gs25_case_overdue">Đã quá hạn xử lý hoặc phản hồi</strong>
             </section>
             <section class="gs25_case_card">
                 <h2>Thông tin hồ sơ</h2>
@@ -116,36 +118,62 @@
                         <input aria-label="Tìm sản phẩm hoặc lô" type="search" class="form-control" maxlength="120"
                                placeholder="Tìm tên, mã sản phẩm hoặc lô" t-model="state.query"/>
                         <button type="submit" class="btn btn-outline-primary" t-att-disabled="state.busy">Tìm</button>
+                        <select class="form-select" aria-label="Lọc dòng ngoại lệ" t-att-value="state.filter"
+                                t-on-change="(event) => this.changeFilter(event.target.value)">
+                            <option value="all">Tất cả dòng</option>
+                            <t t-if="isKD">
+                                <option value="rejected">Không đạt QC</option><option value="verify">Chờ xác minh</option>
+                                <option value="physical">Đã giữ vật lý</option><option value="posted">Đã cách ly Odoo</option>
+                            </t>
+                            <t t-else="">
+                                <option value="shortage">Thiếu</option><option value="excess">Thừa</option>
+                                <option value="wrong">Sai sản phẩm</option><option value="extra">Ngoài danh sách</option>
+                            </t>
+                            <option value="planned">Có phương án</option>
+                        </select>
                     </form>
                     <div t-if="state.data" t-ref="table">
                         <WorkspaceTable data="state.data" onPage.bind="changePage" onSelect="tableAction"
-                                        editorsOnly="true" actionLabel="'Chi tiết'"/>
+                                        editorsOnly="true" actionLabel="'Chi tiết'" compactPager="true"/>
                     </div>
                 </t>
             </t>
             <t t-elif="state.tab === 'documents'">
                 <h2>Chứng từ liên quan</h2>
-                <ul t-if="links.length" class="gs25_case_entries">
-                    <li t-foreach="links" t-as="doc" t-key="doc.kind + doc.id">
-                        <button class="gs25_stitch_link gs25_stitch_code" type="button"
-                                t-on-click="() => this.openNative(doc)" t-esc="doc.title"/>
-                    </li>
-                </ul>
-                <p t-else="" class="text-muted">Chưa có chứng từ nguồn khả dụng trong phạm vi quyền hiện tại.</p>
-                <t t-foreach="view.plans" t-as="plan" t-key="plan.id" t-call="gs25_replenishment.CasePlanDocuments"/>
+                <div class="table-responsive">
+                    <table class="table gs25_case_documents" t-if="links.length || view.plans.some((item) => item.documents.length)">
+                        <thead><tr><th>Loại</th><th>Mã chứng từ</th><th>Quan hệ</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                        <tbody>
+                            <tr t-foreach="links" t-as="doc" t-key="doc.kind + doc.id">
+                                <td t-esc="doc.role"/><td class="gs25_stitch_code" t-esc="doc.title"/>
+                                <td t-esc="doc.kind === 'case' || doc.kind === 'transfer' ? 'Cùng chuyến' : 'Nguồn hồ sơ'"/>
+                                <td t-esc="doc.status"/>
+                                <td><button class="gs25_stitch_link" type="button" t-att-aria-label="'Mở ' + doc.title"
+                                            t-on-click="() => this.openNative(doc)">Mở</button></td>
+                            </tr>
+                            <t t-foreach="view.plans" t-as="plan" t-key="plan.id">
+                                <tr t-foreach="plan.documents" t-as="doc" t-key="doc.model + doc.id">
+                                    <td t-esc="doc.role"/><td class="gs25_stitch_code" t-esc="doc.title"/>
+                                    <td><t t-esc="plan.title"/> · Xử lý trực tiếp</td><td t-esc="doc.status"/>
+                                    <td><a class="gs25_stitch_link" t-att-href="'/odoo/' + doc.model + '/' + doc.id">Mở</a></td>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+                    <p t-else="" class="text-muted">Chưa có chứng từ khả dụng trong phạm vi quyền hiện tại.</p>
+                </div>
             </t>
             <t t-elif="state.tab === 'case_evidence'">
                 <h2>Minh chứng hồ sơ</h2>
-                <ul t-if="view.evidence.length" class="gs25_case_entries">
-                    <li t-foreach="view.evidence" t-as="file" t-key="file.id">
-                        <a class="gs25_stitch_link" t-att-href="'/web/content/' + file.id + '?download=1'" t-esc="file.name"/>
-                    </li>
-                </ul>
-                <p t-else="" class="text-muted">Chưa có tệp minh chứng trong phạm vi quyền hiện tại.</p>
+                <button t-if="view.can_add_evidence" type="button" class="btn btn-outline-secondary btn-sm mb-2"
+                        t-on-click="() => this.chooseTab('case_lines')">Chọn dòng để bổ sung minh chứng</button>
+                <t t-set="files" t-value="view.evidence"/>
+                <t t-call="gs25_replenishment.CaseEvidenceList"/>
+                <p t-if="!files.length" class="text-muted">Chưa có tệp minh chứng trong phạm vi quyền hiện tại.</p>
             </t>
             <t t-elif="state.tab === 'case_plans'">
                 <h2>Phương án và tiến độ thực hiện</h2>
-                <p t-if="!view.plans.length" class="text-muted">Chưa có phương án xử lý được ghi nhận.</p>
+                <p t-if="!view.plans.length" class="text-muted"><strong>Chưa có phương án.</strong> <t t-esc="view.next"/></p>
                 <section t-foreach="view.plans" t-as="plan" t-key="plan.id" class="gs25_case_card gs25_case_plan">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <h3 class="m-0" t-esc="plan.title"/>
@@ -157,7 +185,11 @@
                         <div><dt>Đã thực hiện</dt><dd><t t-esc="displayQty(plan.done)"/> <t t-esc="plan.uom"/></dd></div>
                         <div><dt>Còn lại</dt><dd><t t-esc="displayQty(plan.remaining)"/> <t t-esc="plan.uom"/></dd></div>
                         <div t-if="plan.at"><dt>Mốc thực hiện</dt><dd t-esc="plan.at"/></div>
+                        <div t-if="plan.owner"><dt>Phụ trách chứng từ</dt><dd t-esc="plan.owner"/></div>
+                        <div t-if="plan.agreed_by"><dt>Người thống nhất</dt><dd t-esc="plan.agreed_by"/></div>
                     </dl>
+                    <progress t-if="plan.qty" t-att-value="plan.done" t-att-max="plan.qty" aria-label="Tiến độ phương án"/>
+                    <p t-if="plan.guidance" class="mt-2 mb-1" t-esc="plan.guidance"/>
                     <p t-if="plan.note" class="mb-1" t-esc="plan.note"/>
                     <t t-call="gs25_replenishment.CasePlanDocuments"/>
                     <button t-if="view.can_open_plans" type="button" class="btn btn-outline-secondary btn-sm mt-2"
@@ -165,7 +197,8 @@
                 </section>
             </t>
             <t t-elif="state.tab === 'case_history'">
-                <h2>Lịch sử xử lý</h2>
+                <h2>Lịch sử nghiệp vụ</h2>
+                <p class="text-muted">Trao đổi và ghi chú nội bộ nằm trong chatter của phiếu.</p>
                 <p t-if="!view.history.length" class="text-muted">Chưa có sự kiện xử lý.</p>
                 <ol class="gs25_case_history">
                     <li t-foreach="view.history" t-as="event" t-key="event.id">
@@ -184,5 +217,51 @@
                 <a class="gs25_stitch_link gs25_stitch_code" t-att-href="'/odoo/' + doc.model + '/' + doc.id" t-esc="doc.title"/>
             </li>
         </ul>
+    </t>
+    <t t-name="gs25_replenishment.CaseEvidenceList">
+        <ul t-if="files.length" class="gs25_case_files">
+            <li t-foreach="files" t-as="file" t-key="file.id">
+                <i class="fa fa-paperclip" aria-hidden="true"/>
+                <div>
+                    <strong t-esc="file.name"/>
+                    <small t-esc="[file.type, file.products?.join(', '), file.actor, file.at].filter((value) => value).join(' · ')"/>
+                </div>
+                <a class="gs25_stitch_link" t-att-href="'/web/content/' + file.id" target="_blank" rel="noopener">Xem</a>
+                <a class="gs25_stitch_link" t-att-href="'/web/content/' + file.id + '?download=1'">Tải xuống</a>
+            </li>
+        </ul>
+    </t>
+
+    <t t-name="gs25_replenishment.CaseLineDrawer">
+        <t t-set="line" t-value="state.task.case_line"/>
+        <section class="gs25_case_drawer">
+            <h3 t-esc="line.product"/>
+            <p t-esc="[line.code, line.lot, line.expiry].filter((value) => value).join(' · ')"/>
+            <span class="gs25_stitch_badge gs25_stitch_warning" t-esc="line.kind"/>
+            <dl class="gs25_ws_facts mt-3">
+                <div t-foreach="line.values" t-as="item" t-key="item.label">
+                    <dt t-esc="item.label"/><dd><t t-esc="displayQty(item.value)"/><small t-if="typeof item.value === 'number'" class="ms-1" t-esc="line.uom"/></dd>
+                </div>
+            </dl>
+            <p t-if="line.physical_state" t-esc="line.physical_state"/>
+            <section t-if="line.reason || line.notes.length">
+                <h4>Lý do và giải trình</h4>
+                <p t-if="line.reason" t-esc="line.reason"/>
+                <p t-foreach="line.notes" t-as="note" t-key="note_index" t-esc="note"/>
+            </section>
+            <section t-if="line.files.length">
+                <h4>Minh chứng</h4>
+                <t t-set="files" t-value="line.files"/>
+                <t t-call="gs25_replenishment.CaseEvidenceList"/>
+            </section>
+            <section class="gs25_case_task_next">
+                <h4>Việc tiếp theo</h4><p t-esc="state.detail.case.next"/>
+                <div class="d-flex flex-wrap gap-2">
+                    <button t-foreach="state.task.menu" t-as="command" t-key="command.key" type="button"
+                            t-att-class="command.key === 'case_explain' || command.key === 'case_plan' ? 'btn btn-primary btn-sm' : 'btn btn-outline-secondary btn-sm'"
+                            t-att-disabled="state.busy" t-on-click="() => this.runLineAction(command)" t-esc="command.label"/>
+                </div>
+            </section>
+        </section>
     </t>
 </templates>

@@ -175,6 +175,19 @@
 
     <t t-name="gs25_replenishment.ReceiptLines">
         <t t-set="countTab" t-value="state.tab === 'count'"/>
+        <section t-if="countTab" class="gs25_count_summary">
+            <div>
+                <strong t-esc="receiptView.count_confirmed ? 'Kiểm đếm đã chốt · Chỉ đọc' : 'Tiến độ kiểm đếm'"/>
+                <small t-if="!receiptView.count_confirmed">Nhập lượng, xác nhận từng dòng và lưu trước khi chốt.</small>
+            </div>
+            <progress t-att-value="receiptView.metrics[2].value" t-att-max="receiptView.metrics[2].total || 1"
+                      aria-label="Tiến độ xác nhận dòng kiểm đếm"/>
+            <strong><t t-esc="receiptView.metrics[2].value"/> / <t t-esc="receiptView.metrics[2].total || 0"/> dòng</strong>
+            <button t-if="Object.keys(state.countDrafts).length &amp;&amp; !receiptView.count_confirmed" type="button"
+                    class="btn btn-primary btn-sm" t-att-disabled="state.busy" t-on-click="saveCountDrafts">
+                Lưu kết quả kiểm đếm (<t t-esc="Object.keys(state.countDrafts).length"/>)
+            </button>
+        </section>
         <p t-if="countTab &amp;&amp; state.detail.discrepancy_count" class="gs25_rc_callout gs25_rc_callout_warning">
             <strong><t t-esc="state.detail.discrepancy_count"/> dòng có chênh lệch thực đếm</strong>
             <button type="button" class="gs25_stitch_link ms-2" t-on-click="openDiscrepancies">Mở dòng sai lệch</button>
@@ -205,7 +218,7 @@
                         <tr class="gs25_rc_groups">
                             <th colspan="2" scope="colgroup">Thông tin sản phẩm</th>
                             <th colspan="2" scope="colgroup">Thông tin lô</th>
-                            <th t-att-colspan="countTab ? 4 : 5" scope="colgroup" t-esc="countTab ? 'Đối chiếu kiểm đếm' : 'Kết quả kiểm tra chất lượng'"/>
+                            <th colspan="5" scope="colgroup" t-esc="countTab ? 'Đối chiếu kiểm đếm' : 'Kết quả kiểm tra chất lượng'"/>
                             <th colspan="2" scope="colgroup">Theo dõi</th>
                         </tr>
                         <tr>
@@ -213,6 +226,7 @@
                             <th scope="col">Mã lô</th><th scope="col">HSD</th>
                             <th scope="col">ĐVT</th><th t-if="countTab" scope="col" class="text-end">DW giao</th>
                             <th scope="col" class="text-end">Thực đếm</th>
+                            <th t-if="countTab" scope="col">Đã đếm</th>
                             <th t-if="countTab" scope="col" class="text-end">Chênh lệch</th>
                             <t t-else="">
                                 <th scope="col" class="text-end">Đạt</th><th scope="col" class="text-end">Không đạt</th>
@@ -230,13 +244,36 @@
                             <td t-esc="line.uom"/>
                             <td t-if="countTab" class="text-end"><t t-esc="displayQty(line.shipped)"/>
                                 <small t-if="line.shipped_uom !== line.uom" t-esc="line.shipped_uom"/></td>
-                            <td class="text-end" t-esc="displayQty(line.counted)"/>
-                            <td t-if="countTab" class="text-end" t-esc="line.delta > 0 ? '+' + displayQty(line.delta) : displayQty(line.delta)"/>
+                            <t t-set="draft" t-value="countTab ? countDraft(row) : null"/>
+                            <t t-set="canCount" t-value="countTab &amp;&amp; row.editor"/>
+                            <td class="text-end">
+                                <input t-if="canCount" class="form-control form-control-sm gs25_count_qty" type="number"
+                                       inputmode="decimal" min="0" t-att-step="line.rounding" t-att-value="countValue(row)"
+                                       t-att-aria-label="'Thực đếm ' + line.product + ' ' + (line.lot || '')"
+                                       t-att-disabled="state.busy"
+                                       t-on-input="(event) => this.updateCount(row, 'qty', event.currentTarget.value)"
+                                       t-on-keydown="countEnter"/>
+                                <t t-else="" t-esc="displayQty(line.counted)"/>
+                            </td>
+                            <td t-if="countTab" class="text-center">
+                                <input t-if="canCount" type="checkbox" class="form-check-input gs25_count_check"
+                                       t-att-aria-label="'Xác nhận đã đếm ' + line.product + ' ' + (line.lot || '')"
+                                       t-att-checked="draft?.confirmed ?? line.confirmed"
+                                       t-att-disabled="state.busy || countValue(row) === ''"
+                                       t-on-change="(event) => this.updateCount(row, 'confirmed', event.currentTarget.checked)"/>
+                                <span t-elif="line.confirmed" aria-label="Đã xác nhận">✓</span>
+                                <span t-else="">—</span>
+                            </td>
+                            <t t-set="delta" t-value="countTab ? countDelta(row) : null"/>
+                            <td t-if="countTab" class="text-end" t-esc="delta > 0 ? '+' + displayQty(delta) : displayQty(delta)"/>
                             <t t-else="">
                                 <td class="text-end" t-esc="displayQty(line.accepted)"/><td class="text-end" t-esc="displayQty(line.failed)"/>
                                 <td class="text-end" t-esc="displayQty(line.pending)"/>
                             </t>
-                            <td><span class="gs25_stitch_badge" t-att-class="line.tone ? 'gs25_stitch_' + line.tone : ''" t-esc="line.status"/></td>
+                            <td><span class="gs25_stitch_badge" t-att-class="line.tone ? 'gs25_stitch_' + line.tone : ''" t-esc="draft ? (draft.confirmed ? 'Đã tick · Chưa lưu' : 'Cần xác nhận') : line.status"/>
+                                <button t-if="draft" type="button" class="gs25_stitch_link d-block" t-att-disabled="state.busy"
+                                        t-on-click="() => this.discardCountDraft(row)">Bỏ sửa</button>
+                            </td>
                             <td><button type="button" class="gs25_stitch_link" t-att-data-ws-row="row.id"
                                         t-on-click="(event) => this.openReceiptRow(row, event)" t-esc="row.editor ? 'Mở' : 'Chi tiết'"/></td>
                         </tr>
@@ -244,7 +281,7 @@
                 </table>
             </div>
             <p t-else="" class="text-muted" t-esc="countTab ? 'Chưa có dòng đếm phù hợp.' : 'Chưa có dòng QC phù hợp. Chốt kiểm đếm trước khi thực hiện QC.'"/>
-            <WorkspacePager t-if="state.data.total" data="state.data" onPage.bind="changePage" position="'bottom'"/>
+            <WorkspacePager t-if="state.data.total > state.data.size" data="state.data" onPage.bind="changePage" position="'bottom'"/>
         </div>
         <small t-if="countTab">Số 0 đã xác nhận khác dòng chưa đếm. Sửa lượng cần đánh dấu đã kiểm đếm lại.</small>
         <small t-else="">Dòng QC nháp chưa được chốt. Lưu từng lô và xác nhận phiên khi đủ lượng và căn cứ.</small>

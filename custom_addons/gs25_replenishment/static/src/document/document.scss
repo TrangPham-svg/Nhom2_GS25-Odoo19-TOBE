@@ -975,3 +975,71 @@
         p { margin: 2px 0; white-space: pre-line; }
     }
 }
+
+.gs25_receipt_stitch .gs25_count_summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--stitch-border);
+    border-radius: 6px;
+    background: #eef7f7;
+
+    small { display: block; }
+    progress { flex: 1 1 100px; accent-color: var(--stitch-teal); }
+}
+.gs25_receipt_stitch .gs25_count_qty { min-width: 76px; max-width: 100px; margin-inline-start: auto; text-align: end; }
+.gs25_receipt_stitch .gs25_count_check { margin-top: 0; }
+.gs25_count_drawer_data {
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    padding: 12px;
+    h3 { font-size: 16px; margin-bottom: 4px; }
+}
+
+.gs25_case_stitch {
+    .gs25_ws_search .form-select { width: auto; }
+    .gs25_case_next { flex-wrap: wrap; gap: 8px 18px; }
+    .gs25_case_overdue { color: #a43819; }
+    .gs25_case_info { padding-block: 8px; }
+    .gs25_case_history li {
+        border-inline-start: 2px solid #dee2e6;
+        padding: 0 12px 12px;
+        margin-inline-start: 5px;
+    }
+    progress { width: 18rem; max-width: 100%; accent-color: #017e84; }
+}
+.gs25_case_files {
+    list-style: none;
+    padding-inline-start: 0;
+    li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        border-bottom: 1px solid #dee2e6;
+        padding: 8px 0;
+    }
+    div { flex: 1 1 120px; overflow-wrap: anywhere; }
+    small { display: block; }
+}
+.gs25_case_drawer {
+    h3 { font-size: 17px; }
+    h4 { font-size: 13px; font-weight: 700; }
+    section { margin-top: 12px; }
+    .gs25_case_task_next { border-top: 1px solid #dee2e6; padding-top: 10px; }
+}
+.gs25_exception_plan_form .gs25_plan_summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    background: #f8f9fa;
+    margin-block: 8px;
+    .o_progressbar { min-width: 120px; flex: 1; }
+}

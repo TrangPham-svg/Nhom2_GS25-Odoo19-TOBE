@@ -120,7 +120,7 @@ class StockPicking(models.Model):
             ],
             "metrics": [
                 {"label": _("Số SKU"), "value": len(products)},
-                {"label": _("Dòng lô kiểm đếm"), "value": len(counts) if counts or record.gs25_received_at else None},
+                {"label": _("Dòng kiểm đếm"), "value": len(counts) if counts or record.gs25_received_at else None},
                 {"label": _("Đã xác nhận thực đếm"), "value": len(counted), "total": len(counts) if counts else None},
                 {"label": _("Đã chốt QC"), "value": len(checked), "total": qc_total},
                 {"label": _("Dòng chênh lệch đếm"), "value": len(discrepancies), "tone": "warning"},
@@ -206,6 +206,7 @@ class StockPicking(models.Model):
         if tab == "count":
             fields = [
                 {"name": "counted_qty", "label": _("Lượng thực đếm"), "type": "number", "value": row.counted_qty},
+                {"name": "note", "label": _("Ghi chú kiểm đếm"), "type": "text", "value": row.note or ""},
                 {"name": "is_counted", "label": _("Đã kiểm đếm, kể cả khi lượng bằng 0"),
                  "type": "boolean", "value": row.is_counted},
             ]
@@ -247,6 +248,9 @@ class StockPicking(models.Model):
                 "shipped": row.shipped_qty, "shipped_uom": row.expected_uom_id.name,
                 "delta": row.difference_qty if row.is_counted and row.result != "wrong" else None,
                 "status": result["cells"][-1], "tone": tone, "confirmed": row.is_counted,
+                "saved_qty": row.counted_qty if row.is_counted or row.counted_qty else None,
+                "rounding": row.uom_id.rounding, "same_uom": row.expected_uom_id == row.uom_id,
+                "note": row.note or "", "result": row.result,
             })
         else:
             tone = "warning" if row.failed_qty or row.verification_qty else "done" if row.checked_at else ""
@@ -264,6 +268,8 @@ class StockPicking(models.Model):
                 "fields": fields, "row_id": row.id, "revision": [row.revision, str(row.write_date)],
                 "facts": facts, "identity": row.display_name,
             }
+            if tab == "count":
+                result["editor"]["count_line"] = common
             if tab == "quality":
                 result["editor"]["quality"] = {"counted": row.counted_qty, "rounding": row.uom_id.rounding}
         return result
@@ -282,7 +288,7 @@ class StockPicking(models.Model):
             raise ValidationError(_("Dòng hoặc phiên đã thay đổi. Tải lại trước khi lưu."))
         changes = {name: value for name, value in values.items() if name not in ("id", "revision")}
         if tab == "count":
-            allowed = {"is_counted", "counted_qty"}
+            allowed = {"is_counted", "counted_qty", "note"}
             if type(changes.get("is_counted")) is not bool:
                 raise ValidationError(_("Cần xác nhận trạng thái đã đếm."))
         else:

@@ -144,9 +144,11 @@ class StockPicking(models.Model):
         if (kind == "proposal" and record.state == "ordered" and tab == "products"
                 and filter_key in ("stored", "pending", "exceptions")):
             return self._gs25_workspace_dx_products(record, page, query, filter_key)
-        if not isinstance(tab, str) or not isinstance(filter_key, str) or filter_key not in (
-            "all", "unprocessed", "matched", "discrepancy",
-        ):
+        if not isinstance(tab, str) or not isinstance(filter_key, str):
+            raise AccessError(_("Bộ lọc hoặc nội dung không hợp lệ."))
+        if kind == "case" and tab == "case_lines":
+            return self._gs25_workspace_case_lines(record, page, query, filter_key)
+        if filter_key not in ("all", "unprocessed", "counted", "matched", "shortage", "excess", "discrepancy"):
             raise AccessError(_("Bộ lọc hoặc nội dung không hợp lệ."))
         if kind == "proposal" and filter_key == "all":
             if tab == "products":
@@ -155,8 +157,6 @@ class StockPicking(models.Model):
                 return self._gs25_workspace_dx_trips(record, page, query)
         if kind == "receipt" and tab == "shelf" and "shelf" in self._gs25_workspace_features(kind, record) and filter_key == "all":
             return self._gs25_workspace_shelf(record, page, query)
-        if kind == "case" and tab == "case_lines" and "case_lines" in self._gs25_workspace_features(kind, record) and filter_key == "all":
-            return self._gs25_workspace_case_lines(record, page, query)
         key = (kind, tab)
         count_domain = Domain("picking_id", "=", record.id)
         tables = {}
@@ -172,9 +172,14 @@ class StockPicking(models.Model):
             count_filter = {
                 "all": Domain.TRUE,
                 "unprocessed": Domain("is_counted", "=", False),
+                "counted": Domain("is_counted", "=", True),
                 "matched": Domain("result", "=", "matched"),
+                "shortage": Domain("result", "=", "shortage"),
+                "excess": Domain("result", "=", "excess"),
                 "discrepancy": Domain("is_counted", "=", True) & Domain("result", "not in", ["matched", "pending"]),
-            }[filter_key]
+            }.get(filter_key)
+            if count_filter is None:
+                raise AccessError(_("Bộ lọc kiểm đếm không hợp lệ."))
             tables.update({
                 ("receipt", "count"): (
                     self.env[COUNT], count_domain & current_count & count_filter,
@@ -386,7 +391,15 @@ class StockPicking(models.Model):
             except AccessError:
                 continue
             records = model.search(scope & Domain("id", "in", ids), order="id desc", limit=20)
-            links.extend({"kind": target, "id": item.id, "title": self._gs25_workspace_name(target, item)} for item in records)
+            for item in records:
+                link = {"kind": target, "id": item.id, "title": self._gs25_workspace_name(target, item)}
+                if kind == "case":
+                    link.update(status=self._gs25_workspace_status(target, item), role={
+                        "proposal": _("Đề xuất nguồn"), "dispatch": _("Xuất kho tổng"),
+                        "source_dispatch": _("Xuất kho tổng"), "receipt": _("Tiếp nhận nguồn"),
+                        "case": _("Hồ sơ cùng chuyến"), "transfer": item.picking_type_id.name if target == "transfer" else False,
+                    }[target])
+                links.append(link)
         return links
 
     def _gs25_workspace_cells(self, tab, row):

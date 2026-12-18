@@ -8,6 +8,7 @@ import { Dialog } from "@web/core/dialog/dialog";
 import { _t } from "@web/core/l10n/translation";
 import { roundPrecision } from "@web/core/utils/numbers";
 import { useService } from "@web/core/utils/hooks";
+import { session } from "@web/session";
 import { useSetupAction } from "@web/search/action_hook";
 
 const TABLE_TABS = new Set(["products", "shipments", "dispatch_plan", "moves", "count", "quality", "case_lines", "shelf"]);
@@ -25,7 +26,7 @@ class WorkspaceTable extends Component {
     static components = { WorkspacePager };
     static props = { data: Object, onPage: Function, onSelect: { type: Function, optional: true },
         onToggle: { type: Function, optional: true }, selected: { type: Object, optional: true },
-        actionLabel: { type: String, optional: true }, orderedProducts: { type: Boolean, optional: true }, editorsOnly: { type: Boolean, optional: true } };
+        compactPager: { type: Boolean, optional: true }, actionLabel: { type: String, optional: true }, orderedProducts: { type: Boolean, optional: true }, editorsOnly: { type: Boolean, optional: true } };
 }
 
 class WorkspaceDrawer extends Component {
@@ -52,6 +53,7 @@ class GS25Document extends Component {
             loading: Boolean(this.props.record.resId), error: null, detail: null, tab: "overview",
             task: null, actionError: null, busy: false, uncertain: false, selected: {}, data: null, query: "", filter: "all", dirty: false, showNative: false,
         });
+        this.state.countDrafts = {};
         this.request = 0;
         useEffect((task, heading) => {
             if (task && heading) {
@@ -68,6 +70,8 @@ class GS25Document extends Component {
         useEffect((id) => {
             ++this.request;
             this.dismissTask();
+            this.countStorageKey = `gs25.count.${session.db}.${session.uid}.${id}`;
+            this.state.countDrafts = this.props.kind === "receipt" ? this.readCountDrafts() : {};
             Object.assign(this.state, {
                 detail: null, data: null, error: null, selected: {}, query: "", filter: "all", showNative: false,
             });
@@ -115,7 +119,8 @@ class GS25Document extends Component {
     get filters() {
         return [
             ["all", _t("Tất cả")], ["unprocessed", _t("Chưa đếm")],
-            ["matched", _t("Khớp")], ["discrepancy", _t("Sai lệch")],
+            ["counted", _t("Đã đếm")], ["matched", _t("Khớp")],
+            ["shortage", _t("Thiếu")], ["excess", _t("Thừa")], ["discrepancy", _t("Sai lệch")],
         ];
     }
 
@@ -126,6 +131,109 @@ class GS25Document extends Component {
 
     get receiptView() {
         return this.state.detail?.receipt;
+    }
+
+    readCountDrafts() {
+        try {
+            return JSON.parse(browser.sessionStorage.getItem(this.countStorageKey)) || {};
+        } catch {
+            return {};
+        }
+    }
+
+    writeCountDrafts() {
+        browser.sessionStorage.setItem(this.countStorageKey, JSON.stringify(this.state.countDrafts));
+    }
+
+    countDraft(row) {
+        return this.state.countDrafts[row.id];
+    }
+
+    countValue(row) {
+        return this.countDraft(row)?.qty ?? row.receipt_line.saved_qty ?? "";
+    }
+
+    updateCount(row, field, value) {
+        if (!row.editor || this.state.busy) {
+            return;
+        }
+        const existing = this.countDraft(row);
+        const draft = existing || {
+            id: row.id, revision: row.editor.revision,
+            qty: this.countValue(row), confirmed: row.receipt_line.confirmed,
+        };
+        if (field === "qty" && String(draft.qty) !== String(value)) {
+            draft.confirmed = false;
+        }
+        draft[field] = value;
+        this.state.countDrafts[row.id] = draft;
+        this.writeCountDrafts();
+    }
+
+    discardCountDraft(row) {
+        delete this.state.countDrafts[row.id];
+        this.writeCountDrafts();
+    }
+
+    countEnter(event) {
+        if (event.key !== "Enter") {
+            return;
+        }
+        event.preventDefault();
+        const table = event.currentTarget.closest("tbody");
+        const inputs = [...table.querySelectorAll(".gs25_count_qty:not(:disabled)")];
+        inputs[inputs.indexOf(event.currentTarget) + 1]?.focus();
+    }
+
+    countDelta(row) {
+        const line = row.receipt_line;
+        const draft = this.countDraft(row);
+        if (!draft) {
+            return line.delta;
+        }
+        if (draft.qty === "" || !line.same_uom || line.result === "wrong") {
+            return null;
+        }
+        return roundPrecision(Number(draft.qty) - line.shipped, line.rounding);
+    }
+
+    async saveCountDrafts() {
+        if (this.state.busy || !this.state.detail) {
+            return;
+        }
+        const { kind, id } = this.state.detail;
+        const edits = Object.values(this.state.countDrafts);
+        const errors = [];
+        this.state.busy = true;
+        this.state.actionError = null;
+        try {
+            for (const draft of edits) {
+                if (draft.qty === "" || !Number.isFinite(Number(draft.qty)) || Number(draft.qty) < 0) {
+                    errors.push(_t("Có dòng chưa nhập lượng hợp lệ."));
+                    continue;
+                }
+                try {
+                    await this.runWorkspaceOperation(kind, id, "save_count", {
+                        id: draft.id, revision: draft.revision, counted_qty: Number(draft.qty),
+                        is_counted: draft.confirmed,
+                    });
+                    this.discardCountDraft(draft);
+                } catch (error) {
+                    errors.push(error.data?.message || _t("Chưa rõ kết quả lưu. Đối chiếu dòng với máy chủ."));
+                    if (!error.data) {
+                        break;
+                    }
+                }
+            }
+            await this.refreshDocument(kind, id);
+        } catch {
+            errors.push(_t("Không tải lại được bảng kiểm đếm."));
+        } finally {
+            this.state.busy = false;
+            if (errors.length) {
+                this.state.actionError = [...new Set(errors)].join(" ");
+            }
+        }
     }
 
     async openReceiptRow(row, event) {
@@ -236,6 +344,15 @@ class GS25Document extends Component {
 
     openOperation(command, trigger) {
         const values = Object.fromEntries((command.fields || []).map((field) => [field.name, field.value]));
+        if (command.key === "save_count") {
+            values.counted_qty = command.count_line.saved_qty ?? "";
+            const draft = this.state.countDrafts[command.row_id];
+            if (draft) {
+                values.counted_qty = draft.qty;
+                values.is_counted = draft.confirmed;
+                command = { ...command, revision: draft.revision };
+            }
+        }
         this.showTask({ ...command, operation: true, values }, trigger);
     }
 
@@ -345,6 +462,10 @@ class GS25Document extends Component {
     }
 
     async chooseCommand(command) {
+        if (command.key === "confirm_count" && Object.keys(this.state.countDrafts).length) {
+            this.state.actionError = _t("Lưu các dòng đang chỉnh sửa trước khi xác nhận hoàn tất kiểm đếm.");
+            return;
+        }
         if (command.key === "shelf_need") {
             return this.chooseTab("shelf");
         }
@@ -463,6 +584,9 @@ class GS25Document extends Component {
             const result = task.operation
                 ? await this.runWorkspaceOperation(kind, id, mode === "evidence" ? "quality_evidence" : task.key, operationValues)
                 : await this.call("gs25_workspace_proposal_action", id, task.key, values);
+            if (task.key === "save_count") {
+                this.discardCountDraft({ id: task.row_id });
+            }
             this.markDirty(false);
             if (result.wizard) {
                 this.state.busy = false;

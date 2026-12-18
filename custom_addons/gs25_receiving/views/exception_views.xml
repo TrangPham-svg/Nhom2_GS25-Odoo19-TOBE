@@ -375,6 +375,17 @@
                 <attribute name="create">false</attribute>
                 <attribute name="edit">false</attribute>
             </form>
+            <xpath expr="//div[@name='plan_title']" position="inside">
+                <div class="gs25_plan_summary">
+                    <div><strong>Đề xuất</strong><field name="quantity" readonly="1"/> <field name="uom_id" readonly="1"/></div>
+                    <div><strong>Đã thực hiện</strong><field name="executed_qty" readonly="1"/></div>
+                    <div><strong>Còn phải xử lý</strong><field name="remaining_plan_qty" readonly="1"/></div>
+                    <field name="executed_qty" widget="progressbar" nolabel="1" readonly="1"
+                           options="{'max_value': 'quantity'}"/>
+                    <field name="state" widget="badge" nolabel="1" decoration-success="state == 'executed'"
+                           decoration-warning="state == 'executing'"/>
+                </div>
+            </xpath>
         </field>
     </record>
     <record id="action_exception_sl" model="ir.actions.act_window">

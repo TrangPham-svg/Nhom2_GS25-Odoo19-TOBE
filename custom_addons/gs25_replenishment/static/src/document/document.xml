@@ -22,7 +22,7 @@
     <t t-name="gs25_replenishment.WorkspaceTable">
         <section class="gs25_ws_table_panel">
             <t t-if="props.data.rows.length">
-                <WorkspacePager t-if="!props.orderedProducts" data="props.data" onPage="props.onPage" position="'Phân trang đầu bảng'"/>
+                <WorkspacePager t-if="!props.orderedProducts &amp;&amp; !props.compactPager" data="props.data" onPage="props.onPage" position="'Phân trang đầu bảng'"/>
                 <div class="gs25_ws_table_scroll" tabindex="0" role="region" aria-label="Bảng dữ liệu">
                     <table class="table table-sm mb-0" t-att-class="{ 'gs25_dx_selectable': props.onToggle, 'gs25_stitch_products': props.orderedProducts }">
                         <thead>
@@ -64,7 +64,7 @@
                         </tr></tbody>
                     </table>
                 </div>
-                <WorkspacePager data="props.data" onPage="props.onPage" position="'Phân trang cuối bảng'"/>
+                <WorkspacePager t-if="!props.compactPager || props.data.total > props.data.size" data="props.data" onPage="props.onPage" position="'Phân trang cuối bảng'"/>
             </t>
             <div t-else="" class="gs25_ws_empty" role="status">
                 <strong>Chưa có dữ liệu phù hợp</strong>
@@ -233,6 +233,7 @@
                     Đối chiếu trạng thái máy chủ
                 </button>
                 <t t-elif="state.task.key === 'receipt_preview'" t-call="gs25_replenishment.ReceiptRowPreview"/>
+                <t t-elif="state.task.case_line" t-call="gs25_replenishment.CaseLineDrawer"/>
                 <t t-elif="state.task.key === 'dispatch_product'" t-call="gs25_replenishment.DispatchProductDetails"/>
                 <t t-elif="state.task.key === 'trip'">
                     <p t-esc="state.task.row.cells[3]"/>
@@ -262,8 +263,21 @@
                 <form t-else="" class="d-grid gap-3" t-att-class="{ 'gs25_qc_editor': state.task.key === 'save_quality' }"
                       t-on-submit.prevent="executeProposal">
                     <t t-if="state.task.operation">
-                        <strong t-if="state.task.identity" t-esc="state.task.identity"/>
-                        <ul t-if="state.task.facts?.length">
+                        <t t-if="state.task.count_line">
+                            <t t-set="line" t-value="state.task.count_line"/>
+                            <section class="gs25_count_drawer_data">
+                                <h3 t-esc="line.product"/>
+                                <p t-esc="[line.code, line.barcode, line.lot].filter((value) => value).join(' · ')"/>
+                                <dl class="gs25_ws_facts">
+                                    <div><dt>HSD</dt><dd t-esc="line.expiry || '—'"/></div>
+                                    <div><dt>DW giao</dt><dd><t t-esc="displayQty(line.shipped)"/> <t t-esc="line.shipped_uom"/></dd></div>
+                                    <div><dt>Chênh lệch đã lưu</dt><dd t-esc="displayQty(line.delta)"/></div>
+                                    <div><dt>ĐVT thực đếm</dt><dd t-esc="line.uom"/></div>
+                                </dl>
+                            </section>
+                        </t>
+                        <strong t-elif="state.task.identity" t-esc="state.task.identity"/>
+                        <ul t-if="!state.task.count_line &amp;&amp; state.task.facts?.length">
                             <li t-foreach="state.task.facts" t-as="fact" t-key="fact_index" t-esc="fact"/>
                         </ul>
                         <p t-if="state.task.quality" class="gs25_rc_qc_hint">Đối chiếu lô và HSD, ghi đơn vị thực tế. Lượng đạt, không đạt và chờ xác minh phải khớp lượng thực đếm. Phiên QC chỉ được chốt từ phiếu.</p>
@@ -294,7 +308,7 @@
                             </div>
                             <label t-else="" class="d-block">
                                 <t t-esc="field.label"/>
-                                <input class="form-control" t-att-type="field.type" step="any" min="0"
+                                <input class="form-control" t-att-type="field.type" t-att-step="field.name === 'counted_qty' &amp;&amp; state.task.count_line ? state.task.count_line.rounding : 'any'" min="0"
                                        t-att-required="field.type === 'number'"
                                        t-model="state.task.values[field.name]" t-on-input="() => this.fieldChanged(field)"/>
                             </label>
