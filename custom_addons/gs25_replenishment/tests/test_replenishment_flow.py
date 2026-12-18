@@ -1,6 +1,9 @@
 import base64
+import logging
 from ast import literal_eval
 from datetime import timedelta
+from time import perf_counter
+from unittest.mock import patch
 
 from lxml import etree
 from pytz import timezone
@@ -264,6 +267,224 @@ class TestGS25Replenishment(TransactionCase):
         )._gs25_generate_proposal()
 
     # 1. A01. CẤU HÌNH
+
+    def _adaptive_rule(self):
+        self.company.gs25_lead_days = 2
+        self.op_7up.write({
+            "product_min_qty": 10, "product_max_qty": 40, "gs25_minmax_method": "adaptive",
+            "gs25_cycle_days": 3, "gs25_safety_stock": 5, "gs25_safety_stock_set": True,
+        })
+        return self.op_7up
+
+    def _complete_pos_days(self, number):
+        sales = self.env["gs25.pos.sale.import"]
+        return patch.object(type(sales), "_gs25_complete_pos_dates", autospec=True,
+                            side_effect=lambda model, co, wh, start, end: {
+                                start + timedelta(days=i) for i in range(number)
+                            })
+
+    def _adaptive_pos(self, amount=140):
+        self._adjust_stock(self.product_7up, self.location, amount)
+        record = self._import([("ADV-SALE", 1, self._local_time(), "GS25-7UP", amount)])
+        record.action_process_stock()
+        return record
+
+    def _adaptive_move(self, qty, date, outgoing=False):
+        outside = self.env.ref("stock.stock_location_customers" if outgoing else "stock.stock_location_suppliers")
+        source, dest = (self.location, outside) if outgoing else (outside, self.location)
+        move = self.env["stock.move"].create({
+            "company_id": self.company.id, "product_id": self.product_7up.id,
+            "product_uom": self.product_7up.uom_id.id, "product_uom_qty": qty,
+            "location_id": source.id, "location_dest_id": dest.id,
+            "date": date,
+        })
+        move._action_confirm()
+        move.date = date
+        return move
+
+    def test_adaptive_01_07_09_16_19_formula_and_fixed(self):
+        self.assertEqual(self.op_7up.gs25_minmax_method, "fixed")
+        self.assertEqual(self.op_7up._gs25_get_suggested_qty(8), 32)
+        op = self._adaptive_rule()
+        for source, expected, unmet in [(100, 24, 0), (20, 18, 4), (5, 0, 22)]:
+            with self.subTest(mm_adv="07/16/17/18/19", source=source):
+                row = op._gs25_adaptive_calculation(8, 5, source, 2)
+                self.assertEqual((row["threshold"], row["target"], row["raw"], row["packed"]), (15, 30, 22, 24))
+                self.assertEqual(row["quantity"], expected)
+                self.assertEqual(row["unmet"], unmet)
+                self.assertLessEqual(row["quantity"], source)
+                self.assertLessEqual(8 + row["quantity"], 40)
+        self.assertEqual(op._gs25_adaptive_calculation(8, 5, 100, 2)["cap"], 30)
+        for f, q in [(12, 18), (15, 0), (16, 0), (-1, 36)]:
+            self.assertEqual(op._gs25_adaptive_calculation(f, 5, 100, 2)["quantity"], q)
+        self.assertEqual(op._gs25_get_suggested_qty(12), 0)
+        high = op._gs25_adaptive_calculation(8, 500, 100, 2)
+        self.assertEqual((high["threshold"], high["target"], high["quantity"]), (40, 40, 30))
+        self.assertIn("max", high["warnings"])
+        self.assertEqual(op._gs25_adaptive_calculation(8, 0, 100, 2)["threshold"], 10)
+
+    def test_adaptive_02_06_coverage_sales_and_missing_days(self):
+        self._adaptive_rule()
+        self._adaptive_pos()
+        history = self._import([("ADV-HISTORY", 1, self._local_time(), "GS25-7UP", 28)], purpose="historical")
+        history.action_confirm_historical()
+        excluded_today = self._import([("ADV-TODAY", 1, self._local_time(days_ago=0), "GS25-7UP", 1)])
+        excluded_today.action_process_stock()
+        invalid = self._import([("ADV-REFUND", 1, self._local_time(), "GS25-7UP", -2)])
+        self.assertEqual(invalid.error_count, 1)
+        model = self.env["gs25.pos.sale.import"]
+        with self._complete_pos_days(28):
+            result = model._gs25_adaptive_sales(self.product_7up | self.product_sw, self.company,
+                                               self.warehouse, fields.Datetime.now())
+        self.assertEqual(result["complete_days"], 28)
+        self.assertEqual(result["totals"].get(self.product_7up.id), 140)
+        self.assertEqual(result["totals"].get(self.product_sw.id, 0), 0)
+        self._adjust_stock(self.product_7up, self.location, -21)
+        with self._complete_pos_days(28):
+            line = self._generate().line_ids
+        self.assertEqual((line.replenishment_basis["ads"], line.suggested_qty), (5, 24))
+        self.assertEqual(line.replenishment_basis["forecast"], 8)
+        self.assertEqual(line.replenishment_basis["horizon"], 5)
+
+    def test_adaptive_04_05_safe_fallback_and_configuration(self):
+        self._adaptive_rule()
+        self._adjust_stock(self.product_7up, self.location, -22)
+        Model = self.env["gs25.replenishment.proposal"].with_user(self.staff)
+        for evidence in (0, 22, 23):
+            with self._complete_pos_days(evidence):
+                calc = Model._gs25_get_replenishment_candidates(self.company)[0]["replenishment_basis"]
+            self.assertEqual(calc["complete_days"], evidence)
+            self.assertEqual(calc["method"], "fixed" if evidence < 23 else "adaptive")
+            if evidence < 23:
+                self.assertEqual((calc["fallback"], calc["quantity"]), ("coverage", 32))
+        self.op_7up.gs25_safety_stock_set = False
+        with self._complete_pos_days(28):
+            calc = Model._gs25_get_replenishment_candidates(self.company)[0]["replenishment_basis"]
+        self.assertEqual((calc["fallback"], calc["quantity"]), ("configuration", 32))
+
+    def test_adaptive_10_12_eta_and_late_overflow(self):
+        self._adaptive_rule()
+        self._adaptive_pos()
+        self._adjust_stock(self.product_7up, self.location, -22)
+        now = fields.Datetime.now()
+        self._adaptive_move(12, now + timedelta(days=1), outgoing=True)
+        self._adaptive_move(10, now + timedelta(days=2))
+        self._adaptive_move(4, now - timedelta(days=1))
+        self._adaptive_move(40, now + timedelta(days=6))
+        self._adaptive_move(50, now + timedelta(days=7), outgoing=True)
+        canceled = self._adaptive_move(19, now + timedelta(days=2))
+        canceled._action_cancel()
+        with self._complete_pos_days(28):
+            line = self._generate().line_ids
+        calc = line.replenishment_basis
+        self.assertEqual((calc["eligible"], calc["incoming"], calc["outgoing"], calc["forecast"]), (8, 10, 12, 6))
+        self.assertEqual((calc["overdue_incoming"], calc["late_incoming"], calc["minimum_projected"]), (4, 40, -4))
+        self.assertIn("before_eta", calc["warnings"])
+        self.assertIn("late_overflow", calc["warnings"])
+
+        # Native stock moves normally have a date. Exercise absent ETA at the forecast boundary.
+        Move = self.env["stock.move"]
+        unknown = Move.new({"product_id": self.product_7up.id, "date": False})
+        Warehouse = type(self.warehouse)
+        f = self.warehouse._gs25_qualified_forecast(self.product_7up)
+        with patch.object(Warehouse, "_gs25_forecast_boundaries",
+                          return_value=(unknown, Move, {self.location.id})), patch.object(
+                              Warehouse, "_gs25_eligible_inbound_qty", return_value=2):
+            absent = self.warehouse._gs25_adaptive_forecast(
+                self.product_7up, f, now, {self.product_7up.id: now + timedelta(days=5)},
+            )[self.product_7up.id]
+        self.assertEqual((absent["incoming"], absent["unknown_incoming"]), (0, 2))
+
+    def test_adaptive_13_15_quality_and_incoming_transfer(self):
+        now = fields.Datetime.now()
+        expiry = now + timedelta(days=1)
+        self.lot_sw.expiration_date = expiry
+        horizons = {self.product_sw.id: now + timedelta(days=5)}
+        f = self.warehouse._gs25_qualified_forecast(self.product_sw)
+        self.assertEqual(self.warehouse._gs25_adaptive_forecast(self.product_sw, f, now, horizons)
+                         [self.product_sw.id]["eligible"], 10)
+        self.lot_sw.expiration_date = now - timedelta(days=1)
+        f = self.warehouse._gs25_qualified_forecast(self.product_sw)
+        self.assertEqual(self.warehouse._gs25_adaptive_forecast(self.product_sw, f, now, horizons)
+                         [self.product_sw.id]["eligible"], 0)
+        # A completed boundary receipt enters physical stock with no residual incoming.
+        now = fields.Datetime.now()
+        move = self._adaptive_move(4, now + timedelta(days=1))
+        products = self.product_7up
+        horizons = {products.id: now + timedelta(days=5)}
+        f = self.warehouse._gs25_qualified_forecast(products)
+        row = self.warehouse._gs25_adaptive_forecast(products, f, now, horizons)[products.id]
+        self.assertEqual((row["eligible"], row["incoming"]), (30, 4))
+        move.quantity = 4
+        move.picked = True
+        move._action_done()
+        f = self.warehouse._gs25_qualified_forecast(products)
+        row = self.warehouse._gs25_adaptive_forecast(products, f, now, horizons)[products.id]
+        self.assertEqual((row["eligible"], row["incoming"]), (34, 0))
+
+    def test_adaptive_20_21_revalidate_approval_and_repeat(self):
+        self._adaptive_rule()
+        self._adaptive_pos()
+        self._adjust_stock(self.product_7up, self.location, -22)
+        with self._complete_pos_days(28):
+            proposal = self._generate()
+            proposal.with_user(self.staff).action_submit()
+            proposal.with_user(self.manager).action_approve()
+            self.assertEqual(proposal.line_ids.approved_qty, 24)
+            self._adjust_stock(self.product_7up, self.location, 6)
+            with self.assertRaisesRegex(ValidationError, "duyệt lại"):
+                proposal.with_user(self.manager).action_create_supply_order()
+            self.assertFalse(proposal.picking_ids)
+            self.assertEqual(proposal.line_ids.approved_qty, 24)
+            self._adjust_stock(self.product_7up, self.location, -6)
+            proposal.with_user(self.manager).action_create_supply_order()
+            picks = proposal.picking_ids.ids
+            with self.assertRaises(ValidationError):
+                proposal.with_user(self.manager).action_create_supply_order()
+            self.assertEqual(proposal.picking_ids.ids, picks)
+
+    def test_adaptive_22_23_config_and_fractional_unit(self):
+        with self.assertRaises(AccessError):
+            self.op_7up.with_user(self.staff).gs25_minmax_method = "adaptive"
+        op = self._adaptive_rule()
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            op.gs25_cycle_days = -1
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            op.gs25_safety_stock = -1
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            op.write({"gs25_pack_qty": 0.123})
+        op.gs25_pack_qty = 0.25
+        row = op._gs25_adaptive_calculation(8.125, 5, 1.2, 2)
+        self.assertEqual((row["quantity"], row["cap"]), (1.0, 1.0))
+        self.assertFalse(op._gs25_is_order_multiple(0.26, 0.25))
+
+    def test_adaptive_24_candidates_50_100(self):
+        products = self.env["product.product"]
+        Model = self.env["gs25.replenishment.proposal"].with_user(self.staff)
+        Rule = self.env["stock.warehouse.orderpoint"].with_user(self.manager)
+        original = self.op_7up | self.op_sw | self.op_snack
+        original.active = False
+        with self._complete_pos_days(28):
+            for size in (50, 100):
+                batch = products.create([{
+                    "name": "ADV-PERF-%s" % i, "type": "consu", "is_storable": True,
+                } for i in range(len(products), size)])
+                products |= batch
+                for product in batch:
+                    self.env["stock.quant"]._update_available_quantity(product, self.central_warehouse.lot_stock_id, 20)
+                Rule.create([{
+                    "gs25_is_replenishment": True, "route_id": self.route.id, "product_id": product.id,
+                    "warehouse_id": self.warehouse.id, "location_id": self.location.id,
+                    "product_min_qty": 10, "product_max_qty": 40, "gs25_pack_qty": 2,
+                    "gs25_minmax_method": "adaptive", "gs25_cycle_days": 3, "gs25_safety_stock_set": True,
+                } for product in batch])
+                start = perf_counter()
+                values = Model._gs25_get_replenishment_candidates(self.company)
+                elapsed = perf_counter() - start
+                self.assertEqual(len(values), size)
+                self.assertTrue(all(item["replenishment_basis"]["method"] == "adaptive" for item in values))
+                logging.getLogger(__name__).info("MM-ADV-24 %d SKUs candidate time %.3f s", size, elapsed)
+
     def test_01_config(self):
         self.assertEqual(self.company._gs25_get_store_warehouse(), self.warehouse)
         self.assertEqual(self.company._gs25_get_store_location(), self.location)

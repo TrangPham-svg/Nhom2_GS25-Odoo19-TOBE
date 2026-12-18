@@ -274,10 +274,7 @@ class StockWarehouse(models.Model):
             ("gs25_proposal_id.state", "=", "ordered"),
         ])
 
-    def _gs25_qualified_forecast(self, products, *, lock=False):
-        stock = self._gs25_qualified_stock(products, lock=lock)
-        if not products:
-            return stock
+    def _gs25_forecast_boundaries(self, products, stock):
         locations = stock[products[0].id]["eligible_locations"]
         physical_locations = stock[products[0].id]["physical_locations"]
         moves = self.env["stock.move"].sudo().search([
@@ -285,36 +282,98 @@ class StockWarehouse(models.Model):
             ("state", "in", PENDING_MOVES), "|", ("location_id", "in", list(locations)),
             ("location_dest_id", "in", list(locations)),
         ], order="id")
-        reserved = defaultdict(float)
-        for row in stock.values():
-            row.update(incoming=0.0, outgoing=0.0)
-            for quant, eligible, _free in row["rows"]:
-                key = quant.location_id.id, quant.product_id.id, quant.lot_id.id or False
-                reserved[key] += max(0.0, min(eligible, quant.reserved_quantity))
-        inbound_budgets = {}
         blocked_sources = physical_locations - locations
         excluded_roots = set(self._gs25_excluded_stock_locations().ids)
-        boundary_inbound = self.env["stock.move"].sudo()
+        inbound_ids, outbound_ids = [], []
         for move in moves:
-            row = stock[move.product_id.id]
             source = move.location_id.id in locations
             destination = move.location_dest_id.id in locations
             if (destination and not source and move.location_id.id not in blocked_sources
                     and not excluded_roots.intersection(
                         int(node) for node in (move.location_id.parent_path or "").split("/") if node
                     )):
-                row["incoming"] += self._gs25_eligible_inbound_qty(move, inbound_budgets)
-                boundary_inbound |= move
+                inbound_ids.append(move.id)
             elif source and not destination:
-                row["outgoing"] += self._gs25_eligible_outbound_qty(move, reserved, locations)
-        staged = self._gs25_pending_store_receipts(products, locations)
-        upstream = boundary_inbound.move_orig_ids
+                outbound_ids.append(move.id)
+        inbound = moves.browse(inbound_ids)
+        upstream = inbound.move_orig_ids
         covered = upstream
         while upstream:
             upstream = upstream.move_orig_ids - covered
             covered |= upstream
-        for move in staged - covered:
+        staged = self._gs25_pending_store_receipts(products, locations) - covered
+        return inbound | staged, moves.browse(outbound_ids), locations
+
+    def _gs25_forecast_reservations(self, stock):
+        reserved = defaultdict(float)
+        for row in stock.values():
+            for quant, eligible, _free in row["rows"]:
+                key = (quant.location_id.id, quant.product_id.id, quant.lot_id.id or False)
+                reserved[key] += max(0.0, min(eligible, quant.reserved_quantity))
+        return reserved
+
+    def _gs25_qualified_forecast(self, products, *, lock=False):
+        stock = self._gs25_qualified_stock(products, lock=lock)
+        if not products:
+            return stock
+        inbound, outbound, locations = self._gs25_forecast_boundaries(products, stock)
+        reserved = self._gs25_forecast_reservations(stock)
+        for row in stock.values():
+            row.update(incoming=0.0, outgoing=0.0)
+        inbound_budgets = {}
+        for move in inbound:
             stock[move.product_id.id]["incoming"] += self._gs25_eligible_inbound_qty(move, inbound_budgets)
+        for move in outbound:
+            stock[move.product_id.id]["outgoing"] += self._gs25_eligible_outbound_qty(move, reserved, locations)
         for row in stock.values():
             row["forecast"] = row["eligible"] + row["incoming"] - row["outgoing"]
         return stock
+
+    def _gs25_adaptive_forecast(self, products, stock, now, horizons):
+        if not products:
+            return {}
+        inbound, outbound, locations = self._gs25_forecast_boundaries(products, stock)
+        reserved = self._gs25_forecast_reservations({p.id: stock[p.id] for p in products})
+        events = {p.id: defaultdict(float) for p in products}
+        tails = {p.id: defaultdict(float) for p in products}
+        result = {p.id: dict(eligible=stock[p.id]["eligible"], incoming=0.0, outgoing=0.0,
+                            late_incoming=0.0, overdue_incoming=0.0, unknown_incoming=0.0)
+                  for p in products}
+        budgets = {}
+        for move in inbound.sorted(lambda m: (not m.date or m.date < now, m.date or datetime.max, m.id)):
+            product_id = move.product_id.id
+            row = result[product_id]
+            quantity = self._gs25_eligible_inbound_qty(move, budgets)
+            if not move.date:
+                row["unknown_incoming"] += quantity
+            elif move.date < now:
+                row["overdue_incoming"] += quantity
+            elif move.date > horizons[product_id]:
+                row["late_incoming"] += quantity
+                tails[product_id][move.date] += quantity
+            else:
+                row["incoming"] += quantity
+                events[product_id][move.date] += quantity
+        for move in outbound.sorted(lambda m: (m.date or now, m.id)):
+            product_id = move.product_id.id
+            date = max(now, move.date or now)
+            quantity = self._gs25_eligible_outbound_qty(move, reserved, locations)
+            if date > horizons[product_id]:
+                tails[product_id][date] -= quantity
+            else:
+                result[product_id]["outgoing"] += quantity
+                events[product_id][date] -= quantity
+        for product_id, row in result.items():
+            projected = row["eligible"]
+            minimum = projected
+            for date in sorted(events[product_id]):
+                projected += events[product_id][date]
+                minimum = min(minimum, projected)
+            row["forecast"] = row["eligible"] + row["incoming"] - row["outgoing"]
+            row["minimum_projected"] = minimum
+            projected = peak = row["forecast"]
+            for date in sorted(tails[product_id]):
+                projected += tails[product_id][date]
+                peak = max(peak, projected)
+            row["late_peak"] = peak
+        return result

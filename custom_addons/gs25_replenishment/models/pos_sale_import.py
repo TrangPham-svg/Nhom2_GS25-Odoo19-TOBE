@@ -1,3 +1,4 @@
+from collections import defaultdict
 import base64
 import csv
 import hashlib
@@ -898,6 +899,45 @@ class GS25PosSaleImport(models.Model):
         }
 
     # 8. A06. SẢN LƯỢNG BÁN TRUNG BÌNH MỖI NGÀY
+    @api.model
+    def _gs25_complete_pos_dates(self, company, warehouse, first_day, last_day):
+        """Authoritative store-day coverage, independent of transaction rows.
+
+        CSV imports in this version certify individual lines, with no closure
+        or source reconciliation for the complete sales of a business day.
+        """
+        return set()
+
+    @api.model
+    def _gs25_adaptive_sales(self, products, company, warehouse, now):
+        from datetime import datetime, time, timedelta
+
+        tz = timezone("Asia/Ho_Chi_Minh")
+        today = UTC.localize(now).astimezone(tz).date()
+        first_day = today - timedelta(days=28)
+        last_day = today - timedelta(days=1)
+        complete = sorted({day for day in self._gs25_complete_pos_dates(company, warehouse, first_day, last_day)
+                           if first_day <= day <= last_day})
+        totals = defaultdict(float)
+        if complete:
+            days = set(complete)
+            start = tz.localize(datetime.combine(first_day, time.min)).astimezone(UTC).replace(tzinfo=None)
+            end = tz.localize(datetime.combine(today, time.min)).astimezone(UTC).replace(tzinfo=None)
+            sales = self.env["gs25.pos.sale.line"].sudo().search([
+                ("company_id", "=", company.id), ("import_id.warehouse_id", "=", warehouse.id),
+                ("product_id", "in", products.ids), ("is_processed", "=", True),
+                ("is_historical_confirmed", "=", False), ("state", "=", "done"),
+                ("import_id.state", "=", "done"), ("import_id.purpose", "=", "stock"),
+                ("sale_datetime", ">=", start), ("sale_datetime", "<", end),
+            ])
+            for sale in sales:
+                if UTC.localize(sale.sale_datetime).astimezone(tz).date() in days:
+                    totals[sale.product_id.id] += sale.quantity
+        return {
+            "date_from": str(first_day), "date_to": str(last_day), "complete_days": len(complete),
+            "coverage": len(complete) / 28, "totals": totals,
+        }
+
     @api.model
     def _gs25_get_average_daily_sales(self, products, days, company=None):
         """Trả về {product_id: số lượng bán trung bình/ngày} trong `days` ngày gần nhất."""

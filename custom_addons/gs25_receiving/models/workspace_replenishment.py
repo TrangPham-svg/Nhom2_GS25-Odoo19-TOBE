@@ -383,6 +383,7 @@ class StockPicking(models.Model):
                                ],
                            } if ordered else False,
                            "facts": [{"label": label, "value": value} for label, value in facts],
+                           "replenishment_basis": line._gs25_replenishment_basis_facts(),
                            "approval": {"quantity": line.approved_qty, "reason": line.adjust_reason or ""}
                            if proposal.can_review else False})
         headers = [_("Sản phẩm / mã / barcode"), _("ĐVT"), _("Đề xuất")]

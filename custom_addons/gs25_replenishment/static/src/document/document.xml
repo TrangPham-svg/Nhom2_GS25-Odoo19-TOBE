@@ -369,6 +369,14 @@
             <button t-if="state.task.key === 'save_quality'" type="button" class="btn btn-link"
                     t-att-disabled="state.busy" t-on-click="openQualityEvidence">Nguyên nhân, phân bổ và minh chứng</button>
         </form>
+        <section t-if="state.task.row?.replenishment_basis?.length" class="mt-3" aria-label="Căn cứ bổ sung">
+            <h3>Căn cứ bổ sung</h3>
+            <dl class="gs25_ws_facts">
+                <div t-foreach="state.task.row.replenishment_basis" t-as="fact" t-key="fact.label">
+                    <dt t-esc="fact.label"/><dd t-esc="displayQty(fact.value)"/>
+                </div>
+            </dl>
+        </section>
     </t>
 
     <t t-name="gs25_replenishment.OrderedProposal">

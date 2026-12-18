@@ -536,8 +536,6 @@ class GS25ReplenishmentProposal(models.Model):
         )
 
         history_days = company.gs25_sales_history_days
-        lead_days = company.gs25_lead_days
-        coverage_days = company.gs25_coverage_days
         average_sales = self.env["gs25.pos.sale.import"]._gs25_get_average_daily_sales(
             orderpoints.product_id,
             history_days,
@@ -548,18 +546,22 @@ class GS25ReplenishmentProposal(models.Model):
         forecasts = warehouse._gs25_qualified_forecast(products)
         source = central._gs25_qualified_stock(products, supply=True)
         allocations = central._gs25_qualified_allocations(products, source)
+        availability = {product.id: sum(qty for _quant, qty in allocations[product.id]) for product in products}
+        decisions = self._gs25_replenishment_decisions(orderpoints, company, warehouse, forecasts, availability)
         candidates = []
 
         for orderpoint in orderpoints:
             product = orderpoint.product_id
             rounding = product.uom_id.rounding
             snapshot = forecasts[product.id]
-            forecast_qty = snapshot["forecast"]
-            avg_daily_sales = average_sales.get(product.id, 0.0)
-            suggested_qty = orderpoint._gs25_get_suggested_qty(forecast_qty)
-            source_available_qty = sum(qty for _quant, qty in allocations[product.id])
-
-            if float_compare(suggested_qty, 0, precision_rounding=rounding) <= 0:
+            calc = decisions[orderpoint.id]
+            avg_daily_sales = calc["ads"] if calc["method"] == "adaptive" else average_sales.get(product.id, 0.0)
+            suggested_qty = calc["quantity"]
+            source_available_qty = availability[product.id]
+            if (float_compare(suggested_qty, 0, precision_rounding=rounding) <= 0
+                    and not (calc["method"] == "adaptive" and (
+                        float_compare(calc["raw"], 0, precision_rounding=rounding) > 0 or calc["warnings"]
+                    ))):
                 continue
 
             candidates.append({
@@ -571,10 +573,11 @@ class GS25ReplenishmentProposal(models.Model):
                 "ineligible_on_hand_qty": snapshot["physical"] - snapshot["eligible"],
                 "qualified_snapshot": True,
                 "source_available_qty": source_available_qty,
-                "source_shortage_qty": max(0.0, product.uom_id.round(suggested_qty - source_available_qty)),
-                "incoming_qty": snapshot["incoming"],
-                "outgoing_qty": snapshot["outgoing"],
-                "forecast_qty": forecast_qty,
+                "source_shortage_qty": max(0.0, product.uom_id.round(calc["raw"] - source_available_qty)),
+                "incoming_qty": calc["incoming"],
+                "outgoing_qty": calc["outgoing"],
+                "forecast_qty": calc["forecast"],
+                "replenishment_basis": calc,
                 "min_qty": orderpoint.product_min_qty,
                 "max_qty": orderpoint.product_max_qty,
                 "pack_qty": orderpoint.gs25_pack_qty,
@@ -1005,6 +1008,10 @@ class GS25ReplenishmentProposal(models.Model):
         forecasts = store._gs25_qualified_forecast(products, lock=True)
         source = central._gs25_qualified_stock(products, supply=True, lock=True)
         allocations = central._gs25_qualified_allocations(products, source)
+        orderpoints = lines.orderpoint_id
+        store._gs25_lock_stock_rows(orderpoints)
+        availability = {product.id: sum(qty for _quant, qty in allocations[product.id]) for product in products}
+        decisions = self._gs25_replenishment_decisions(orderpoints, self.company_id, store, forecasts, availability)
         procurements = []
         Procurement = self.env["stock.rule"].Procurement
         for line in lines:
@@ -1014,11 +1021,12 @@ class GS25ReplenishmentProposal(models.Model):
                     or op.product_id != line.product_id or op.trigger != "manual"):
                 raise ValidationError("Quy tắc tái đặt hàng không còn hợp lệ.")
             rounding = line.uom_id.rounding
-            available = sum(qty for _quant, qty in allocations[line.product_id.id])
+            available = availability[line.product_id.id]
             if float_compare(line.approved_qty, available, precision_rounding=rounding) > 0:
                 raise ValidationError("Kho tổng không đủ hàng: %s." % line.product_id.display_name)
-            forecast = forecasts[line.product_id.id]["forecast"]
-            if float_compare(op._gs25_get_suggested_qty(forecast), 0, precision_rounding=rounding) <= 0:
+            decision = decisions[op.id]
+            self._gs25_check_replenishment_decision(line, decision)
+            if float_compare(decision["quantity"], 0, precision_rounding=rounding) <= 0:
                 raise ValidationError("Nhu cầu đã thay đổi: %s. Vui lòng lập đề xuất mới." % line.product_id.display_name)
             values = op._prepare_procurement_values()
             values.update({

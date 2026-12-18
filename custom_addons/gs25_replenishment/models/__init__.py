@@ -7,3 +7,5 @@ from . import eligible_stock
 from . import access_scope
 from . import document_access
 from . import dashboard
+
+from . import adaptive_replenishment
