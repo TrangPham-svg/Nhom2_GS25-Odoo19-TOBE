@@ -903,3 +903,75 @@
         .gs25_rc_facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
 }
+
+.o_form_view:has(.gs25_case_stitch[data-show-native="false"]) .o_form_statusbar {
+    display: none !important;
+}
+
+.o_form_sheet:has(> .o_widget_gs25_document > .gs25_case_stitch[data-show-native="false"]) {
+    > .o_widget_gs25_document ~ :not(.o_widget_gs25_document):not(.o-mail-Form-chatter) {
+        display: none !important;
+    }
+}
+
+.gs25_case_stitch.gs25_document {
+    .gs25_case_actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        gap: 8px;
+        padding-top: 10px;
+    }
+    .gs25_case_toggle { order: 2; color: var(--stitch-teal); }
+    .gs25_stitch_title { justify-content: space-between; }
+    .gs25_stitch_steps {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        max-width: none;
+        margin: 0;
+        padding: 12px 24px;
+        background: var(--stitch-background);
+
+        li:not(.done)::after { background: var(--stitch-border); }
+        .waiting span { color: var(--stitch-muted); background: #e9ecef; }
+    }
+    .gs25_case_sample { margin-bottom: 10px; }
+    .gs25_stitch_header { padding-block: 12px 8px; }
+    .gs25_case_subtitle { color: var(--stitch-muted); font-weight: 600; margin-bottom: 5px; }
+    .gs25_case_sources { display: flex; flex-wrap: wrap; gap: 12px; }
+    .gs25_case_metrics dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .gs25_case_amount { color: var(--stitch-teal); }
+    .gs25_case_info { display: grid; gap: 12px; padding-block: 12px; }
+    .gs25_case_card {
+        border: 1px solid var(--stitch-border);
+        border-radius: 6px;
+        padding: 12px 16px;
+        background: white;
+    }
+    .gs25_stitch_facts { margin: 8px 0 0; }
+    .gs25_case_next {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        padding: 9px 14px;
+        color: var(--stitch-teal);
+        background: #eff8f7;
+        border-inline-start: 3px solid var(--stitch-teal);
+        border-radius: 4px;
+
+        p { margin: 2px 0 0; color: var(--stitch-text); }
+    }
+    .gs25_case_table { margin-block: 8px 0; }
+    .gs25_ws_table_scroll :is(td, th):is(:nth-child(4), :nth-child(6), :nth-child(7)) {
+        text-align: end;
+        font-variant-numeric: tabular-nums;
+    }
+    .gs25_case_table :is(td, th):not(:first-child) { text-align: end; }
+    .gs25_case_entries { margin-block: 8px 0; padding-inline-start: 18px; }
+    .gs25_case_plan + .gs25_case_plan { margin-top: 10px; }
+    .gs25_case_history {
+        padding-inline-start: 24px;
+        li { padding-bottom: 8px; }
+        small { display: block; color: var(--stitch-muted); }
+        p { margin: 2px 0; white-space: pre-line; }
+    }
+}

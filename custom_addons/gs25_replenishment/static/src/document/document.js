@@ -652,6 +652,21 @@ class GS25Document extends Component {
         });
     }
 
+    async openCasePlan(plan) {
+        if (!(await this.confirmLeave())) {
+            return;
+        }
+        const ticket = this.request;
+        try {
+            const action = await this.call("gs25_workspace_case_plan_action", this.state.detail.id, plan.id);
+            if (ticket === this.request) {
+                return this.action.doAction(action);
+            }
+        } catch (error) {
+            this.fail(error, ticket);
+        }
+    }
+
     async openNative(link) {
         if (!(await this.confirmLeave())) {
             return;

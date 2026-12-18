@@ -1,8 +1,9 @@
 from odoo import _, api, models
 from odoo.exceptions import AccessError
 from odoo.fields import Domain
+from odoo.tools import format_datetime
 
-from .exception_resolution import EVENT_LABELS, WORKFLOW
+from .exception_resolution import CASE_PLAN_STATES, EVENT_LABELS, WORKFLOW
 
 
 class StockPicking(models.Model):
@@ -47,6 +48,134 @@ class StockPicking(models.Model):
                                     lambda operation=key: record._gs25_rc4_open(operation)))
         return actions
 
+    def _gs25_case_stitch(self, case):
+        def date(value):
+            return format_datetime(self.env, value) if value else False
+
+        lines = self.env["gs25.receiving.exception.line"].search([
+            ("exception_id", "=", case.id), ("revision", "=", case.revision),
+        ])
+        units = {}
+        for line in lines:
+            unit = units.setdefault(line.uom_id.id, {
+                "id": line.uom_id.id, "name": line.uom_id.name, "short": 0, "excess": 0,
+                "other": 0, "failed": 0, "pending": 0, "held": 0, "posted": 0,
+            })
+            if line.kind == "quality":
+                unit["failed" if line.hold_kind == "rejected" else "pending"] += line.quantity
+            else:
+                unit[{"shortage": "short", "excess": "excess"}.get(line.kind, "other")] += line.quantity
+            unit["held"] += line.isolated_qty
+            unit["posted"] += line.posted_isolation_qty
+
+        steps = [
+            (_("Lập hồ sơ"), ("draft", "supplement")),
+            (_("Xác nhận"), ("submitted", "confirmed")),
+            (_("DW xác minh"), ("sent_dw", "verifying", "awaiting_info")),
+            (_("Thống nhất"), ("answered",)),
+            (_("Thực hiện"), ("handling",)),
+            (_("Đóng hồ sơ"), ("closed",)),
+        ]
+        current = next((index for index, (_label, states) in enumerate(steps) if case.state in states), -1)
+        next_steps = {
+            "draft": _("Đối chiếu dữ liệu nguồn và bổ sung lý do còn thiếu trước khi gửi."),
+            "supplement": _("Cửa hàng bổ sung thông tin theo yêu cầu của quản lý."),
+            "submitted": _("Cửa hàng trưởng kiểm tra và xác nhận hồ sơ."),
+            "confirmed": _("Cửa hàng trưởng chuyển hồ sơ đến kho tổng."),
+            "sent_dw": _("Kho tổng tiếp nhận hồ sơ để đối chiếu."),
+            "verifying": _("Kho tổng xác minh nguyên nhân và phản hồi phương án."),
+            "awaiting_info": _("Cửa hàng bổ sung thông tin theo yêu cầu của kho tổng."),
+            "answered": _("Cửa hàng trưởng rà soát phản hồi và thống nhất phương án."),
+            "handling": (_("Cửa hàng trưởng có thể xem xét đóng hồ sơ.") if case.ready_to_close
+                         else _("Theo dõi kết quả và chứng từ thực hiện theo từng phương án.")),
+            "closed": _("Tra cứu lịch sử xử lý và chứng từ thực hiện."),
+            "cancelled": _("Tra cứu thông tin đã ghi nhận trước khi hủy."),
+        }
+
+        events = self.env["gs25.receiving.exception.event"]
+        if events.has_access("read"):
+            events = events.search([("case_id", "=", case.id)], order="create_date desc, id desc")
+        history = [{"id": event.id, "label": _(EVENT_LABELS[event.operation]), "actor": event.actor_id.name,
+                    "at": date(event.create_date), "note": event.note} for event in events]
+        milestones = [
+            (_("Xác nhận hồ sơ"), case.confirmed_at, case.confirmed_by),
+            (_("Gửi hồ sơ lần đầu"), case.first_submitted_at, self.env["res.users"]),
+        ]
+        history.extend({"id": label, "label": label, "actor": actor.name, "at": date(at)}
+                       for label, at, actor in milestones if at)
+        evidence = self.env["ir.attachment"]
+        for line in lines:
+            evidence |= line.evidence_ids | line.isolation_evidence_ids
+            if line.quality_line_id and line.quality_line_id.has_access("read"):
+                evidence |= line.source_evidence_ids
+        if events:
+            evidence |= events.evidence_ids
+
+        plans = self.env["gs25.receiving.exception.plan"]
+        can_read_plans = plans.has_access("read")
+        if can_read_plans:
+            plans = plans.search([("line_id.exception_id", "=", case.id)], order="id desc")
+        sample = False
+        if len(lines) == 1:
+            line = lines
+            sample = {
+                "product": line.product_id.display_name, "lot": line.lot_id.name or line.observed_lot,
+                "uom": line.uom_id.name, "qty": line.quantity, "accepted": line.accepted_qty,
+                "received": line.counted_qty, "held": line.isolated_qty,
+                "reason": " · ".join(filter(None, [line.reason, *line.quality_reason_ids.mapped("name")])),
+            }
+        return {
+            "kind": case.kind, "state": case.state, "revision": case.revision,
+            "steps": [{"label": label, "state": "done" if 0 <= index < current or case.state == "closed" else
+                       "current" if index == current else "waiting"} for index, (label, _states) in enumerate(steps)],
+            "next": (_("Dữ liệu nguồn đã thay đổi. Đối chiếu hồ sơ với phiên mới.") if case.stale
+                     else next_steps.get(case.state, _("Đối chiếu hồ sơ và chứng từ hiện có."))),
+            "facts": [
+                {"label": _("Cửa hàng"), "value": case.store_warehouse_id.name},
+                {"label": _("Kho tổng"), "value": case.central_warehouse_id.name},
+                {"label": _("Người phụ trách hồ sơ"), "value": case.owner_id.name},
+                {"label": _("Gửi lần đầu"), "value": date(case.first_submitted_at)},
+                {"label": _("Hạn phản hồi"), "value": date(case.response_due_at)},
+                {"label": _("Hạn xử lý"), "value": date(case.resolution_due_at)},
+                {"label": _("Đóng lúc"), "value": date(case.closed_at)},
+            ],
+            "notice": case.cancel_reason or case.supplement_request,
+            "count": len(lines), "products": len(lines.product_id), "units": list(units.values()), "sample": sample,
+            "can_open_plans": can_read_plans and case.state in CASE_PLAN_STATES,
+            "plans": [self._gs25_case_stitch_plan(plan) for plan in plans],
+            "evidence": [{"id": attachment.id, "name": attachment.name}
+                         for attachment in evidence if attachment.has_access("read")],
+            "history": history,
+        }
+
+    def _gs25_case_stitch_plan(self, plan):
+        docs = plan.execution_picking_id | plan.replacement_receipt_id
+        documents = [{"id": doc.id, "model": doc._name, "title": doc.name}
+                     for doc in docs if doc.has_access("read")]
+        scrap = plan.execution_scrap_id
+        if scrap and scrap.has_access("read"):
+            documents.append({"id": scrap.id, "model": scrap._name, "title": scrap.display_name})
+        at = plan.executed_at or plan.started_at
+        return {
+            "id": plan.id, "title": plan.display_name, "product": plan.product_id.display_name,
+            "lot": plan.lot_id.name, "state": dict(plan._fields["state"]._description_selection(self.env))[plan.state],
+            "qty": plan.quantity, "done": plan.executed_qty, "remaining": plan.remaining_plan_qty,
+            "uom": plan.uom_id.name, "note": plan.note, "at": format_datetime(self.env, at) if at else False,
+            "documents": documents,
+        }
+
+    @api.model
+    def gs25_workspace_case_plan_action(self, case_id, plan_id):
+        case = self._gs25_workspace_record("case", case_id)
+        if type(plan_id) is not int or plan_id <= 0:
+            raise AccessError(_("Phương án không khả dụng."))
+        plan = self.env["gs25.receiving.exception.plan"].search([
+            ("id", "=", plan_id), ("line_id.exception_id", "=", case.id),
+        ], limit=1)
+        if not plan:
+            raise AccessError(_("Phương án không khả dụng."))
+        return plan.action_open_resolution_detail()
+
     def _gs25_workspace_shelf(self, record, page, query):
         action = record.action_gs25_need_after_storage()
         model = self.env["gs25.receiving.shelf.rule"]
@@ -78,6 +207,8 @@ class StockPicking(models.Model):
         rows = []
         for line in lines:
             label = dict(line._fields["kind"]._description_selection(self.env)).get(line.kind)
+            if line.kind == "quality":
+                label = _("Không đạt QC") if line.hold_kind == "rejected" else _("Chờ xác minh")
             cells = [
                 line.product_id.display_name, line.observed_lot or line.lot_id.name or "—",
                 label, line.quantity, line.uom_id.name, line.isolated_qty, line.posted_isolation_qty,
@@ -90,7 +221,7 @@ class StockPicking(models.Model):
             menu = [{"key": key, "label": title} for key, title, _method in self._gs25_workspace_case_line_actions(line)]
             rows.append({"id": line.id, "cells": cells, "editor": {
                 "key": "case_line", "label": _("Dòng ngoại lệ"), "row_id": line.id,
-                "identity": cells[0] + " · " + cells[1], "facts": facts, "menu": menu,
+                "identity": cells[0] + " · " + cells[1], "facts": list(filter(None, facts)), "menu": menu,
             }})
         return self._gs25_workspace_page(
             [_("Sản phẩm"), _("Lô"), _("Loại"), _("Lượng ngoại lệ"), _("ĐVT"),

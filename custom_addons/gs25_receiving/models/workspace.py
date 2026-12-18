@@ -106,9 +106,12 @@ class StockPicking(models.Model):
             guidance = (_("Tiếp nhận yêu cầu, soạn hàng và xác nhận theo checklist.") if record.state not in ("done", "cancel")
                         else _("Đối chiếu trạng thái và mốc bàn giao trên chứng từ xuất."))
         elif kind == "case":
-            if "case_lines" in features:
-                tabs.append({"key": "case_lines", "label": _("Dòng ngoại lệ")})
-            guidance = _("Đối chiếu dòng nguồn và điều kiện thực hiện trước khi xử lý hồ sơ.")
+            tabs += [{"key": key, "label": label} for key, label in [
+                ("case_lines", _("Dòng ngoại lệ")), ("documents", _("Chứng từ")),
+                ("case_evidence", _("Minh chứng")), ("case_plans", _("Phương án xử lý")),
+                ("case_history", _("Lịch sử")),
+            ]]
+            guidance = ""
         else:
             guidance = _("Mở chứng từ kho để đối chiếu lượng và trạng thái.")
         facts = [{"label": _("Công ty"), "value": record.company_id.name}]
@@ -125,6 +128,7 @@ class StockPicking(models.Model):
             "id": record.id, "kind": kind, "title": title, "status": self._gs25_workspace_status(kind, record),
             "guidance": guidance, "tabs": tabs, "steps": steps, "facts": facts,
             "links": links,
+            "case": self._gs25_case_stitch(record) if kind == "case" else None,
             "receipt": self._gs25_receipt_stitch(record, links, operations) if kind == "receipt" else None,
             "replenishment": replenishment,
             "dispatch": self._gs25_dispatch_view(record, kind, operations) if is_dispatch else None,
@@ -357,12 +361,25 @@ class StockPicking(models.Model):
                 "case": record.gs25_exception_ids.ids,
             }
         elif kind == "case":
-            candidates = {"receipt": record.picking_id.ids}
+            receipt = record.picking_id
+            candidates = {
+                "proposal": record.proposal_id.ids,
+                "dispatch" if dw else "source_dispatch": record.dispatch_ids.ids,
+            }
+            if receipt.has_access("read"):
+                candidates.update({
+                    "receipt": receipt.ids,
+                    "case": (receipt.gs25_exception_ids - record).ids,
+                    "transfer": receipt.gs25_inventory_transfer_ids.ids + self.search([
+                        ("gs25_shelf_source_receipt_id", "=", receipt.id),
+                        ("company_id", "=", record.company_id.id),
+                    ]).ids,
+                })
         elif kind == "transfer":
             candidates = {"receipt": (record.gs25_inventory_receipt_id | record.gs25_shelf_source_receipt_id).ids}
         links = []
         for target, ids in candidates.items():
-            if not ids or (dw and target != "dispatch"):
+            if not ids or (dw and target != "dispatch" and not (kind == "case" and target == "case")):
                 continue
             try:
                 model, scope = self._gs25_workspace_scope(target)
