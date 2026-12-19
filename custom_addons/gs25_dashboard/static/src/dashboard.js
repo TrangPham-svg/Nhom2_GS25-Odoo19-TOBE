@@ -1,11 +1,14 @@
 /** @odoo-module **/
 
-import { Component, onMounted, onWillStart, useEffect, useRef, useState } from "@odoo/owl";
+import { Component, markRaw, onMounted, onWillStart, useEffect, useRef, useState } from "@odoo/owl";
 import { loadBundle } from "@web/core/assets";
 import { DateTimeInput } from "@web/core/datetime/datetime_input";
 import { deserializeDate, serializeDate } from "@web/core/l10n/dates";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
+import { deepCopy } from "@web/core/utils/objects";
+import { View } from "@web/views/view";
+import { _t } from "@web/core/l10n/translation";
 
 const TONES = {
     success: "#198754", warning: "#997404", danger: "#bb2d3b",
@@ -15,9 +18,13 @@ const TONES = {
 };
 const PALETTE = ["#714b67", "#0b7285", "#198754", "#997404", "#bb2d3b", "#6c757d"];
 
+function scopeKey(action) {
+    return action ? JSON.stringify([action.res_model, action.domain, action.context || {}]) : null;
+}
+
 class DashboardChart extends Component {
     static template = "gs25_dashboard.Chart";
-    static props = ["chart", "open"];
+    static props = ["chart", "select", "selectionKey"];
 
     setup() {
         this.canvas = useRef("canvas");
@@ -34,8 +41,22 @@ class DashboardChart extends Component {
                 return;
             }
             const plot = this.draw(canvas, chart);
-            return () => plot.destroy();
+            this.plot = plot;
+            return () => {
+                plot.destroy();
+                this.plot = null;
+            };
         }, () => [this.canvas.el, this.props.chart]);
+        useEffect((selection, chart) => {
+            if (!chart) {
+                return;
+            }
+            const points = this.props.chart.rows.flatMap((row, index) =>
+                selection && scopeKey(row.action) === selection ? [{ datasetIndex: 0, index }] : []
+            );
+            chart.setActiveElements(points);
+            chart.update("none");
+        }, () => [this.props.selectionKey, this.plot]);
     }
 
     color(row, index) {
@@ -71,6 +92,7 @@ class DashboardChart extends Component {
             borderColor: type === "line" ? PALETTE[0] : undefined,
             borderWidth: doughnut ? 2 : undefined,
             tension: 0.18,
+            pointHitRadius: type === "line" ? 8 : undefined,
         }];
         return new window.Chart(canvas, {
             type,
@@ -84,6 +106,7 @@ class DashboardChart extends Component {
                     legend: { display: Boolean(chart.series), labels: { font: { size: 13 } } },
                     tooltip: { callbacks: {
                         title: ([point]) => point ? rows[point.dataIndex].label : "",
+                        footer: ([point]) => rows[point?.dataIndex]?.action ? _t("Xem chi tiết") : "",
                         label: ({ dataIndex, datasetIndex }) => {
                             const row = rows[dataIndex];
                             if (chart.series) {
@@ -94,14 +117,21 @@ class DashboardChart extends Component {
                         },
                     } },
                 },
+                onHover: (_event, points) => {
+                    canvas.style.cursor = rows[points[0]?.index]?.action ? "pointer" : "";
+                },
                 onClick: (_event, points) => {
-                    const action = rows[points[0]?.index]?.action;
-                    if (action) {
-                        this.props.open(action);
+                    const row = rows[points[0]?.index];
+                    if (row?.action) {
+                        this.props.select(row.action, row.label);
                     }
                 },
             },
         });
+    }
+
+    isSelected(row) {
+        return !!row.action && this.props.selectionKey === scopeKey(row.action);
     }
 
     share(row) {
@@ -113,21 +143,32 @@ class DashboardChart extends Component {
 
 class GS25Dashboard extends Component {
     static template = "gs25_dashboard.Dashboard";
-    static components = { DateTimeInput, DashboardChart };
+    static components = { DateTimeInput, DashboardChart, View };
     static props = ["action", "*"];
 
     setup() {
         this.orm = useService("orm");
         this.actionService = useService("action");
+        this.viewService = useService("view");
+        this.detail = useRef("detail");
         this.state = useState({
             data: null, tab: this.props.action.params.tab || null, dateFrom: "", dateTo: "", loading: true, error: "",
+            selection: null, preview: null, previewLoading: false,
         });
         this.request = 0;
+        this.previewRequest = 0;
         onMounted(() => this.load());
+        useEffect((element, selection) => {
+            if (element && selection) {
+                element.focus({ preventScroll: true });
+                element.scrollIntoView({ block: "nearest" });
+            }
+        }, () => [this.detail.el, this.state.selection?.key]);
     }
 
     async load(tab = this.state.tab) {
         const request = ++this.request;
+        this.clearSelection();
         this.state.loading = true;
         this.state.error = "";
         try {
@@ -164,8 +205,89 @@ class GS25Dashboard extends Component {
         this.state[field] = value ? serializeDate(value) : "";
     }
 
+    refresh() {
+        if (!this.state.data) {
+            return this.load();
+        }
+        this.state.dateFrom = this.state.data.date_from;
+        this.state.dateTo = this.state.data.date_to;
+        return this.load();
+    }
+
+    clearSelection() {
+        ++this.previewRequest;
+        Object.assign(this.state, { selection: null, preview: null, previewLoading: false });
+    }
+
+    get selectionKey() {
+        return this.state.selection?.key;
+    }
+
+    isSelected(action) {
+        return !!action && this.selectionKey === scopeKey(action);
+    }
+
+    async select(action, label) {
+        if (this.state.loading) {
+            return;
+        }
+        this.clearSelection();
+        const request = this.previewRequest;
+        this.state.selection = { action: markRaw(deepCopy(action)), label, key: scopeKey(action), request };
+        const list = action.views?.find(([, type]) => type === "list");
+        if (action.type !== "ir.actions.act_window" || !list || !Array.isArray(action.domain)) {
+            return;
+        }
+        this.state.previewLoading = true;
+        try {
+            const { views, fields, relatedModels } = await this.viewService.loadViews({
+                resModel: action.res_model,
+                views: [list],
+                context: action.context || {},
+            });
+            if (request !== this.previewRequest) {
+                return;
+            }
+            const xml = new DOMParser().parseFromString(views.list.arch, "text/xml");
+            const root = xml.documentElement;
+            if (root.tagName !== "list") {
+                return;
+            }
+            root.removeAttribute("js_class");
+            root.removeAttribute("default_group_by");
+            root.querySelectorAll("button, control, widget").forEach((node) => node.remove());
+            for (const name of ["create", "edit", "delete", "duplicate"]) {
+                root.setAttribute(name, "false");
+            }
+            root.setAttribute("limit", "8");
+            const form = action.views.find(([, type]) => type === "form");
+            this.state.preview = markRaw({
+                type: "list",
+                resModel: action.res_model,
+                arch: new XMLSerializer().serializeToString(root),
+                fields,
+                relatedModels,
+                context: action.context || {},
+                domain: action.domain,
+                display: { controlPanel: false },
+                useSampleModel: false,
+                readonly: true,
+                allowSelectors: false,
+                showButtons: false,
+                allowOpenAction: false,
+                selectRecord: form ? (id) => this.open({ ...action, views: [form], res_id: id }) : () => {},
+            });
+        } catch {
+            // The native action remains available when a preview cannot load.
+        } finally {
+            if (request === this.previewRequest) {
+                this.state.previewLoading = false;
+            }
+        }
+    }
+
     open(action) {
-        return this.actionService.doAction(action);
+        return this.actionService.doAction(deepCopy(action));
     }
 
     get charts() {

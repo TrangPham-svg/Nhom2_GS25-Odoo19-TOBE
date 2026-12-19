@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
     <t t-name="gs25_dashboard.Chart">
-        <section class="card p-3 o_gs25_chart">
+        <section class="card p-3 o_gs25_chart o_gs25_enter">
             <h2 class="h5 mb-2" t-esc="props.chart.title"/>
             <div class="o_gs25_chart_body" t-att-class="{'o_gs25_chart_doughnut': props.chart.type === 'doughnut'}">
                 <div t-if="this.chartAvailable" class="o_gs25_chart_canvas">
@@ -20,8 +20,11 @@
             <li t-foreach="props.chart.rows" t-as="row" t-key="row_index">
                 <span aria-hidden="true" class="o_gs25_chart_dot"
                       t-att-style="'background: ' + this.color(row, row_index)"/>
-                <button t-if="row.action" type="button" class="btn btn-link text-start p-0"
-                        t-on-click="() => props.open(row.action)" t-esc="row.label"/>
+                <button t-if="row.action" type="button" class="o_gs25_detail_link"
+                        t-att-aria-pressed="this.isSelected(row) ? 'true' : 'false'"
+                        t-on-click="() => props.select(row.action, row.label)">
+                    <t t-esc="row.label"/> <i class="fa fa-angle-right" aria-hidden="true"/>
+                </button>
                 <span t-else="" t-esc="row.label"/>
                 <t t-if="props.chart.series">
                     <small t-foreach="props.chart.series" t-as="series" t-key="series_index">
@@ -35,9 +38,15 @@
     </t>
     <t t-name="gs25_dashboard.Dashboard">
         <main class="o_gs25_dashboard overflow-auto h-100 p-3 p-lg-4">
-            <h1 class="h3 mb-1" t-esc="props.action.name"/>
+            <div class="o_gs25_dashboard_header">
+                <h1 t-esc="props.action.name"/>
+                <button t-if="state.data" type="button" class="btn btn-outline-secondary btn-sm"
+                        t-att-disabled="state.loading" t-on-click="refresh">
+                    <i class="fa fa-refresh me-1" aria-hidden="true"/> Làm mới
+                </button>
+            </div>
             <t t-if="state.data">
-                <nav class="nav nav-tabs flex-wrap mb-3" aria-label="Các mục báo cáo">
+                <nav class="nav nav-tabs flex-wrap o_gs25_tabs" aria-label="Các mục báo cáo">
                     <button t-foreach="Object.entries(state.data.tabs)" t-as="tab" t-key="tab[0]"
                             type="button" class="nav-link"
                             t-att-class="{active: tab[0] === state.tab}"
@@ -46,7 +55,7 @@
                         <t t-esc="tab[1].label"/>
                     </button>
                 </nav>
-                <form t-if="state.data.tabs[state.tab].period" class="d-flex flex-wrap align-items-end gap-3 mb-3" t-on-submit="apply">
+                <form t-if="state.data.tabs[state.tab].period" class="d-flex flex-wrap align-items-end gap-3 o_gs25_period" t-on-submit="apply">
                     <div>
                         <label class="form-label mb-1" for="gs25_dashboard_date_from">Từ ngày</label>
                         <DateTimeInput id="'gs25_dashboard_date_from'" class="'form-control'" type="'date'"
@@ -62,31 +71,64 @@
                     <button class="btn btn-primary" t-att-disabled="state.loading">Áp dụng</button>
                 </form>
             </t>
-            <div t-if="state.loading" class="alert alert-info" role="status">Đang tải dữ liệu…</div>
+            <div t-if="state.loading" class="o_gs25_feedback" role="status">
+                <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Đang tải dữ liệu…
+            </div>
             <div t-elif="state.error" class="alert alert-danger" role="alert">
                 <p class="mb-2" t-esc="state.error"/>
                 <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.load()">Thử lại</button>
             </div>
             <t t-elif="state.data">
-                <p class="text-muted" t-esc="state.data.scope"/>
-                <p t-if="state.data.tabs[state.tab].period" class="text-muted">Kỳ đã áp dụng · <t t-esc="state.data.period_label"/></p>
-                <div class="o_gs25_kpis mb-3">
-                    <div t-foreach="state.data.cards" t-as="card" t-key="card_index"
-                         class="card p-3 o_gs25_kpi" t-att-data-tone="card.tone">
-                        <button t-if="card.action" type="button" class="btn btn-link text-start p-0"
-                                t-on-click="() => this.open(card.action)" t-esc="card.label"/>
-                        <span t-else="" t-esc="card.label"/>
-                        <div><strong class="fs-4" t-esc="card.display"/> <span class="text-muted" t-esc="card.unit"/></div>
-                        <small t-if="card.detail" class="text-muted" t-esc="card.detail"/>
-                    </div>
+                <div class="o_gs25_scope">
+                    <span t-esc="state.data.scope"/>
+                    <span t-if="state.data.tabs[state.tab].period">Kỳ đã áp dụng · <t t-esc="state.data.period_label"/></span>
                 </div>
-                <p t-if="state.data.empty" class="alert alert-light" role="status"
+                <div class="o_gs25_kpis mb-3">
+                    <t t-foreach="state.data.cards" t-as="card" t-key="card_index">
+                        <button t-if="card.action" type="button" class="card o_gs25_kpi text-start"
+                                t-att-data-tone="card.tone"
+                                t-att-aria-pressed="this.isSelected(card.action) ? 'true' : 'false'"
+                                t-on-click="() => this.select(card.action, card.label)">
+                            <t t-call="gs25_dashboard.KPIValue"/>
+                            <span class="o_gs25_kpi_link">
+                                <t t-if="this.isSelected(card.action)">Đang xem</t><t t-else="">Xem chi tiết</t>
+                                <i class="fa fa-angle-right" aria-hidden="true"/>
+                            </span>
+                        </button>
+                        <div t-else="" class="card o_gs25_kpi" t-att-data-tone="card.tone">
+                            <t t-call="gs25_dashboard.KPIValue"/>
+                        </div>
+                    </t>
+                </div>
+                <p t-if="state.data.empty" class="o_gs25_feedback" role="status"
                    t-esc="state.data.empty_message || 'Chưa có dữ liệu trong phạm vi này.'"/>
                 <div t-if="this.charts.length" class="o_gs25_charts mb-3">
                     <DashboardChart t-foreach="this.charts" t-as="chart" t-key="chart.title"
-                                    chart="chart" open.bind="open"/>
+                                    chart="chart" select.bind="select" selectionKey="this.selectionKey"/>
                 </div>
-                <section t-foreach="this.tables" t-as="table" t-key="table_index" class="card p-3 mb-3">
+                <section t-if="state.selection" class="card o_gs25_selection o_gs25_enter" tabindex="-1" t-ref="detail"
+                         aria-label="Chi tiết theo lựa chọn">
+                    <div class="o_gs25_selection_header">
+                        <div>
+                            <span class="o_gs25_kpi_link">Chi tiết theo lựa chọn</span>
+                            <h2 class="h5 m-0" t-esc="state.selection.label"/>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-primary btn-sm"
+                                    t-on-click="() => this.open(state.selection.action)">Mở danh sách</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm"
+                                    t-on-click="clearSelection">Bỏ lựa chọn</button>
+                        </div>
+                    </div>
+                    <div t-if="state.previewLoading" class="o_gs25_feedback" role="status">
+                        <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Đang tải chi tiết…
+                    </div>
+                    <div t-elif="state.preview" class="o_gs25_preview">
+                        <p class="o_gs25_preview_note">Xem trước tối đa 8 dòng theo bộ lọc đã chọn.</p>
+                        <View t-key="state.selection.request" t-props="state.preview"/>
+                    </div>
+                </section>
+                <section t-foreach="this.tables" t-as="table" t-key="table_index" class="card o_gs25_table_section">
                     <h2 class="h5" t-esc="table.title"/>
                     <div class="table-responsive">
                         <table class="table table-sm mb-0 o_gs25_report_table">
@@ -94,8 +136,11 @@
                             <tbody>
                                 <tr t-foreach="table.rows" t-as="row" t-key="row_index">
                                     <th scope="row">
-                                        <button t-if="row.action" type="button" class="btn btn-link text-start p-0"
-                                                t-on-click="() => this.open(row.action)" t-esc="row.label"/>
+                                        <button t-if="row.action" type="button" class="o_gs25_detail_link"
+                                                t-att-aria-pressed="this.isSelected(row.action) ? 'true' : 'false'"
+                                                t-on-click="() => this.select(row.action, row.label)">
+                                            <t t-esc="row.label"/> <i class="fa fa-angle-right" aria-hidden="true"/>
+                                        </button>
                                         <t t-else="" t-esc="row.label"/>
                                     </th>
                                     <td t-foreach="row.cells" t-as="cell" t-key="cell_index">
@@ -115,5 +160,10 @@
                 </div>
             </t>
         </main>
+    </t>
+    <t t-name="gs25_dashboard.KPIValue">
+        <span class="o_gs25_kpi_label" t-esc="card.label"/>
+        <span><strong class="o_gs25_kpi_value" t-esc="card.display"/> <span class="text-muted" t-esc="card.unit"/></span>
+        <small t-if="card.detail" class="text-muted" t-esc="card.detail"/>
     </t>
 </templates>
