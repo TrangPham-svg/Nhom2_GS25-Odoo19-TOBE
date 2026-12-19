@@ -43,7 +43,50 @@
         <field name="model">gs25.date.check.record</field>
         <field name="inherit_id" ref="view_gs25_date_check_record_form"/>
         <field name="arch" type="xml">
+            <xpath expr="//div[hasclass('gs25_dc_facts')]" position="after">
+                <div class="gs25_dc_metrics" aria-label="Số liệu kiểm đếm"
+                     invisible="not inspection_required or not inspection_revision">
+                    <div>
+                        <span>Tồn hệ thống lúc chụp</span>
+                        <strong><field name="snapshot_total" readonly="1" nolabel="1"/> <field name="inspection_uom_name" nolabel="1"/></strong>
+                    </div>
+                    <div>
+                        <span>Thực đếm</span>
+                        <strong invisible="inspection_status in ('new','pending')"><field name="counted_total" readonly="1" nolabel="1"/> <field name="inspection_uom_name" nolabel="1"/></strong>
+                        <strong invisible="inspection_status not in ('new','pending')">Chưa đủ vị trí</strong>
+                    </div>
+                    <div>
+                        <span>Đối chiếu vị trí</span>
+                        <strong><field name="inspection_status" widget="badge" nolabel="1" readonly="1"/></strong>
+                    </div>
+                    <div invisible="state != 'approved' or not decision_action">
+                        <span>Còn phải xử lý</span>
+                        <strong><field name="remaining_action_qty" readonly="1" nolabel="1"/> <field name="inspection_uom_name" nolabel="1"/></strong>
+                    </div>
+                </div>
+            </xpath>
+            <xpath expr="//div[@name='gs25_dc_legacy_next']" position="attributes">
+                <attribute name="invisible" add="inspection_required" separator=" or "/>
+            </xpath>
+            <xpath expr="//div[@name='gs25_dc_legacy_next']" position="after">
+                <div invisible="state != 'approved' or not inspection_required">
+                    <div invisible="execution_reported_at">
+                        <strong>Người lập phiếu</strong>
+                        <p invisible="create_uid != uid">Thực hiện phương án đã duyệt và mở Báo cáo thực hiện.</p>
+                        <p invisible="create_uid == uid">Chờ người lập báo cáo kết quả thực hiện.</p>
+                    </div>
+                    <div invisible="not execution_reported_at">
+                        <strong>Quản lý Date Check</strong>
+                        <p invisible="quarantine_unposted_qty &lt;= 0">Còn hàng cách ly vật lý chưa ghi sổ.</p>
+                        <p invisible="inspection_status != 'difference' or reconciled_at">Còn sai lệch tồn cần đối soát.</p>
+                        <p invisible="quarantine_unposted_qty &gt; 0 or (inspection_status == 'difference' and not reconciled_at)">Đối chiếu báo cáo thực hiện trước khi xác nhận kết quả.</p>
+                    </div>
+                </div>
+            </xpath>
             <xpath expr="//div[hasclass('gs25_dc_next')]" position="inside">
+                <p class="gs25_dc_condition" invisible="not can_edit_draft or not inspection_required or inspection_status != 'pending'">
+                    Kiểm đếm đủ vị trí và xác nhận dòng có lượng thực đếm bằng 0.
+                </p>
                 <div class="d-flex flex-wrap gap-2 mt-2"
                      invisible="not can_edit_draft or (inspection_revision and inspection_status != 'pending')">
                     <button name="action_gs25_take_snapshot" type="object" string="Chụp tồn theo vị trí"
@@ -97,7 +140,7 @@
                      invisible="not inspection_required or quarantine_unposted_qty &lt;= 0">
                     Còn hàng đã tách vật lý nhưng chưa ghi sổ. Kiểm tra tồn khả dụng, lượng giữ chỗ và sai lệch vị trí trước khi ghi sổ phần còn lại.
                 </div>
-                <group string="Kiểm tra toàn bộ lô" invisible="not inspection_required">
+                <group string="Kiểm đếm theo vị trí" invisible="not inspection_required">
                     <group>
                         <field name="inspection_required" invisible="1"/>
                         <field name="barcode" string="Mã vạch"/>

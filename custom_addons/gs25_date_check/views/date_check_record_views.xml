@@ -112,36 +112,43 @@
 
 
                     <div class="gs25_dc_document">
-                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                        <div class="gs25_dc_title">
                             <h1><field name="display_name" readonly="1" nolabel="1"/></h1>
-                            <field name="state" widget="badge" readonly="1" nolabel="1"/>
+                            <field name="state" widget="badge" readonly="1" nolabel="1"
+                                   decoration-warning="state == 'waiting'" decoration-info="state == 'approved'"
+                                   decoration-success="state == 'done'" decoration-danger="state == 'cancelled'"/>
+                        </div>
+                        <div class="gs25_dc_facts">
+                            <div><label for="product_id"/><field name="product_id" readonly="1" nolabel="1"/></div>
+                            <div><label for="lot_id"/><field name="lot_id" readonly="not can_edit_draft" nolabel="1"/></div>
+                            <div><label for="expiration_date" string="Hạn sử dụng"/><field name="expiration_date" readonly="1" nolabel="1"/></div>
                         </div>
                         <div class="gs25_dc_next" aria-label="Việc tiếp theo">
                             <small>Việc tiếp theo</small>
-                            <div invisible="state != 'draft' or not returned_date"><strong>Bổ sung thông tin theo phản hồi quản lý</strong></div>
-                            <div invisible="state != 'draft' or returned_date"><strong>Đối chiếu lô, hạn dùng và hiện trạng hàng</strong></div>
-                            <div invisible="state != 'waiting'"><strong>Chờ quản lý đối chiếu và quyết định xử lý</strong></div>
-                            <div invisible="state != 'approved'"><strong>Thực hiện phương án đã duyệt và ghi nhận kết quả</strong></div>
-                            <div invisible="state != 'done'"><strong>Đối chiếu kết quả và lịch sử đã ghi nhận</strong></div>
-                            <div invisible="state != 'cancelled'"><strong>Phiếu đã hủy. Xem lại lịch sử nếu cần truy xuất.</strong></div>
+                            <div invisible="state != 'draft' or not can_edit_draft">
+                                <strong>Người lập phiếu</strong>
+                                <p invisible="not returned_date">Bổ sung thông tin theo phản hồi quản lý.</p>
+                                <p invisible="returned_date">Đối chiếu lô, hạn sử dụng và hiện trạng hàng trước khi gửi quản lý.</p>
+                            </div>
+                            <p invisible="state != 'draft' or can_edit_draft">Chờ người lập hoàn tất thông tin kiểm tra.</p>
+                            <div invisible="state != 'waiting'">
+                                <strong>Quản lý Date Check</strong>
+                                <p groups="gs25_date_check.group_gs25_date_check_manager">Đối chiếu kết quả kiểm tra và đề xuất trước khi quyết định.</p>
+                                <p groups="!gs25_date_check.group_gs25_date_check_manager">Chờ quản lý xác nhận hoặc yêu cầu bổ sung.</p>
+                            </div>
+                            <div name="gs25_dc_legacy_next" invisible="state != 'approved'">
+                                <strong>Quản lý Date Check</strong>
+                                <p>Kiểm tra phương án đã duyệt và điều kiện xử lý trước khi ghi nhận kết quả.</p>
+                            </div>
+                            <p invisible="state != 'done'">Xem kết quả và lịch sử xử lý đã ghi nhận.</p>
+                            <p invisible="state != 'cancelled'">Xem lý do hủy và lịch sử phiếu.</p>
                         </div>
                     </div>
 
                     <!-- 3. THÔNG TIN KIỂM TRA -->
-                    <group>
+                    <group string="Thông tin kiểm tra">
 
                         <group>
-
-
-                            <field name="lot_id"
-                                   readonly="not can_edit_draft"/>
-
-                            <field name="product_id"
-                                   readonly="1"/>
-
-                            <field name="expiration_date"
-                                   readonly="1"/>
-
                             <field name="checked_quantity"
                                    readonly="not can_edit_draft"/>
 

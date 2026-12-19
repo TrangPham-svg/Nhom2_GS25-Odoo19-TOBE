@@ -1,22 +1,75 @@
 .gs25_dc_document {
     min-width: 0;
-    padding: .9rem;
     margin-bottom: 1rem;
+    padding: 1rem;
     color: #292532;
-    background: #f7f5fa;
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
     border-radius: .55rem;
+    font: 400 14px/20px "GS25 Source Sans 3", system-ui, sans-serif;
 
-    h1 { font-size: clamp(1.45rem, 1.8vw, 2rem); overflow-wrap: anywhere; }
+    .gs25_dc_title {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: .5rem 1rem;
+    }
+
+    h1 {
+        min-width: 0;
+        margin: 0;
+        color: #714b67;
+        font: 700 clamp(1.4rem, 1.75vw, 2rem)/1.2 "GS25 Libre Franklin", system-ui, sans-serif;
+        overflow-wrap: anywhere;
+    }
+
+    .gs25_dc_facts,
+    .gs25_dc_metrics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+        gap: .5rem;
+        margin: .75rem 0;
+    }
+
+    .gs25_dc_facts > div,
+    .gs25_dc_metrics > div {
+        min-width: 0;
+        padding: .5rem .75rem;
+        background: white;
+        border: 1px solid #dee2e6;
+        border-radius: .4rem;
+        overflow-wrap: anywhere;
+    }
+
+    .gs25_dc_facts label,
+    .gs25_dc_metrics > div > span {
+        display: block;
+        margin: 0 0 .2rem;
+        color: #62596b;
+        font-size: .8rem;
+        font-weight: 600;
+    }
+
+    .gs25_dc_metrics strong > .o_field_widget {
+        display: inline;
+    }
 
     .gs25_dc_next {
-        padding: .75rem;
+        padding: .65rem .75rem;
         background: white;
-        border: 1px solid #ded8e5;
-        border-inline-start: .25rem solid #624878;
-        border-radius: .55rem;
+        border: 1px solid #dee2e6;
+        border-inline-start: .25rem solid #017e84;
+        border-radius: .4rem;
 
-        small { display: block; margin-bottom: .25rem; }
+        small { display: block; color: #017278; font-weight: 700; }
+        p { margin: .15rem 0 0; }
     }
+}
+
+@media (max-width: 575.98px) {
+    .gs25_dc_document .gs25_dc_facts,
+    .gs25_dc_document .gs25_dc_metrics { grid-template-columns: minmax(0, 1fr); }
 }
 
 .gs25_dc_history {
