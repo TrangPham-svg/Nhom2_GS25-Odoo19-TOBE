@@ -43,7 +43,7 @@
         <field name="model">gs25.replenishment.proposal</field>
         <field name="arch" type="xml">
 
-            <form string="Phiếu đề xuất đặt hàng" create="false" delete="false">
+            <form string="Phiếu đề xuất đặt hàng" create="false" delete="false" js_class="gs25_replenishment_proposal">
 
                 <!-- CÁC NÚT XỬ LÝ NGHIỆP VỤ -->
                 <header>

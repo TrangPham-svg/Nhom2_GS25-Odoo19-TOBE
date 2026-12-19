@@ -117,11 +117,11 @@
                         </div>
                         <section class="gs25_ws_next" aria-label="Việc tiếp theo">
                             <div><small>Việc tiếp theo</small><h2 t-esc="state.detail.guidance"/></div>
-                            <button t-if="commands.length" type="button" class="btn btn-primary" t-att-disabled="state.busy"
-                                    t-on-click="() => this.chooseCommand(commands[0])" t-esc="commands[0].label"/>
+                            <button t-if="surfaceCommands.length" type="button" class="btn btn-primary" t-att-disabled="state.busy"
+                                    t-on-click="() => this.chooseCommand(surfaceCommands[0])" t-esc="surfaceCommands[0].label"/>
                         </section>
-                        <div t-if="dx || commands.length" class="gs25_dx_actions">
-                            <button t-foreach="commands.slice(1)" t-as="command" t-key="command.key"
+                        <div t-if="dx ? surfaceCommands.length > 1 : commands.length" class="gs25_dx_actions">
+                            <button t-foreach="surfaceCommands.slice(1)" t-as="command" t-key="command.key"
                                     type="button" class="btn btn-sm btn-outline-primary" t-att-disabled="state.busy"
                                     t-on-click="() => this.chooseCommand(command)" t-esc="command.label"/>
                         </div>

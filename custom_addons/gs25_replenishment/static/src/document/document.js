@@ -12,6 +12,7 @@ import { session } from "@web/session";
 import { useSetupAction } from "@web/search/action_hook";
 
 const TABLE_TABS = new Set(["products", "shipments", "dispatch_plan", "moves", "count", "quality", "case_lines", "shelf"]);
+const EMPTY_COMMANDS = Object.freeze([]);
 
 class WorkspacePager extends Component {
     static template = "gs25_replenishment.WorkspacePager";
@@ -55,6 +56,17 @@ class GS25Document extends Component {
         });
         this.state.countDrafts = {};
         this.request = 0;
+        const proposalHeader = this.props.kind === "proposal" && this.env.gs25ProposalCommands;
+        if (proposalHeader) {
+            useEffect((recordId, commands) => {
+                proposalHeader.recordId = recordId;
+                proposalHeader.keys = commands.map(({ key }) => key);
+                return () => {
+                    proposalHeader.recordId = null;
+                    proposalHeader.keys = [];
+                };
+            }, () => [this.props.record.resId, this.proposalCommands]);
+        }
         useEffect((task, heading) => {
             if (task && heading) {
                 heading.focus();
@@ -319,6 +331,16 @@ class GS25Document extends Component {
 
     get commands() {
         return this.dx?.commands || this.state.detail?.operations || [];
+    }
+
+    get proposalCommands() {
+        return this.env.gs25ProposalCommands && !this.state.error && !this.state.showNative && !this.stitchDX
+            ? this.dx?.commands || EMPTY_COMMANDS
+            : EMPTY_COMMANDS;
+    }
+
+    get surfaceCommands() {
+        return this.props.kind === "proposal" ? this.proposalCommands : this.commands;
     }
 
     get selectedRows() {
