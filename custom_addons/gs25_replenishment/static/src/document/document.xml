@@ -393,7 +393,7 @@
                 <span class="gs25_stitch_badge" t-att-class="presentation.tone" t-esc="presentation.status || state.detail.status"/>
             </div>
             <dl class="gs25_stitch_facts">
-                <div t-foreach="dx.facts" t-as="fact" t-key="fact.label">
+                <div t-foreach="dx.facts.filter((fact) => typeof fact.value !== 'number')" t-as="fact" t-key="fact.label">
                     <dt t-esc="fact.label"/><dd t-esc="fact.value"/>
                 </div>
             </dl>
@@ -408,6 +408,20 @@
                 </li>
             </ol>
         </header>
+        <section class="gs25_stitch_kpi gs25_rp_preorder_kpi" aria-label="Số liệu đề xuất">
+            <dl>
+                <div><dt>Số SKU</dt><dd t-esc="props.record.data.line_count"/></div>
+                <div t-if="props.record.data.suggested_qty_summary">
+                    <dt>Lượng đề xuất theo ĐVT</dt><dd t-esc="props.record.data.suggested_qty_summary"/>
+                </div>
+                <div t-if="dx.can_adjust || props.record.data.show_approved_qty">
+                    <dt>Dòng đã điều chỉnh</dt><dd t-esc="props.record.data.adjusted_line_count"/>
+                </div>
+                <div t-if="props.record.data.show_approved_qty &amp;&amp; props.record.data.approved_qty_summary">
+                    <dt>Lượng đã duyệt theo ĐVT</dt><dd t-esc="props.record.data.approved_qty_summary"/>
+                </div>
+            </dl>
+        </section>
         <section class="gs25_rp_next" aria-label="Việc tiếp theo">
             <div>
                 <small>Việc tiếp theo</small>
@@ -435,13 +449,8 @@
             <p t-if="state.actionError &amp;&amp; !state.task" class="alert alert-warning" role="alert" t-esc="state.actionError"/>
             <div t-if="state.tab === 'overview'" class="gs25_stitch_cards">
                 <section>
-                    <h2>Tiến độ đề xuất</h2>
-                    <dl class="gs25_stitch_facts">
-                        <div><dt>Sản phẩm</dt><dd t-esc="props.record.data.line_count"/></div>
-                        <div t-if="dx.can_adjust || props.record.data.show_approved_qty">
-                            <dt>Dòng đã điều chỉnh</dt><dd t-esc="props.record.data.adjusted_line_count"/>
-                        </div>
-                    </dl>
+                    <h2>Thông tin phiếu</h2>
+                    <p class="gs25_stitch_hint" t-esc="presentation.status || state.detail.status"/>
                 </section>
                 <section>
                     <h2>Chứng từ liên quan</h2>

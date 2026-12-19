@@ -1103,13 +1103,22 @@
 
     .gs25_rp_closed_status { background: #fce8e8; color: #a52727; }
 
+    .gs25_rp_preorder_kpi {
+        dl {
+            grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+            max-width: 1050px;
+        }
+
+        dd { overflow-wrap: anywhere; }
+    }
+
     .gs25_rp_next {
         display: flex;
         flex-wrap: wrap;
         justify-content: space-between;
         align-items: center;
         gap: 8px 24px;
-        margin: 0 24px 8px;
+        margin: 8px 24px;
         padding: 10px 14px;
         border: 1px solid var(--stitch-border);
         border-inline-start: 3px solid var(--stitch-teal);
