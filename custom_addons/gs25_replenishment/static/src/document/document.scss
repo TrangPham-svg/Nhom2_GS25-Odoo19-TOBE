@@ -1088,6 +1088,68 @@
     }
 }
 
+.gs25_stitch.gs25_rp_proposal {
+    .gs25_rp_prepare .gs25_stitch_steps {
+        grid-template-columns: repeat(var(--gs25-rp-step-count), minmax(0, 1fr));
+        max-width: 100%;
+
+        li:not(.done):not(:last-child)::after { background: var(--stitch-border); }
+        .waiting span {
+            background: var(--stitch-background);
+            color: var(--stitch-muted);
+            border: 1px solid var(--stitch-border);
+        }
+    }
+
+    .gs25_rp_closed_status { background: #fce8e8; color: #a52727; }
+
+    .gs25_rp_next {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px 24px;
+        margin: 0 24px 8px;
+        padding: 10px 14px;
+        border: 1px solid var(--stitch-border);
+        border-inline-start: 3px solid var(--stitch-teal);
+        border-radius: 8px;
+        background: var(--stitch-background);
+    }
+
+    .gs25_rp_next_facts, .gs25_rp_commands {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 12px;
+    }
+
+    .gs25_rp_next_facts { color: var(--stitch-muted); }
+    .gs25_rp_prepare_panel .gs25_stitch_toolbar { margin-block: 6px 8px; }
+
+    .gs25_rp_supply_complete {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-block-start: 8px;
+        color: var(--stitch-success);
+    }
+
+    .gs25_rp_prepare_table {
+        table { min-width: 820px; }
+        th[scope="colgroup"] { background: #e9ecef; }
+        :is(td, th[scope="col"]):nth-child(n+2 of :not(:has(> input[type="checkbox"]))):not(:last-child) { text-align: end; }
+        :is(td, .gs25_dx_selectable thead tr:last-child th):first-child { text-align: start; }
+        td:has(> input[type="checkbox"]) { text-align: center; }
+        td:nth-child(1 of :not(:has(> input[type="checkbox"]))) {
+            min-width: 185px;
+            white-space: pre-line;
+            overflow-wrap: anywhere;
+        }
+        td:last-child { white-space: nowrap; }
+    }
+}
+
 .gs25_receiving_event_stamp {
     display: block;
     overflow-wrap: anywhere;

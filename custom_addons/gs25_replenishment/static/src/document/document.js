@@ -27,7 +27,9 @@ class WorkspaceTable extends Component {
     static components = { WorkspacePager };
     static props = { data: Object, onPage: Function, onSelect: { type: Function, optional: true },
         onToggle: { type: Function, optional: true }, selected: { type: Object, optional: true },
-        compactPager: { type: Boolean, optional: true }, actionLabel: { type: String, optional: true }, orderedProducts: { type: Boolean, optional: true }, editorsOnly: { type: Boolean, optional: true } };
+        compactPager: { type: Boolean, optional: true }, actionLabel: { type: String, optional: true },
+        orderedProducts: { type: Boolean, optional: true }, proposalProducts: { type: Boolean, optional: true },
+        editorsOnly: { type: Boolean, optional: true } };
 }
 
 class WorkspaceDrawer extends Component {
@@ -314,6 +316,53 @@ class GS25Document extends Component {
         return this.dx?.ordered || null;
     }
 
+    get supplyComplete() {
+        const supply = this.stitchDX;
+        const stored = supply?.metrics.at(-1);
+        return stored?.total > 0 && stored.value === stored.total && !supply.cases.length && !supply.next.length;
+    }
+
+    get proposalStage() {
+        const { state, returned_date: returnedDate } = this.props.record.data;
+        return state === "draft" && returnedDate ? "returned" : state;
+    }
+
+    get proposalPresentation() {
+        const stage = this.proposalStage;
+        const data = this.props.record.data;
+        const steps = this.state.detail.steps;
+        const presentation = {
+            draft: { owner: _t("Người lập đề xuất"), condition: _t("Kiểm tra số liệu tồn và các dòng đề xuất.") },
+            returned: { status: _t("Trả bổ sung"), guidance: _t("Bổ sung đề xuất trước khi gửi lại."), owner: _t("Người lập đề xuất"),
+                condition: _t("Bổ sung theo lý do trả và gửi lại để duyệt."), tone: "gs25_stitch_warning" },
+            waiting: { owner: _t("Cửa hàng trưởng"), condition: _t("Đối chiếu lượng đề xuất và ghi lý do nếu điều chỉnh."),
+                tone: "gs25_stitch_warning" },
+            approved: { owner: _t("Cửa hàng trưởng"), condition: _t("Xác nhận đặt hàng để tạo chứng từ cung ứng."),
+                tone: "gs25_stitch_done" },
+            rejected: { guidance: _t("Phiếu đã được từ chối."), condition: _t("Xem lý do từ chối trong thông tin phiếu."),
+                tone: "gs25_rp_closed_status" },
+            cancelled: { guidance: _t("Phiếu đã hủy."), condition: _t("Xem lý do hủy trong thông tin phiếu."),
+                tone: "gs25_rp_closed_status" },
+        }[stage] || {};
+        if (stage === "returned") {
+            return { ...presentation, steps: [
+                { label: steps[0].label, state: "done" },
+                { label: steps[1].label, state: "done" },
+                { label: presentation.status, state: "current" },
+            ] };
+        }
+        if (stage === "rejected" || stage === "cancelled") {
+            const reached = [true, data.submitted_date, data.approved_date];
+            return { ...presentation, steps: [
+                ...steps.slice(0, 3).filter((step, index) => reached[index]).map((step) => ({
+                    ...step, state: "done",
+                })),
+                { label: this.state.detail.status, state: "current" },
+            ] };
+        }
+        return { ...presentation, steps };
+    }
+
     get orderedTabs() {
         return [
             ["overview", _t("Tổng quan")],
@@ -406,8 +455,12 @@ class GS25Document extends Component {
             ["save_count", "save_quality", "receipt_preview"].includes(task?.key)));
     }
 
+    get documentDrawer() {
+        return this.receivingDrawer || Boolean(this.dx && this.state.task);
+    }
+
     drawerBackdropWheel(event) {
-        if (this.receivingDrawer) {
+        if (this.documentDrawer) {
             event.preventDefault();
         }
     }
@@ -417,7 +470,7 @@ class GS25Document extends Component {
             event.stopPropagation();
             return this.closeTask();
         }
-        if (event.key !== "Tab" || !this.receivingDrawer) {
+        if (event.key !== "Tab" || !this.documentDrawer) {
             return;
         }
         const controls = Array.from(event.currentTarget.querySelectorAll(
@@ -739,7 +792,8 @@ class GS25Document extends Component {
                 return;
             }
             this.state.detail = detail;
-            const initialTab = detail.replenishment?.ordered ? "overview" : tab;
+            const closed = kind === "proposal" && ["rejected", "cancelled"].includes(this.proposalStage);
+            const initialTab = detail.replenishment?.ordered || closed ? "overview" : tab;
             this.state.tab = detail.tabs.some((item) => item.key === initialTab) ? initialTab : "overview";
             if (this.showTable) {
                 return this.loadTable();
