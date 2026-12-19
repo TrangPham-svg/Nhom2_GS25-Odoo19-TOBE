@@ -53,8 +53,8 @@ class DashboardChart extends Component {
         const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
         const values = {
             beginAtZero: true,
-            title: { display: true, text: unit },
-            ticks: { callback: (value) => number.format(value) + (axis === "percent" ? "%" : "") },
+            title: { display: true, text: unit, font: { size: 13 } },
+            ticks: { font: { size: 13 }, callback: (value) => number.format(value) + (axis === "percent" ? "%" : "") },
         };
         if (axis === "count") {
             values.ticks.precision = 0;
@@ -62,7 +62,7 @@ class DashboardChart extends Component {
             Object.assign(values, { min: 0, max: 100 });
             values.ticks.stepSize = 20;
         }
-        const categories = { ticks: { autoSkip: true, maxTicksLimit: 7 } };
+        const categories = { ticks: { font: { size: 13 }, autoSkip: true, maxTicksLimit: 7 } };
         const datasets = chart.series ? chart.series.map((label, index) => ({
             label, data: rows.map((row) => row.values[index]), backgroundColor: PALETTE[index],
         })) : [{
@@ -81,7 +81,7 @@ class DashboardChart extends Component {
                 animation: false,
                 scales: doughnut ? undefined : horizontal ? { x: values, y: categories } : { y: values, x: categories },
                 plugins: {
-                    legend: { display: Boolean(chart.series) },
+                    legend: { display: Boolean(chart.series), labels: { font: { size: 13 } } },
                     tooltip: { callbacks: {
                         title: ([point]) => point ? rows[point.dataIndex].label : "",
                         label: ({ dataIndex, datasetIndex }) => {

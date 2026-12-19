@@ -35,9 +35,8 @@
     </t>
     <t t-name="gs25_dashboard.Dashboard">
         <main class="o_gs25_dashboard overflow-auto h-100 p-3 p-lg-4">
-            <h1 class="h3 mb-2" t-esc="props.action.name"/>
+            <h1 class="h3 mb-1" t-esc="props.action.name"/>
             <t t-if="state.data">
-                <p class="text-muted mb-3">Công ty đang chọn · <t t-esc="state.data.company"/></p>
                 <nav class="nav nav-tabs flex-wrap mb-3" aria-label="Các mục báo cáo">
                     <button t-foreach="Object.entries(state.data.tabs)" t-as="tab" t-key="tab[0]"
                             type="button" class="nav-link"
